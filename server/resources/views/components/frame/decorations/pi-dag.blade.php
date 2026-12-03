@@ -1,0 +1,1 @@
+<text x="100" y="33" text-anchor="middle" font-family="'Fraunces',serif" font-weight="600" font-size="22" style="fill: var(--deco-white)"><tspan style="fill: var(--deco-yellow)" font-size="30">π</tspan> = 3,14159…</text>

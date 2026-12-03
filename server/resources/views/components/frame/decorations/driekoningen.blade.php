@@ -1,0 +1,1 @@
+<path style="fill: var(--deco-yellow)" d="M24 42v-20l8 9l8-14l8 14l8-9v20zM84 42v-20l8 9l8-14l8 14l8-9v20zM144 42v-20l8 9l8-14l8 14l8-9v20z"></path><circle cx="40" cy="34" r="3" style="fill: var(--deco-red)"></circle><circle cx="100" cy="34" r="3" style="fill: var(--deco-blue)"></circle><circle cx="160" cy="34" r="3" style="fill: var(--deco-red)"></circle>

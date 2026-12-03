@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Frame\Data;
+
+use Carbon\CarbonImmutable;
+use Spatie\LaravelData\Data;
+
+class FrameData extends Data
+{
+    /**
+     * @param  array<int, WidgetData>  $widgets
+     * @param  array<int, DayData>  $days
+     * @param  array<int, LegendItemData>  $legend
+     */
+    public function __construct(
+        public string $slug,
+        public string $photo,
+        public string $photoAlt,
+        public CarbonImmutable $updatedAt,
+        public DateCardData $dateCard,
+        public array $widgets,
+        public array $days,
+        public array $legend,
+    ) {}
+
+    public function photoPath(): string
+    {
+        return resource_path("scenarios/photos/{$this->photo}");
+    }
+
+    public function updatedLabel(): string
+    {
+        $weekday = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'][$this->updatedAt->dayOfWeekIso - 1];
+
+        $month = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][$this->updatedAt->month - 1];
+
+        return "Bijgewerkt {$weekday} {$this->updatedAt->day} {$month} · {$this->updatedAt->hour}u";
+    }
+}

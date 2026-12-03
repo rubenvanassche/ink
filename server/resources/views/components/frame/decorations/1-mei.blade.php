@@ -1,0 +1,1 @@
+<path style="stroke: var(--deco-white)" stroke-width="2.5" stroke-linecap="round" d="M16 38h40M144 38h40"></path><path style="fill: var(--deco-yellow)" d="M76 34a24 24 0 0 1 48 0z"></path><path style="fill: var(--deco-yellow)" d="M68 34h64v7h-64z"></path><path style="stroke: var(--ink)" stroke-width="2.5" stroke-linecap="round" d="M100 11v22M88 16v17M112 16v17"></path>

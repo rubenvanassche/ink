@@ -1,0 +1,1 @@
+<circle cx="100" cy="46" r="20" style="fill: var(--deco-yellow)"></circle><path fill="none" style="stroke: var(--deco-yellow)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M100 8v10M62 22l8 8M138 22l-8 8M44 44h14M142 44h14"></path>
