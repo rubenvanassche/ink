@@ -2,6 +2,7 @@
 
 use App\Frame\DateCards\CardText;
 use App\Frame\DateCards\Decoration;
+use App\Frame\DateCards\PixelCanvas;
 use App\Frame\Inks\Ink;
 
 it('keeps the drawing away from the widest text of its days and months', function (Decoration $decoration) {
@@ -86,8 +87,61 @@ it('shows the rain levels and the christmas steps as different drawings', functi
     expect($svgs->unique())->toHaveCount(11);
 });
 
-it('keeps the alternatives out of the product', function () {
-    expect(Decoration::products())->toHaveCount(38)
-        ->and(Decoration::RainCloud->isAlternative())->toBeTrue()
-        ->and(Decoration::Rain->isAlternative())->toBeFalse();
+it('shows the rain level in the size of the same four drops', function () {
+    $levels = collect([Decoration::LightRain, Decoration::Rain, Decoration::HeavyRain])->map(function (Decoration $decoration) {
+        $canvas = $decoration->drawing()->canvas();
+        $painted = 0;
+        $inks = [];
+
+        for ($y = 0; $y < $canvas->height; $y++) {
+            for ($x = 0; $x < $canvas->width; $x++) {
+                if ($paint = $canvas->paintAt($x, $y)) {
+                    $painted++;
+                    $inks[$paint] = true;
+                }
+            }
+        }
+
+        return ['painted' => $painted, 'inks' => array_keys($inks), 'drops' => dropCount($canvas)];
+    });
+
+    expect($levels->pluck('drops')->all())->toBe([4, 4, 4])
+        ->and($levels[1]['painted'])->toBeGreaterThan($levels[0]['painted'] * 2)
+        ->and($levels[2]['painted'])->toBeGreaterThan($levels[1]['painted'] * 1.5)
+        ->and($levels[0]['inks'])->toBe(['white'])
+        ->and($levels[2]['inks'])->toContain('blue');
 });
+
+/* The number of separate painted shapes, counting pixels that touch at an edge as one shape. */
+function dropCount(PixelCanvas $canvas): int
+{
+    $seen = [];
+    $count = 0;
+
+    for ($y = 0; $y < $canvas->height; $y++) {
+        for ($x = 0; $x < $canvas->width; $x++) {
+            if (isset($seen["{$x},{$y}"]) || $canvas->paintAt($x, $y) === null) {
+                continue;
+            }
+
+            $count++;
+            $queue = [[$x, $y]];
+            $seen["{$x},{$y}"] = true;
+
+            while ([$cx, $cy] = array_pop($queue) ?? null) {
+                foreach ([[1, 0], [-1, 0], [0, 1], [0, -1]] as [$dx, $dy]) {
+                    [$nx, $ny] = [$cx + $dx, $cy + $dy];
+
+                    if ($nx < 0 || $ny < 0 || $nx >= $canvas->width || $ny >= $canvas->height || isset($seen["{$nx},{$ny}"]) || $canvas->paintAt($nx, $ny) === null) {
+                        continue;
+                    }
+
+                    $seen["{$nx},{$ny}"] = true;
+                    $queue[] = [$nx, $ny];
+                }
+            }
+        }
+    }
+
+    return $count;
+}

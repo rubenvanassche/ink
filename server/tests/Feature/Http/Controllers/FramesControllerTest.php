@@ -31,11 +31,11 @@ it('uses the owner\'s choice of dense weekend dots by default', function () {
         ->assertSee('class="w wd dc"', false);
 });
 
-it('gives the warning widget an accent and the garbage widgets none', function () {
+it('gives the warning, UV, air quality and pollen widgets an accent and the garbage widgets none', function () {
     $html = $this->get(route('catalogue', ['theme' => 'ink']))->assertOk()->getContent();
 
     expect($html)->toContain('data-accent="yellow" style="--accent: var(--accent-yellow)"')
-        ->and(substr_count($html, 'data-accent='))->toBe(1);
+        ->and(substr_count($html, 'data-accent='))->toBe(1 + 5 + 6 + 4);
 
     $html = $this->get(route('frames.show', ['scenario' => '2027-10-25_1700_halloween-afval', 'theme' => 'ink']))->assertOk()->getContent();
 
@@ -51,6 +51,63 @@ it('colours the warning triangle per code', function () {
         ->assertSee('data-accent="red" style="--accent: var(--accent-red)"', false)
         ->assertSee('--accent-orange: var(--mix-light-orange-fill);', false)
         ->assertSee('Code oranje');
+});
+
+it('colours the lenses of the UV widget on the whole UV scale', function () {
+    $html = $this->get(route('catalogue', ['theme' => 'ink']))->assertOk()->getContent();
+
+    foreach (['green', 'yellow', 'orange', 'red', 'violet'] as $accent) {
+        expect($html)->toContain("data-accent=\"{$accent}\" style=\"--accent: var(--accent-{$accent})\"");
+    }
+
+    expect($html)->toContain('--accent-violet: var(--mix-violet-fill);');
+});
+
+it('shows the removed sub lines nowhere', function () {
+    $pages = [
+        $this->get(route('catalogue', ['theme' => 'ink']))->getContent(),
+        $this->get(route('frames.show', ['scenario' => '2027-10-25_1700_halloween-afval', 'theme' => 'ink']))->getContent(),
+        $this->get(route('frames.show', ['scenario' => '2027-02-07_1000_gewone-dag', 'theme' => 'ink']))->getContent(),
+    ];
+
+    foreach ($pages as $html) {
+        expect($html)->not->toContain('smeren vandaag')
+            ->and($html)->not->toContain('vanavond buiten')
+            ->and($html)->not->toContain('opladen aub')
+            ->and($html)->not->toContain('<span class="wu">vandaag</span>');
+    }
+});
+
+it('draws the sun widget on the pixel grid with the times below', function () {
+    $this->get(route('frames.show', ['scenario' => '2027-02-07_1000_gewone-dag', 'theme' => 'ink']))
+        ->assertOk()
+        ->assertSee('<svg class="wsun" width="170" height="56" viewBox="0 0 170 56" shape-rendering="crispEdges"', false)
+        ->assertSee('<path class="sun"', false)
+        ->assertSee('08:14 – 17:42');
+
+    $this->get(route('frames.show', ['scenario' => '2027-01-14_0700_sneeuw', 'theme' => 'ink']))
+        ->assertOk()
+        ->assertSee('class="wsun"', false)
+        ->assertDontSee('<path class="sun"', false);
+});
+
+it('defines every mix that the catalogue and the scenarios use', function () {
+    $pages = [
+        $this->get(route('catalogue', ['theme' => 'ink']))->getContent(),
+        ...collect(app(ScenarioRepository::class)->slugs())
+            ->map(fn (string $slug) => $this->get(route('frames.show', ['scenario' => $slug, 'theme' => 'ink']))->getContent()),
+    ];
+
+    foreach ($pages as $html) {
+        preg_match_all('/var\(--mix-([a-z-]+?)(-fill)?\)/', $html, $used);
+
+        expect($used[1])->not->toBeEmpty();
+
+        foreach (array_unique($used[1]) as $mix) {
+            expect($html)->toContain("<pattern id=\"mix-{$mix}\"")
+                ->toContain("--mix-{$mix}: url(\"data:image/svg+xml,");
+        }
+    }
 });
 
 it('defines every named mix as a CSS background and an SVG pattern', function () {

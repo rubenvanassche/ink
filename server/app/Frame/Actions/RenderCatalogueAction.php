@@ -37,14 +37,15 @@ class RenderCatalogueAction
         $started = hrtime(true);
 
         if (in_array(RenderOutput::Screen, $outputs, true)) {
-            $this->chrome->screenshot($rendered->path('screen.png'), route('catalogue', ['theme' => 'screen'], false), 1840, 3130);
+            $this->chrome->screenshot($rendered->path('screen.png'), route('catalogue', ['theme' => 'screen'], false), 1840, 1600, fullPage: true);
         }
 
         $this->chrome->screenshot(
             $rendered->path('interface.png'),
             route('catalogue', ['theme' => 'ink', 'options' => $options], false),
             1840,
-            3130,
+            1600,
+            fullPage: true,
         );
 
         $chromeDone = hrtime(true);

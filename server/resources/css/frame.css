@@ -116,8 +116,8 @@ body { overflow: hidden; }
 .wu.scale { display: flex; justify-content: space-between; font-size: 14px; }
 .is-cut { overflow: hidden; text-overflow: ellipsis; }
 
-.wsvg { width: 100%; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
-.wsvg .sun { fill: var(--sun); }
+.wsun { display: block; flex: none; align-self: center; overflow: visible; fill: currentColor; }
+.wsun .sun { fill: var(--sun); }
 
 .bars { display: flex; align-items: flex-end; gap: 4px; height: 32px; margin-top: 6px; }
 .bars i { flex: 1; height: 5px; background: currentColor; border-radius: 3px; opacity: var(--rain-low-opacity); }
@@ -257,14 +257,17 @@ body { overflow: hidden; }
 [data-theme=ink] .br.purple .bl { display: inline-block; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; vertical-align: top; line-height: 18px; margin: 2px 0 0 -4px; padding: 0 4px; border-radius: 4px; }
 
 /*
- * Colour accents: the warning triangle in the colour of the KMI code (the widget sets --accent;
- * code oranje is the light orange mix, so it differs clearly from code rood), and the rain
- * bars in blue with the low bars in the light blue mix. Text stays black.
+ * Colour accents: the warning triangle in the colour of the KMI code and the lenses of the
+ * sunglasses in the colour of the UV level (the widget sets --accent; orange is the light orange
+ * mix, so it differs clearly from red, violet a mix of red and blue), and the rain bars in blue
+ * with the low bars in the light blue mix. Text stays black.
  */
 [data-theme=ink] {
+    --accent-green: #00FF00;
     --accent-yellow: #FFFF00;
     --accent-orange: var(--mix-light-orange-fill);
     --accent-red: #FF0000;
+    --accent-violet: var(--mix-violet-fill);
     --rain: #0000FF;
     --rain-light: var(--mix-light-blue);
 
@@ -277,7 +280,6 @@ body { overflow: hidden; }
 
 .catalogue {
     width: 1840px;
-    min-height: 3130px;
     box-sizing: border-box;
     background: var(--paper);
     color: var(--ink);
@@ -292,7 +294,7 @@ body { overflow: hidden; }
 .lab { font-family: 'Fraunces', serif; font-weight: 600; font-size: 40px; line-height: 1; margin-top: 26px; }
 .lab.first { margin-top: 4px; }
 .dg { display: grid; grid-template-columns: repeat(7, 200px); gap: 30px 40px; }
-.wg { display: grid; grid-template-columns: repeat(7, 210px); gap: 30px 16px; }
+.wg { display: grid; grid-template-columns: repeat(7, 212px); gap: 30px 16px; }
 .cell { display: flex; flex-direction: column; min-width: 0; }
 .cell > .w { height: 196px; flex: none; }
 .cell > .wd { height: 192px; }

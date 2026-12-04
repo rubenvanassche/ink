@@ -1,5 +1,6 @@
 @props(['widget'])
 @use('App\Frame\Data\Enums\WidgetLayout')
+@use('App\Frame\Widgets\SunArc')
 <div class="w" @if($widget->accent) data-accent="{{ $widget->accent->value }}" style="--accent: {{ $widget->accent->inkFill() }}" @endif>
     <div class="wh"><x-frame.icon :name="$widget->icon" class="ic" /><span class="wt">{{ $widget->title }}</span></div>
     @switch($widget->layout)
@@ -13,7 +14,16 @@
             <span class="wv2 lines">{!! collect($widget->lines)->map(fn (string $line) => e($line))->implode('<br>') !!}</span>
             @break
         @case(WidgetLayout::Sun)
-            <svg class="wsvg" viewBox="0 0 180 56" aria-hidden="true"><path d="M4 52h172"></path><path stroke-dasharray="3 6" d="M14 52a76 48 0 0 1 152 0"></path><circle class="sun" cx="{{ $widget->sun->x }}" cy="{{ $widget->sun->y }}" r="8"></circle></svg>
+            @php($arc = new SunArc)
+            @php($paths = $arc->paths($widget->sun->progress()))
+            <svg class="wsun" width="{{ $arc->width }}" height="{{ $arc->height }}" viewBox="0 0 {{ $arc->width }} {{ $arc->height }}" shape-rendering="crispEdges" aria-hidden="true">
+                <path d="{{ $paths['line'] }}"></path>
+                @if($paths['sun'])
+                    <path d="{{ $paths['ring'] }}"></path>
+                    <path class="sun" d="{{ $paths['sun'] }}"></path>
+                @endif
+            </svg>
+            <span class="wu">{{ $widget->sun->rise }} – {{ $widget->sun->set }}</span>
             @break
         @case(WidgetLayout::Rain)
             <span class="wv2" data-fit>{{ $widget->value }}</span>

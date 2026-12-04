@@ -30,10 +30,7 @@ use App\Frame\DateCards\Drawings\SnowDrawing;
 use App\Frame\DateCards\Drawings\ValentineDrawing;
 use App\Frame\DateCards\Drawings\WeddingDayDrawing;
 
-/*
- * Every date card drawing by the name the scenarios use. The alternatives at the end are open
- * choices for the owner; no rule picks them yet.
- */
+/* Every date card drawing by the name the scenarios use. */
 enum Decoration: string
 {
     case Snow = 'sneeuw-of-vorst';
@@ -75,10 +72,6 @@ enum Decoration: string
     case WeddingDay = 'trouwdag';
     case ShortestDay = 'kortste-dag';
 
-    case LightRainCloud = 'regendag-licht-wolk';
-    case RainCloud = 'regendag-wolk';
-    case HeavyRainCloud = 'regendag-zwaar-wolk';
-
     public function drawing(): DateCardDrawing
     {
         return match ($this) {
@@ -86,9 +79,6 @@ enum Decoration: string
             self::LightRain => new RainDrawing(1),
             self::Rain => new RainDrawing(2),
             self::HeavyRain => new RainDrawing(3),
-            self::LightRainCloud => new RainDrawing(1, cloud: true),
-            self::RainCloud => new RainDrawing(2, cloud: true),
-            self::HeavyRainCloud => new RainDrawing(3, cloud: true),
             self::HotDay => new HotDayDrawing,
             self::AutumnWind => new AutumnWindDrawing,
             self::NewYear => new NewYearDrawing,
@@ -133,9 +123,6 @@ enum Decoration: string
             self::LightRain => 'Lichte regen',
             self::Rain => 'Regendag',
             self::HeavyRain => 'Zware regen',
-            self::LightRainCloud => 'Lichte regen, wolk',
-            self::RainCloud => 'Regen, wolk',
-            self::HeavyRainCloud => 'Zware regen, wolk',
             self::HotDay => 'Warme dag',
             self::AutumnWind => 'Herfstwind',
             self::NewYear => 'Nieuwjaar',
@@ -171,16 +158,5 @@ enum Decoration: string
             self::FridayThe13th => 'Vrijdag de 13e',
             self::WeddingDay => 'Trouwdag',
         };
-    }
-
-    public function isAlternative(): bool
-    {
-        return in_array($this, [self::LightRainCloud, self::RainCloud, self::HeavyRainCloud], true);
-    }
-
-    /** @return array<int, self> */
-    public static function products(): array
-    {
-        return array_values(array_filter(self::cases(), fn (self $decoration) => ! $decoration->isAlternative()));
     }
 }

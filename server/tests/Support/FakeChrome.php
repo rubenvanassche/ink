@@ -9,11 +9,19 @@ class FakeChrome extends Chrome
     /** @var array<int, string> */
     public array $urls = [];
 
-    public function __construct(public int $photoHeight = 40) {}
+    /*
+     * A full page screenshot comes back `$pageHeight` pixels tall when that is more than the
+     * window, the way Chrome captures a page that grew past the window.
+     */
+    public function __construct(public int $photoHeight = 40, public int $pageHeight = 0) {}
 
-    public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false): void
+    public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): void
     {
         $this->urls[] = $pathAndQuery;
+
+        if ($fullPage) {
+            $height = max($height, $this->pageHeight);
+        }
 
         $image = imagecreatetruecolor($width, $height);
         imagealphablending($image, false);

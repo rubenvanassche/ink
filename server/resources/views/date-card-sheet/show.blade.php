@@ -9,10 +9,6 @@
     </style>
     <div class="date-card-sheet" style="width: {{ $sheet->width }}px; height: {{ $sheet->height() }}px;">
         <div class="heading" style="top: 20px;">Datumkaarten</div>
-        <div class="heading" style="top: {{ $sheet->choicesTop() - 12 }}px;">Open keuzes</div>
-        @foreach(array_keys($sheet->choices()) as $row => $label)
-            <div class="name" style="position: absolute; left: 24px; top: {{ $sheet->choiceRowY($row) - 26 }}px; margin: 0;">{{ $label }}</div>
-        @endforeach
         @foreach($sheet->tiles() as $tile)
             <div class="tile" style="left: {{ $tile['x'] }}px; top: {{ $tile['y'] }}px;">
                 <x-frame.date-card :card="$sheet->sample($tile['decoration'])" />

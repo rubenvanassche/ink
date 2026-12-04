@@ -31,7 +31,6 @@ class InkOptionsController extends Controller
                             ? $renderCatalogue->execute([$key => $choice], outputs: RenderOutput::forOptions())
                             : $renderFrame->execute($section['scenario'], [$key => $choice], outputs: RenderOutput::forOptions()),
                         'crops' => $section['crops'],
-                        'pageSize' => $section['scenario'] === 'catalogue' ? [1840, 3130] : [1200, 1600],
                     ])
                     ->all(),
             ]);
@@ -41,7 +40,6 @@ class InkOptionsController extends Controller
                 'scenario' => $scenario,
                 'crops' => $definition['preview']['crops'] ?? [$definition['preview']['crop']],
                 'zoom' => $definition['preview']['zoom'] ?? 2,
-                'pageSize' => $scenario === 'catalogue' ? [1840, 3130] : [1200, 1600],
                 'choices' => $choices,
             ];
         });

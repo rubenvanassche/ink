@@ -41,3 +41,15 @@ it('skips the screen render and the measured preview when the caller only needs 
 
     expect($chrome->urls)->toHaveCount(1);
 });
+
+it('renders the whole catalogue page, however long it grows', function () {
+    fakeFramesDisk();
+
+    $this->app->instance(Chrome::class, new FakeChrome(pageHeight: 3654));
+
+    $rendered = app(RenderCatalogueAction::class)->execute(fresh: true);
+
+    expect(getimagesize($rendered->path('screen.png'))[1])->toBe(3654)
+        ->and(getimagesize($rendered->path('ink.png'))[1])->toBe(3654)
+        ->and(getimagesize($rendered->path('ink-adapted.png'))[1])->toBe(3654);
+});

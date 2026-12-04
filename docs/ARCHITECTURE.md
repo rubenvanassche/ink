@@ -36,7 +36,7 @@ calendars, weather, Home Assistant, photos
 | Screen colours for paper, grid, greys and purple | An ink theme that maps every design token to an ink or a fixed pattern | Dithered greys and thin lines turn into noise. Options are shown in milestone 1. |
 | Battery widget below 10 percent | Three steps based on predicted days left and voltage (section 14) | Voltage says little about remaining charge, and 10 percent is too late. |
 | On failure, retry after 30 minutes | Sleep one hour, no retry logic | A failed wake costs less than a repaint. Simple firmware is worth more. |
-| Widgets "Aandoen" and "Vanavond" | Removed | Not wanted for now. "Vanavond" waits for an app that is not ready. |
+| Widgets "Aandoen" and "Vanavond" | "Aandoen" is removed from the catalogue, the scenarios and the code. "Vanavond" stays in the catalogue but is not connected. | "Aandoen" is not wanted. "Vanavond" waits for an app that is not ready. |
 | "Regen" shows 9 hours | "Regen" shows 2 hours from Buienradar | Two hours is enough because the frame refreshes hourly. |
 | Sinterklaas card from the arrival until 6 December | 6 December only | No yearly date list is needed. |
 | Mother's Day in May or on 15 August | Both dates | Ruben's choice. |
@@ -123,6 +123,8 @@ The library treats 1200 by 1600 portrait as the normal orientation of the panel,
 
 The dithering is written in plain PHP. A frame may take a few seconds because it is rendered ahead of time.
 
+The catalogue page has no fixed height. Chrome takes a full page screenshot of it, and the preview sizes its viewer from the rendered picture, so new cards and widgets never fall off the bottom. For that screenshot Chrome first makes its window as tall as the page: the mix tiles are fixed backgrounds, so they sit on whole pixels from the page origin, and Chrome does not paint fixed backgrounds below the window.
+
 Three things keep rendering fast. The dithered photo layer is cached on the frames disk (`photo-cache/`), keyed by a hash of the photo contents, the target size, the palette and dither settings and the dither code, so only a changed input dithers again. A caller asks only for the files it needs: the device endpoint (milestone 2) will need only `frame.bin`, the options page only the adapted ink pictures, and skipping the screen render saves a Chrome call. `php artisan render-frames` renders 6 items at the same time, each in its own process. When several renders share Chrome, a transparent screenshot now and then comes back with a white background, so the server takes a transparent screenshot again when it has no transparent pixel.
 
 ### Text on the coarse grid
@@ -148,7 +150,7 @@ The design tokens stay in one place. Each token maps to an ink or to a fixed pat
 | Rain bars at 45 percent opacity | Not an ink | Blue bars, the low bars in the light blue mix |
 | Colours of the widget accents | No orange ink | Fixed ink theme colours, see below |
 
-The warning triangle takes the colour of the KMI code: yellow, red, and code oranje as the light orange mix (a fixed 4 by 4 tile of red and yellow, config `inks.mixes`), so it differs clearly from code rood. The rain bars are blue, the low bars the light blue mix. Garbage widgets stay black. A mix only works for filled shapes of about 4 pixels or wider, never for text or thin lines, so the calendar colours stay pure inks. These values live in `frame.css`; an earlier `scheme` option to switch them is gone.
+The warning triangle takes the colour of the KMI code: yellow, red, and code oranje as the light orange mix (a fixed 4 by 4 tile of red and yellow, config `inks.mixes`), so it differs clearly from code rood. One colour means one severity on the whole frame: UV, air quality and pollen colour their icon with green, yellow, orange, red and violet from mild to extreme, and the warnings use the same yellow, orange and red for code geel, oranje and rood (section 10). The text stays black. The rain bars are blue, the low bars the light blue mix. Garbage widgets stay black. A mix only works for filled shapes of about 4 pixels or wider, never for text or thin lines, so the calendar colours stay pure inks. These values live in `frame.css`; an earlier `scheme` option to switch them is gone.
 
 Chrome sometimes draws a pattern tile in a cell with a subpixel offset and smooths it, which turns dots into dashes. The ink theme sets `image-rendering: pixelated` on the page (not on the photo), which keeps every tile on whole pixels.
 
@@ -156,7 +158,7 @@ Dark red, dark blue and dark green of the calendars map directly to the red, blu
 
 ### Layout bugs in the design that the port fixes
 
-* "handschoenen" runs past the widget border in the snow frame. Widget text gets a fit rule: the font shrinks in steps until the text fits, then the text is cut.
+* "handschoenen" ran past the widget border in the snow frame of the design (the "Aandoen" widget, now removed). Widget text gets a fit rule: the font shrinks in steps until the text fits, then the text is cut.
 * The band ends at 1148 pixels and the calendar at 1156 pixels, because the band has 44 pixels of padding on the left and 52 on the right. The port aligns them.
 * The weekday header has 8 pixels of padding on the whole row, so its columns are narrower than the calendar columns and drift up to 7 pixels to the left. The port pads each header cell instead. Today's number box moves left by its own padding, so the digit lines up with the header and the other day numbers and the box edge lines up with the cell edge. This applies to both themes.
 * The broom icon sits at the far right of its cell and reads as part of the next day. Milestone 1 shows a position next to the day number.
@@ -242,15 +244,25 @@ Each widget is one class with one method. It receives the moment and the snapsho
 | Afval (PMD, papier) | The day before collection. Start hour and urgent hour are configurable. Urgent all day by default. | Urgent |
 | Regen | Rain in the next 2 hours | Urgent |
 | Wind | From 5 Beaufort | Relevant |
-| Zonkracht | UV index from 6 | Relevant |
+| Zonkracht | UV index from 6 (the bound becomes a value in `config.yaml`) | Relevant |
 | Morgen | From 17:00 | Relevant |
 | Jarig | On the birthday of anyone in the list | Relevant |
 | Boodschappen | The item count is between the configured minimum and maximum (start: 1 to 3). Up to three items by name, more as a count. | Relevant |
-| Luchtkwaliteit | Bad days only | Relevant |
+| Luchtkwaliteit | Bad days only (the bound becomes a value in `config.yaml`) | Relevant |
 | Pollen | In season, only when high | Relevant |
 | Maan | Higher score at full and new moon | Filler |
 | Daglicht | Higher score around the shortest and longest day | Filler |
 | Zon | Always | Filler |
+
+**Zonkracht** shows the UV index as a black number. The lenses of the sunglasses icon carry the colour of the usual UV scale: green for 1 to 2, yellow for 3 to 5 (with the black frame of the glasses around it), orange for 6 to 7 (the light orange mix), red for 8 to 10 and violet for 11 and more (the violet mix of red and blue). `WidgetAccent::fromUvIndex()` holds this mapping. The widget appears from 6 today, but the colours cover the whole scale, so a lower bound in `config.yaml` needs no other change. The widget has no sub line.
+
+**Zon** draws a dotted arc over a horizon line, with sunrise and sunset below. `App\Frame\Widgets\SunArc` decides every pixel at the rendered size of 170 by 56: dots of 4 by 4 pixels without corners at even steps along the arc, and a yellow sun with a black ring whose centre lies on the arc at the share of the day that has passed (on the left end of the arc at sunrise, on the top at solar noon, on the right end at sunset). The dots next to the sun leave a small clear ring. Before sunrise and after sunset the widget shows no sun, because a sun on the end of the arc would look like sunrise or sunset itself.
+
+**Luchtkwaliteit** colours the body of the mask icon by the European Air Quality Index of Open-Meteo: green up to 20 (good), yellow up to 60 (fair and moderate), orange up to 80 (poor), red up to 100 (very poor) and violet above (extremely poor). The outline and the two inner lines stay black. `WidgetAccent::fromAirQualityIndex()` holds the mapping. The widget appears on bad days only, and that bound also becomes a value in `config.yaml`.
+
+**Pollen** colours the filled flower head of its icon by the level the widget names: laag green, matig yellow, hoog orange, zeer hoog red (`WidgetAccent::fromPollenLevel()`). The thresholds per plant come with the real pollen data in milestone 6.
+
+**Afval**, **Jarig** and **Batterij** have no sub line: the title and the value say enough.
 
 The grocery range exists for a reason. A long list means the shopping trip is already planned. One to three items means things that were not found in the shop, and that is when the frame should remind the family.
 
@@ -277,7 +289,7 @@ Changes to the rules in the brief:
 
 Weather thresholds live in `config.yaml`. Start values: snow or frost when snow is forecast or the maximum stays under 0 degrees, rain from 5 mm in the day (three levels, below), warm above 25 degrees, autumn wind from 6 Beaufort between September and November.
 
-Rain has three cards, chosen by the amount forecast for the day (start values): `regendag-licht` from 5 to 10 mm, `regendag` from 10 to 20 mm, `regendag-zwaar` from 20 mm. They are black cards with rain only, in the right column and along the bottom: a few small drops with much air, many larger drops (some solid blue with a white edge, so the blue reads on black), then dense slanted streaks with splashes at the bottom. White is the base colour of the rain. One choice is still open for the owner: the same three levels under a small white cloud at the top.
+Rain has three cards, chosen by the amount forecast for the day (start values): `regendag-licht` from 5 to 10 mm, `regendag` from 10 to 20 mm, `regendag-zwaar` from 20 mm. They are black cards with rain only: the same four drops in a loose zigzag down the right column, with air between them. The level shows in the size of the drops, not in their number. Light rain has small white drops (14 pixels high), rain bigger white drops (24 pixels), heavy rain the biggest drops (36 pixels) in solid blue with a white edge and a small white shine, so the blue reads on black. A small blue drop would disappear on black, so the two lighter levels stay white.
 
 ### Layout and drawings
 
@@ -286,7 +298,7 @@ Rain has three cards, chosen by the amount forecast for the day (start values): 
 * **Special day.** The same black card (red for 1 mei and Valentijn, the flag for 21 juli) with the text on the left at the same sizes (month 24 pixels) and one drawing on the right. The drawing never comes closer than 6 pixels to the text, nor to a card edge unless it runs off that edge on purpose (snow on the ground, a hill, the flag, the brim of the 1 mei helmet). Each drawing names the days and months it can fall on, and keeps clear of the widest weekday, day number and month among them (`App\Frame\DateCards\CardText` holds the measured text boxes). A wide number such as 28 leaves a narrow, tall space; 1 mei leaves almost the whole card.
 * **Christmas** grows one tree on the right: a small tree from 7 December, a larger one, full size, the first baubles, all baubles, the star, then lights and presents on kerstavond and snow from 25 to 30 December. The tree is light green (a mix of yellow and green) with solid green shadows under the tiers and white snow on the branch tips, because solid green hardly shows on black.
 * **How drawings are made.** Each drawing is a PHP class in `App\Frame\DateCards\Drawings` that paints a canvas of 196 by 196 pixels with circles, polygons, lines and hand placed pixels. A pixel belongs to a shape when its centre lies inside it, so every pixel is decided in PHP and nothing is left to anti aliasing. Paints are the six inks or mixes from `inks.mixes`. The ink theme gets the six inks pixel by pixel (a mix becomes its tile), the screen theme gets flat colours (a mix shows its target colour). The output is the same for the same input, and tests check that for every drawing, together with the distance to the text.
-* **Review.** `/preview/date-cards` shows every card and the open choices; `php artisan render-date-cards` renders it and writes the review sheets.
+* **Review.** `/preview/date-cards` shows every card; `php artisan render-date-cards` renders it and writes the review sheet.
 
 ## 12. Preview and testing without hardware
 

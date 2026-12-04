@@ -3,6 +3,7 @@
 use App\Frame\Actions\RenderCatalogueAction;
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Rendering\RenderedFrame;
+use Illuminate\Support\Facades\Storage;
 
 it('renders every choice of every option and marks the defaults', function () {
     $rendered = [];
@@ -65,6 +66,11 @@ it('shows whole frames per choice, reduced in linear light and linked at 1:1, an
         ->shouldReceive('execute')
         ->andReturnUsing(fn (array $options) => new RenderedFrame('catalogue/'.current($options)));
 
+    fakeFramesDisk();
+
+    Storage::disk('frames')->put('catalogue/warm/ink-adapted.png', '');
+    imagepng(imagecreatetruecolor(1840, 3654), Storage::disk('frames')->path('catalogue/warm/ink-adapted.png'));
+
     $this->get(route('preview.options.index'))
         ->assertOk()
         ->assertSee('2027-02-07_1000_gewone-dag/warm/ink-adapted-reduced.png', false)
@@ -72,7 +78,7 @@ it('shows whole frames per choice, reduced in linear light and linked at 1:1, an
         ->assertSee('2026-12-24_1600_kerstavond/quiet/ink-adapted-reduced.png', false)
         ->assertSee('background-position: -44px -592px', false)
         ->assertSee('catalogue/warm/ink-adapted.png', false)
-        ->assertSee('background-size: 1840px 3130px; background-position: -540px -212px', false)
+        ->assertSee('background-size: 1840px 3654px; background-position: -540px -212px', false)
         ->assertSee('data-panel-crop="44 592 660 200"', false)
         ->assertSee('data-panel-crop="540 212 200 196"', false);
 });

@@ -51,6 +51,7 @@ return [
         'dark_grey' => ['label' => 'donkergrijs', 'target' => '#6B665E', 'inks' => ['white', 'black'], 'level' => 14],
         'blue_checker' => ['label' => 'blauw ruitje', 'target' => '#BCCAF0', 'inks' => ['white', 'blue'], 'level' => 8],
         'sky' => ['label' => 'hemelsblauw', 'target' => '#6FA0E8', 'inks' => ['blue', 'white'], 'level' => 4],
+        'violet' => ['label' => 'violet', 'target' => '#8B3FC4', 'inks' => ['red', 'blue'], 'level' => 10],
     ],
 
     /*

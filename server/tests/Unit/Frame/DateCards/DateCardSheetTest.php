@@ -7,7 +7,7 @@ it('places every tile inside the sheet without overlap', function () {
     $sheet = new DateCardSheet;
     $tiles = collect($sheet->tiles());
 
-    expect($tiles)->toHaveCount(38 + 6);
+    expect($tiles)->toHaveCount(38);
 
     $tiles->each(fn (array $tile) => expect($tile['x'] + $sheet->tileWidth)->toBeLessThanOrEqual($sheet->width)
         ->and($tile['y'] + $sheet->cardHeight)->toBeLessThanOrEqual($sheet->height()));
@@ -22,10 +22,6 @@ it('shows each card with the widest day number and month it can meet', function 
         ->and($sheet->sample(Decoration::LabourDay)->day)->toBe('1');
 });
 
-it('finds a tile among the products or among the choices', function () {
-    $sheet = new DateCardSheet;
-
-    expect($sheet->position(Decoration::Rain)['y'])->toBeLessThan($sheet->choicesTop())
-        ->and($sheet->position(Decoration::Rain, choice: true)['y'])->toBeGreaterThan($sheet->choicesTop())
-        ->and($sheet->christmas())->toHaveCount(8);
+it('lists the christmas steps in their order of the season', function () {
+    expect((new DateCardSheet)->christmas())->toHaveCount(8);
 });

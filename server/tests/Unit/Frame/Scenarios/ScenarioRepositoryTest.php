@@ -55,7 +55,7 @@ it('gives every date card a drawing that fits its day and month', function () {
 it('shows every card of the product in the catalogue', function () {
     $decorations = collect(app(ScenarioRepository::class)->catalogue()->sections)->flatMap->cards->map->card->pluck('decoration')->filter();
 
-    expect($decorations->sort()->values()->all())->toBe(collect(Decoration::products())->map->value->sort()->values()->all());
+    expect($decorations->sort()->values()->all())->toBe(collect(Decoration::cases())->map->value->sort()->values()->all());
 });
 
 it('loads the catalogue', function () {
@@ -63,7 +63,26 @@ it('loads the catalogue', function () {
 
     expect($catalogue)->toBeInstanceOf(CatalogueData::class)
         ->and(collect($catalogue->sections)->flatMap->cards)->toHaveCount(39)
-        ->and($catalogue->widgets)->toHaveCount(19);
+        ->and($catalogue->widgets)->toHaveCount(30);
+});
+
+it('shows no Aandoen widget and keeps four widgets in the snow band', function () {
+    $repository = app(ScenarioRepository::class);
+
+    $titles = collect($repository->slugs())
+        ->flatMap(fn (string $slug) => $repository->find($slug)->widgets)
+        ->merge(collect($repository->catalogue()->widgets)->map->widget)
+        ->map->title;
+
+    expect($titles)->not->toContain('Aandoen')
+        ->and(collect($repository->find('2027-01-14_0700_sneeuw')->widgets)->map->title->all())->toBe(['Weer', 'Wind', 'Zon', 'Daglicht']);
+});
+
+it('words the pollen level the same in the text and in the colour of the catalogue examples', function () {
+    collect(app(ScenarioRepository::class)->catalogue()->widgets)
+        ->map->widget
+        ->whereNotNull('pollenLevel')
+        ->each(fn ($widget) => expect($widget->value)->toEndWith(": {$widget->pollenLevel->value}"));
 });
 
 it('loads preview samples without listing them as scenarios', function () {

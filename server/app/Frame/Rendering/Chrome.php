@@ -15,11 +15,14 @@ class Chrome
      * renders share the Chrome container, the capture now and then still has the white
      * default background. A transparent screenshot without a single transparent pixel is
      * taken again.
+     *
+     * A full page screenshot is as tall as the page, at least `$height`. Use it for pages
+     * whose length follows their content, such as the catalogue.
      */
-    public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false): void
+    public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): void
     {
         for ($attempt = 1; $attempt <= 5; $attempt++) {
-            $this->save($path, $pathAndQuery, $width, $height, $transparent);
+            $this->save($path, $pathAndQuery, $width, $height, $transparent, $fullPage);
 
             if (! $transparent) {
                 return;
@@ -33,7 +36,18 @@ class Chrome
         }
     }
 
-    protected function save(string $path, string $pathAndQuery, int $width, int $height, bool $transparent): void
+    protected function save(string $path, string $pathAndQuery, int $width, int $height, bool $transparent, bool $fullPage): void
+    {
+        $this->browsershot($pathAndQuery, $width, $height, $transparent, $fullPage)->save($path);
+    }
+
+    /*
+     * A full page screenshot first makes the window as tall as the page. Captured beyond the
+     * window instead, Chrome leaves out the backgrounds with `background-attachment: fixed`
+     * below the first window height, and the mix tiles (InkMix::cssBackground()) are fixed so
+     * they sit on whole pixels from the page origin.
+     */
+    public function browsershot(string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): Browsershot
     {
         $browsershot = Browsershot::url(rtrim(config('services.chrome.app_url'), '/').$pathAndQuery)
             ->setRemoteInstance(config('services.chrome.host'), config('services.chrome.port'))
@@ -47,7 +61,11 @@ class Chrome
             $browsershot->hideBackground();
         }
 
-        $browsershot->save($path);
+        if ($fullPage) {
+            $browsershot->fullPage()->setOption('captureBeyondViewport', false);
+        }
+
+        return $browsershot;
     }
 
     private function hasTransparentPixel(string $path): bool

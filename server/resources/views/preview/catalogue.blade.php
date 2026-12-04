@@ -11,10 +11,12 @@
         <button type="submit">Render again</button>
     </form>
 
+    @php([$width, $height] = $rendered->size('ink-adapted.png', [1840, 3130]))
     <x-preview.viewer
         id="catalogue"
-        :width="1840"
-        :height="3130"
+        :width="$width"
+        :height="$height"
+        :heights="['Design' => 3130]"
         selected="Ink (adapted)"
         :images="[
             'Design' => $designUrl,

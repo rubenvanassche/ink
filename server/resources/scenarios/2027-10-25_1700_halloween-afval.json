@@ -72,7 +72,7 @@
       "title": "Afval",
       "layout": "text",
       "value": "PMD",
-      "sub": "vanavond buiten",
+      "sub": null,
       "lines": null,
       "sun": null,
       "rain": null

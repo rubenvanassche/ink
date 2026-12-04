@@ -21,11 +21,11 @@
       "rain": null
     },
     {
-      "icon": "shirt",
-      "title": "Aandoen",
+      "icon": "wind",
+      "title": "Wind",
       "layout": "text",
-      "value": "Muts en handschoenen",
-      "sub": null,
+      "value": "5 Bft uit het oosten",
+      "sub": "voelt als −9°",
       "lines": null,
       "sun": null,
       "rain": null
@@ -35,11 +35,12 @@
       "title": "Zon",
       "layout": "sun",
       "value": null,
-      "sub": "08:41 – 17:02",
+      "sub": null,
       "lines": null,
       "sun": {
-        "x": 14.0,
-        "y": 50.0
+        "rise": "08:41",
+        "set": "17:02",
+        "now": "07:00"
       },
       "rain": null
     },

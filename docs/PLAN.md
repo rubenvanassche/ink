@@ -99,6 +99,7 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 * Open-Meteo forecast, air quality and pollen. Sun, moon and daylight calculations.
 * The widget interface, all widgets that need no Home Assistant, scoring, the stability bonus, fixed column order and empty values.
 * Options for the two hour rain widget.
+* The lower bounds of the "Zonkracht" widget (UV index 6 today) and the "Luchtkwaliteit" widget (bad days today) as values in `config.yaml`, and the pollen thresholds per plant. The icon colours already cover the whole scales.
 * Replay of stored snapshots in the time travel page.
 * Tests for scoring.
 

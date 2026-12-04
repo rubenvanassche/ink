@@ -493,20 +493,6 @@
     },
     {
       "widget": {
-        "icon": "shirt",
-        "title": "Aandoen",
-        "layout": "text",
-        "value": "Jas en paraplu",
-        "sub": "regen in de namiddag",
-        "lines": null,
-        "sun": null,
-        "rain": null
-      },
-      "title": "Aandoen",
-      "caption": "'s ochtends tot 9 u"
-    },
-    {
-      "widget": {
         "icon": "wind",
         "title": "Wind",
         "layout": "text",
@@ -539,14 +525,75 @@
         "icon": "sunglasses",
         "title": "Zonkracht",
         "layout": "value",
-        "value": "7",
-        "sub": "smeren vandaag",
+        "value": null,
+        "sub": null,
         "lines": null,
         "sun": null,
-        "rain": null
+        "rain": null,
+        "uvIndex": 2
       },
-      "title": "Zonkracht",
-      "caption": "uv-index vanaf 6"
+      "title": "Zonkracht, laag",
+      "caption": "uv-index 1 tot 2, groen"
+    },
+    {
+      "widget": {
+        "icon": "sunglasses",
+        "title": "Zonkracht",
+        "layout": "value",
+        "value": null,
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "uvIndex": 4
+      },
+      "title": "Zonkracht, matig",
+      "caption": "uv-index 3 tot 5, geel"
+    },
+    {
+      "widget": {
+        "icon": "sunglasses",
+        "title": "Zonkracht",
+        "layout": "value",
+        "value": null,
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "uvIndex": 7
+      },
+      "title": "Zonkracht, hoog",
+      "caption": "uv-index 6 tot 7, oranje; verschijnt vanaf 6"
+    },
+    {
+      "widget": {
+        "icon": "sunglasses",
+        "title": "Zonkracht",
+        "layout": "value",
+        "value": null,
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "uvIndex": 9
+      },
+      "title": "Zonkracht, zeer hoog",
+      "caption": "uv-index 8 tot 10, rood"
+    },
+    {
+      "widget": {
+        "icon": "sunglasses",
+        "title": "Zonkracht",
+        "layout": "value",
+        "value": null,
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "uvIndex": 11
+      },
+      "title": "Zonkracht, extreem",
+      "caption": "uv-index 11 en meer, violet"
     },
     {
       "widget": {
@@ -568,11 +615,12 @@
         "title": "Zon",
         "layout": "sun",
         "value": null,
-        "sub": "08:25 – 16:38",
+        "sub": null,
         "lines": null,
         "sun": {
-          "x": 52.0,
-          "y": 18.0
+          "rise": "08:25",
+          "set": "16:38",
+          "now": "10:30"
         },
         "rain": null
       },
@@ -613,7 +661,7 @@
         "title": "Afval",
         "layout": "text",
         "value": "PMD",
-        "sub": "vanavond buiten",
+        "sub": null,
         "lines": null,
         "sun": null,
         "rain": null
@@ -627,7 +675,7 @@
         "title": "Afval",
         "layout": "text",
         "value": "Papier en karton",
-        "sub": "vanavond buiten",
+        "sub": null,
         "lines": null,
         "sun": null,
         "rain": null
@@ -641,7 +689,7 @@
         "title": "Jarig",
         "layout": "text",
         "value": "Yentl",
-        "sub": "vandaag",
+        "sub": null,
         "lines": null,
         "sun": null,
         "rain": null
@@ -654,14 +702,120 @@
         "icon": "air",
         "title": "Lucht",
         "layout": "text",
+        "value": "Goed",
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "airQualityIndex": 15
+      },
+      "title": "Luchtkwaliteit, goed",
+      "caption": "index tot 20, groen"
+    },
+    {
+      "widget": {
+        "icon": "air",
+        "title": "Lucht",
+        "layout": "text",
+        "value": "Redelijk",
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "airQualityIndex": 30
+      },
+      "title": "Luchtkwaliteit, redelijk",
+      "caption": "index 20 tot 40, geel"
+    },
+    {
+      "widget": {
+        "icon": "air",
+        "title": "Lucht",
+        "layout": "text",
+        "value": "Matig",
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "airQualityIndex": 50
+      },
+      "title": "Luchtkwaliteit, matig",
+      "caption": "index 40 tot 60, geel"
+    },
+    {
+      "widget": {
+        "icon": "air",
+        "title": "Lucht",
+        "layout": "text",
         "value": "Slecht",
         "sub": "veel fijnstof vandaag",
         "lines": null,
         "sun": null,
-        "rain": null
+        "rain": null,
+        "airQualityIndex": 70
       },
-      "title": "Luchtkwaliteit",
-      "caption": "alleen op slechte dagen"
+      "title": "Luchtkwaliteit, slecht",
+      "caption": "index 60 tot 80, oranje; alleen op slechte dagen"
+    },
+    {
+      "widget": {
+        "icon": "air",
+        "title": "Lucht",
+        "layout": "text",
+        "value": "Zeer slecht",
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "airQualityIndex": 90
+      },
+      "title": "Luchtkwaliteit, zeer slecht",
+      "caption": "index 80 tot 100, rood"
+    },
+    {
+      "widget": {
+        "icon": "air",
+        "title": "Lucht",
+        "layout": "text",
+        "value": "Extreem slecht",
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "airQualityIndex": 110
+      },
+      "title": "Luchtkwaliteit, extreem slecht",
+      "caption": "index boven 100, violet"
+    },
+    {
+      "widget": {
+        "icon": "pollen",
+        "title": "Pollen",
+        "layout": "text",
+        "value": "Gras: laag",
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "pollenLevel": "laag"
+      },
+      "title": "Pollen, laag",
+      "caption": "groen"
+    },
+    {
+      "widget": {
+        "icon": "pollen",
+        "title": "Pollen",
+        "layout": "text",
+        "value": "Gras: matig",
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "pollenLevel": "matig"
+      },
+      "title": "Pollen, matig",
+      "caption": "geel"
     },
     {
       "widget": {
@@ -672,10 +826,26 @@
         "sub": "vandaag en morgen",
         "lines": null,
         "sun": null,
-        "rain": null
+        "rain": null,
+        "pollenLevel": "hoog"
       },
-      "title": "Pollen",
-      "caption": "in het seizoen, alleen bij hoog"
+      "title": "Pollen, hoog",
+      "caption": "oranje; in het seizoen, alleen bij hoog"
+    },
+    {
+      "widget": {
+        "icon": "pollen",
+        "title": "Pollen",
+        "layout": "text",
+        "value": "Gras: zeer hoog",
+        "sub": null,
+        "lines": null,
+        "sun": null,
+        "rain": null,
+        "pollenLevel": "zeer hoog"
+      },
+      "title": "Pollen, zeer hoog",
+      "caption": "rood"
     },
     {
       "widget": {
@@ -715,7 +885,7 @@
         "title": "Batterij",
         "layout": "value",
         "value": "8%",
-        "sub": "opladen aub",
+        "sub": null,
         "lines": null,
         "sun": null,
         "rain": null

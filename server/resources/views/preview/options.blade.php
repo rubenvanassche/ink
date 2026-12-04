@@ -28,12 +28,13 @@
                         </div>
                     @endif
                     <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start;">
-                        @foreach([['rendered' => $item['rendered'], 'crops' => $option['crops'], 'pageSize' => $option['pageSize']], ...$item['sections']] as $source)
+                        @foreach([['rendered' => $item['rendered'], 'crops' => $option['crops']], ...$item['sections']] as $source)
+                            @php([$pageWidth, $pageHeight] = $source['rendered']->size('ink-adapted.png', [1200, 1600]))
                             @foreach($source['crops'] as [$x, $y, $width, $height])
                                 <div
                                     class="pixels"
                                     @if($zoom === 1) data-panel-pixels data-panel-src="{{ $source['rendered']->url('ink-adapted.png') }}" data-panel-crop="{{ $x }} {{ $y }} {{ $width }} {{ $height }}" @endif
-                                    style="width: {{ $width * $zoom }}px; height: {{ $height * $zoom }}px; background: url('{{ $source['rendered']->url('ink-adapted.png') }}') no-repeat; background-size: {{ $source['pageSize'][0] * $zoom }}px {{ $source['pageSize'][1] * $zoom }}px; background-position: -{{ $x * $zoom }}px -{{ $y * $zoom }}px; outline: {{ $item['isDefault'] ? '4px solid #1D4ED8' : '1px solid #B5AFA3' }};"
+                                    style="width: {{ $width * $zoom }}px; height: {{ $height * $zoom }}px; background: url('{{ $source['rendered']->url('ink-adapted.png') }}') no-repeat; background-size: {{ $pageWidth * $zoom }}px {{ $pageHeight * $zoom }}px; background-position: -{{ $x * $zoom }}px -{{ $y * $zoom }}px; outline: {{ $item['isDefault'] ? '4px solid #1D4ED8' : '1px solid #B5AFA3' }};"
                                 ></div>
                             @endforeach
                         @endforeach

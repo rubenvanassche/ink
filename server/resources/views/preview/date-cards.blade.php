@@ -20,13 +20,11 @@
         .crop { background-repeat: no-repeat; image-rendering: pixelated; outline: 1px solid #B5AFA3; }
         details summary { cursor: pointer; font-size: 13px; color: #6B665E; }
         details[open] { width: max-content; }
-        .choice { margin-bottom: 28px; }
-        .choice .zoomed { display: flex; gap: 12px; margin-top: 12px; overflow-x: auto; }
     </style>
 
     <h1>Date cards</h1>
     <p class="muted" style="max-width: 1100px;">
-        Every card of the frame and the open choices, from one render through the real pipeline: Chrome, snapped to the six inks, in adapted ink colours.
+        Every card of the frame, from one render through the real pipeline: Chrome, snapped to the six inks, in adapted ink colours.
         Each card shows the widest day number and month it can meet, so this is its tightest layout. Drawings are decided pixel by pixel in <code>App\Frame\DateCards</code>.
         Judge at 1x or in real size mode; open a card for a {{ $zoom }}x enlargement.
         Chrome {{ $details['chrome_ms'] ?? '?' }} ms, conversion {{ $details['conversion_ms'] ?? '?' }} ms, rendered {{ $details['rendered_at'] ?? '?' }}.
@@ -37,7 +35,6 @@
     <h2>All cards</h2>
     <div class="cards">
         @foreach($sheet->tiles() as $tile)
-            @continue($tile['decoration']->isAlternative() || $tile['y'] >= $sheet->choicesTop())
             <figure>
                 {!! $card($tile) !!}
                 <figcaption><b>{{ $tile['decoration']->title() }}</b> <code>{{ $tile['decoration']->value }}</code></figcaption>
@@ -45,24 +42,4 @@
             </figure>
         @endforeach
     </div>
-
-    <h2>Open choices</h2>
-    @foreach($sheet->choices() as $label => $decorations)
-        <section class="choice">
-            <h3>{{ $label }}</h3>
-            <div class="cards">
-                @foreach($decorations as $decoration)
-                    <figure>
-                        {!! $card($sheet->position($decoration, choice: true)) !!}
-                        <figcaption><b>{{ $decoration->title() }}</b> <code>{{ $decoration->value }}</code></figcaption>
-                    </figure>
-                @endforeach
-            </div>
-            <div class="zoomed">
-                @foreach($decorations as $decoration)
-                    {!! $card($sheet->position($decoration, choice: true), $zoom) !!}
-                @endforeach
-            </div>
-        </section>
-    @endforeach
 </x-preview.layout>

@@ -48,6 +48,23 @@ class RenderedFrame
         return collect($outputs)->every(fn (RenderOutput $output) => $this->has($output->value));
     }
 
+    /**
+     * The width and height of a rendered picture, or the fallback when it is not there yet.
+     *
+     * @param  array{int, int}  $fallback
+     * @return array{int, int}
+     */
+    public function size(string $file, array $fallback): array
+    {
+        if (! $this->has($file)) {
+            return $fallback;
+        }
+
+        [$width, $height] = getimagesize($this->path($file));
+
+        return [$width, $height];
+    }
+
     public function url(string $file): string
     {
         $version = $this->has($file) ? filemtime($this->path($file)) : 0;

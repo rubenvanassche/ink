@@ -6,9 +6,9 @@ use App\Frame\Data\DateCardData;
 use Carbon\CarbonImmutable;
 
 /*
- * The review page of the date cards: every card of the product, then the open choices, each
- * card with its name under it. Tiles have fixed positions, so the preview page and the sheets
- * can crop them from one render. Each card shows the widest day number and month it can meet.
+ * The review page of the date cards: every card with its name under it. Tiles have fixed
+ * positions, so the preview page and the sheets can crop them from one render. Each card shows
+ * the widest day number and month it can meet.
  */
 class DateCardSheet
 {
@@ -23,15 +23,6 @@ class DateCardSheet
     protected int $tileHeight = 226;
 
     protected int $top = 64;
-
-    /** @return array<string, array<int, Decoration>> */
-    public function choices(): array
-    {
-        return [
-            'Regen zonder wolk (standaard)' => [Decoration::LightRain, Decoration::Rain, Decoration::HeavyRain],
-            'Regen met een kleine wolk' => [Decoration::LightRainCloud, Decoration::RainCloud, Decoration::HeavyRainCloud],
-        ];
-    }
 
     /** @return array<int, Decoration> */
     public function christmas(): array
@@ -51,47 +42,16 @@ class DateCardSheet
     {
         $tiles = [];
 
-        foreach (Decoration::products() as $index => $decoration) {
+        foreach (Decoration::cases() as $index => $decoration) {
             $tiles[] = $this->tile($decoration, $index % $this->columns, $this->top + intdiv($index, $this->columns) * $this->tileHeight);
-        }
-
-        foreach (array_values($this->choices()) as $row => $decorations) {
-            foreach ($decorations as $column => $decoration) {
-                $tiles[] = $this->tile($decoration, $column, $this->choiceRowY($row));
-            }
         }
 
         return $tiles;
     }
 
-    /** @return array{decoration: Decoration, x: int, y: int} */
-    public function position(Decoration $decoration, bool $choice = false): array
-    {
-        return collect($this->tiles())
-            ->filter(fn (array $tile) => $tile['decoration'] === $decoration)
-            ->when($choice, fn ($tiles) => $tiles->filter(fn (array $tile) => $tile['y'] >= $this->choicesTop()))
-            ->first();
-    }
-
-    /* Where the first card of a row of choices starts, with its label 40 pixels above. */
-    public function choiceRowY(int $row): int
-    {
-        return $this->choicesTop() + 64 + $row * ($this->tileHeight + 40);
-    }
-
-    public function choicesTop(): int
-    {
-        return $this->top + (int) ceil(count(Decoration::products()) / $this->columns) * $this->tileHeight + 40;
-    }
-
-    public function productsHeight(): int
-    {
-        return $this->choicesTop() - 16;
-    }
-
     public function height(): int
     {
-        return $this->choiceRowY(count($this->choices())) + 8;
+        return $this->top + (int) ceil(count(Decoration::cases()) / $this->columns) * $this->tileHeight + 24;
     }
 
     /* The card a tile shows: the widest day number and month the drawing can meet, with its weekday in 2027. */
