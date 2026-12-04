@@ -1,0 +1,64 @@
+<?php
+
+use App\Device\Actions\RenderDeviceFrameAction;
+use App\Frame\Rendering\Chrome;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\FakeChrome;
+
+beforeEach(function () {
+    fakeFramesDisk();
+
+    $this->chrome = new FakeChrome(photoHeight: 40);
+
+    $this->app->instance(Chrome::class, $this->chrome);
+});
+
+it('renders the frame of a slot into a folder per local day, with only the files the device path needs', function () {
+    $rendered = app(RenderDeviceFrameAction::class)->execute(brussels('2026-12-04 15:00'));
+
+    expect($rendered->directory)->toBe('device/2026-12-04/1500')
+        ->and(Storage::disk('frames')->files($rendered->directory))->toEqualCanonicalizing([
+            'device/2026-12-04/1500/frame.bin',
+            'device/2026-12-04/1500/ink-adapted.png',
+            'device/2026-12-04/1500/interface.png',
+            'device/2026-12-04/1500/render.json',
+        ])
+        ->and(strlen(Storage::disk('frames')->get("{$rendered->directory}/frame.bin")))->toBe(960_000)
+        ->and($this->chrome->urls)->toHaveCount(1);
+
+    parse_str(parse_url($this->chrome->urls[0], PHP_URL_QUERY), $query);
+
+    expect($query)->toMatchArray(['theme' => 'ink', 'layer' => 'interface', 'updated_at' => '2026-12-04T15:00:00+01:00']);
+});
+
+it('names the folder after the local time of the slot', function () {
+    $rendered = app(RenderDeviceFrameAction::class)->execute(brussels('2026-12-05 07:00')->utc());
+
+    expect($rendered->directory)->toBe('device/2026-12-05/0700')
+        ->and($rendered->details()['updated_at'])->toBe('2026-12-05T07:00:00+01:00');
+});
+
+it('reuses the frame of a slot unless asked to render again', function () {
+    $action = app(RenderDeviceFrameAction::class);
+
+    $action->execute(brussels('2026-12-04 15:00'));
+    $action->execute(brussels('2026-12-04 15:00'));
+
+    expect($this->chrome->urls)->toHaveCount(1);
+
+    $action->execute(brussels('2026-12-04 15:00'), fresh: true);
+
+    expect($this->chrome->urls)->toHaveCount(2);
+});
+
+it('renders a button press into its own folder', function () {
+    $action = app(RenderDeviceFrameAction::class);
+
+    $slot = $action->execute(brussels('2026-12-04 15:00'));
+    $press = $action->execute(brussels('2026-12-04 15:12:34'), buttonPress: true);
+
+    expect($press->directory)->toBe('device/2026-12-04/151234-button')
+        ->and($press->details()['updated_at'])->toBe('2026-12-04T15:12:34+01:00')
+        ->and($press->details()['photo'])->not->toBe($slot->details()['photo'])
+        ->and($slot->has('frame.bin'))->toBeTrue();
+});

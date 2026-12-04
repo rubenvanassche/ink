@@ -45,7 +45,7 @@ calendars, weather, Home Assistant, photos
 | Birthdays as a calendar | A list in `config.yaml` | The frame shows names like "Oma", which no calendar or contact list holds. |
 | Garbage shown on Monday | The day before the collection day that Home Assistant reports | A moved collection after a public holiday then works too. |
 | Calendar feeds as ICS links | CalDAV with an app-specific password, public ICS links as fallback | Shared calendars work and nothing becomes public. |
-| Firmware starter | Needs fixes before it compiles (section 13) | It calls a constructor that the library does not have. |
+| Firmware starter | Rewritten in milestone 2 (section 13) | It compiles, but it sends only four of the headers, sleeps other times after a failure and reads the battery without switching the divider on. |
 
 ## 3. Repository layout
 
@@ -74,17 +74,28 @@ The device sends `GET <FRAME_URL>` over plain HTTP. The endpoint has no authenti
 | `X-Reset-Reason` | Why the chip started, which reveals a brownout |
 | `X-Prev-Awake-Ms` | Total awake time of the previous wake |
 | `X-Prev-Result` | Result of the previous wake: `ok`, `unchanged`, `wifi_failed`, `http_failed`, `paint_failed` or `low_battery` |
-| `X-Failed-Wakes` | Number of failed wakes since the last successful request |
+| `X-Failed-Wakes` | Number of wakes with `wifi_failed`, `http_failed` or `paint_failed` since the last wake with `ok`, `unchanged` or `low_battery`. A `low_battery` wake is not failed, because the server answered |
 
-The device cannot know the length of the current wake while it is still awake, so it reports the previous one. Laravel writes every request to a device log. That log is the error log and the source for the battery page.
+The device cannot know the length of the current wake while it is still awake, so it reports the previous one. Laravel writes every request to a device log (table `device_requests`). That log is the error log and the source for the battery page.
+
+Header values the server reads:
+
+* Numbers are plain integers in decimal (`X-Rssi` is negative, for example `-67`).
+* `X-Wake-Reason` and `X-Prev-Result` take the values in the table. Case does not matter.
+* `X-Reset-Reason` is a short lowercase word. The firmware sends `poweron`, `external`, `software`, `panic`, `watchdog`, `deepsleep`, `brownout` or `other`. The log marks every value that contains `brownout`.
+* A header that is missing, too long (over 100 characters), not printable ASCII, not a number where a number is expected, out of range or not one of the known values is stored as null. The request is served as normal. A request without `X-Wake-Reason` counts as a timer wake.
+* `X-Device-Id` separates devices in the log. The time since the previous request is counted per device id.
 
 ### Response
 
-* `200` with a body of exactly 960,000 bytes, no compression, no chunked encoding, `Content-Length` required.
+* `200` with a body of exactly 960,000 bytes, `Content-Type: application/octet-stream` and `Content-Length: 960000`. The server never compresses and never uses chunked encoding: it sends the frame as one fixed length body, which the PHP server, Laravel and a proxy pass on unchanged.
 * `304` with no body when `If-None-Match` matches.
-* `503` when no frame exists yet. The device then sleeps one hour.
-* `ETag`: a hash of the frame bytes.
-* `X-Sleep-Seconds`: how long to sleep. The firmware limits it to between 60 seconds and 24 hours.
+* `503` with an empty body when no frame can be produced (rendering failed, or a stored frame has the wrong length). It carries `X-Sleep-Seconds: 3600` and no `ETag`, so the device sleeps one hour, as after any other failure.
+* `ETag`: the xxh128 hash of the 960,000 frame bytes, 32 lowercase hexadecimal characters in double quotes, so always 34 characters, for example `"3c4ccd1ea7a01c2276c7a389ce13957a"`. The firmware stores the header value exactly as received, quotes included, and sends it back unchanged in `If-None-Match`. The server also accepts the value without quotes and with a `W/` prefix. The same bytes always give the same ETag, also after a new render.
+* `X-Sleep-Seconds`: how long to sleep, a whole number of seconds, on every response (`200`, `304` and `503`). The server never sends a value outside 60 seconds to 24 hours, and the firmware limits it to that range as well.
+* No cookies. The endpoint lives in the `api` route group of Laravel, so no session starts.
+
+The server answers at once when the frame of the slot was rendered ahead of time. A frame rendered on request (a button press, or a device that comes before the scheduled render) takes about 4 seconds on the development Mac, longer while a new photo is dithered for the first time. The firmware waits 10 seconds for the answer (`HTTP_RESPONSE_TIMEOUT_MS`), so the render time on the NAS is measured in milestone 3.
 
 ### Frame body
 
@@ -103,14 +114,19 @@ The library treats 1200 by 1600 portrait as the normal orientation of the panel,
 
 ## 5. Schedule and sleep time
 
-* `config.yaml` holds the timezone, the first hour, the last hour and the interval. The start values are `Europe/Brussels`, 07:00, 23:00 and one hour.
-* The server calculates in local time, so summer and winter time need no special handling.
-* A scheduled command renders the frame for a slot 5 minutes before that slot.
-* `X-Sleep-Seconds` is the number of seconds from the request to the next slot. The server calculates it on every request, so timing errors do not add up. After the last slot of the day it is the time until the first slot of the next day.
-* The device has no clock. Its sleep timer can be off by up to a few percent, probably under 1 percent. We build no correction. The server logs the sleep it asked for and the sleep it got, so the real drift is known after one week.
-* A device that arrives before its frame is ready gets a frame that is rendered at that moment.
+* `config.yaml` holds the timezone, the first hour, the last hour and the interval. The start values are `Europe/Brussels`, 07:00, 23:00 and one hour, which gives 17 slots a day. Until milestone 3 loads `config.yaml`, the values live in `config/frame.php` under `schedule` (`timezone`, `first_hour`, `last_hour`, `interval_minutes`). `App\Device\SlotSchedule` reads them and holds all schedule rules.
+* Slots are wall clock times in the configured timezone, so summer and winter time need no special handling: the night before summer time is 7 hours long, the night after it 9 hours. A wall clock time that does not exist (02:00 on the night summer time starts, only relevant for a schedule that runs at night) moves forward and is used once.
+* `php artisan render-device-frame` renders the frame for a slot 5 minutes before that slot. The Laravel scheduler starts it every minute. The command renders only when the next slot starts within 5 minutes and its frame does not exist yet, so a missed minute is caught up by the next one and the interval can change without a new cron line.
+* A request up to 5 minutes before a slot belongs to that slot. A device whose timer runs a little fast then gets the new frame, instead of the old frame and a second wake a few minutes later.
+* `X-Sleep-Seconds` is the number of seconds from the request to the slot after the one it was served. The server calculates it on every request, so timing errors do not add up. After the last slot of the day it is the time until the first slot of the next day. The device paints after the answer, so it wakes that much later than the slot; that delay does not add up either.
+* The device has no clock. Its sleep timer can be off by up to a few percent, probably under 1 percent. We build no correction. The device log stores the sleep it asked for and the time since the previous request of the same device, and the log page shows the difference (drift) for every timer wake, so the real drift is known after one week.
+* A device that arrives before its frame is ready gets a frame that is rendered at that moment. The scheduled command and such a request share a lock per frame, so the second one waits and then finds the frame ready.
 * A button press always renders at that moment, at night too. It shows the current date, the current hour and a new photo. The sleep time afterwards runs until the next slot.
 * If the next slot is less than 15 minutes away after a button press, the server skips that slot, so the panel does not repaint twice in a row.
+* `power` wakes are served like timer wakes.
+* A request whose `X-Battery-Mv` is below the battery cutoff (and at or above the plausible minimum, section 14) gets `X-Sleep-Seconds: 86400`, the longest sleep the firmware accepts, on every answer (`200`, `304` and `503`) and whatever the wake reason. Below the cutoff the device still connects on every wake without painting, so this keeps a nearly empty battery from spending its charge on hourly Wi-Fi connects. The server decides from the voltage of the request itself, so the first wake below the cutoff already sleeps 24 hours and the first wake after charging follows the schedule again. A missing or malformed voltage means the normal schedule. The rest of the answer stays the same.
+
+Until real data arrives (milestones 4 to 8), `App\Device\Actions\ChooseFakeFrameContentAction` is the only place that decides what a frame shows. Every hour moves one step through the six scenarios and the sample photos, so consecutive frames differ and the ETag changes. A button press keeps the scenario of its hour and picks another photo. The footer always shows the moment of the slot or of the button press.
 
 ## 6. Rendering pipeline
 
@@ -119,13 +135,13 @@ The library treats 1200 by 1600 portrait as the normal orientation of the panel,
 3. **Snap to inks.** Every pixel of the interface layer goes to the nearest ink without dithering. Half transparent edge pixels become fully visible or fully transparent. Text edges lose their smoothing, which is correct for this panel.
 4. **Photo layer.** Imagick decodes and crops the photo (section 9). The server raises contrast and saturation, then dithers with Floyd Steinberg error diffusion. Colour distances are measured in Oklab, a colour space that matches how the eye sees differences.
 5. **Combine and pack.** The interface layer goes on top of the photo layer. The result is packed to 4 bits per pixel and hashed for the ETag.
-6. **Store.** The data disk gets the packed frame, a PNG in simulated ink colours, a PNG in screen colours and the snapshot.
+6. **Store.** The data disk gets the packed frame, a PNG in simulated ink colours, a PNG in screen colours and the snapshot. Device frames (milestone 2) store only `frame.bin`, `ink-adapted.png` for the device log, the intermediate `interface.png` and `render.json`, in a folder per local day: `frames/device/2026-12-04/1500/` for a slot and `frames/device/2026-12-04/153112-button/` for a button press. Cleanup can remove old frames a whole day folder at a time.
 
 The dithering is written in plain PHP. A frame may take a few seconds because it is rendered ahead of time.
 
 The catalogue page has no fixed height. Chrome takes a full page screenshot of it, and the preview sizes its viewer from the rendered picture, so new cards and widgets never fall off the bottom. For that screenshot Chrome first makes its window as tall as the page: the mix tiles are fixed backgrounds, so they sit on whole pixels from the page origin, and Chrome does not paint fixed backgrounds below the window.
 
-Three things keep rendering fast. The dithered photo layer is cached on the frames disk (`photo-cache/`), keyed by a hash of the photo contents, the target size, the palette and dither settings and the dither code, so only a changed input dithers again. A caller asks only for the files it needs: the device endpoint (milestone 2) will need only `frame.bin`, the options page only the adapted ink pictures, and skipping the screen render saves a Chrome call. `php artisan render-frames` renders 6 items at the same time, each in its own process. When several renders share Chrome, a transparent screenshot now and then comes back with a white background, so the server takes a transparent screenshot again when it has no transparent pixel.
+Three things keep rendering fast. The dithered photo layer is cached on the frames disk (`photo-cache/`), keyed by a hash of the photo contents, the target size, the palette and dither settings and the dither code, so only a changed input dithers again. A caller asks only for the files it needs: the device endpoint needs only `frame.bin` and the adapted ink picture for the device log, the options page only the adapted ink pictures, and skipping the screen render saves a Chrome call. `php artisan render-frames` renders 6 items at the same time, each in its own process. When several renders share Chrome, a transparent screenshot now and then comes back with a white background, so the server takes a transparent screenshot again when it has no transparent pixel.
 
 ### Text on the coarse grid
 
@@ -306,8 +322,8 @@ Rain has three cards, chosen by the amount forecast for the day (start values): 
 * **Time travel page.** Pick a date and an hour and see the frame. For the past, the stored snapshot is replayed, so the page shows exactly what the panel showed. For the future, the calendar is real and sources without data show empty values.
 * **Year page.** Shows the date card for every day of a year.
 * **Scenarios.** Named sets of fake data. The six design frames are the first six. Others cover heavy rain, heat, a warning, a low battery and a short grocery list.
-* **Device log and battery page.** Requests, errors, voltage, awake time and predicted days left.
-* **Device simulator.** A console command sends the same request as the firmware, checks the headers and the 960,000 bytes, and turns the frame back into a picture.
+* **Device log and battery page.** Requests, errors, voltage, awake time and predicted days left. The log page (`/preview/device-log`) exists since milestone 2. It lists every request newest first, marks rows that need attention in red (a `503`, a failed previous wake, a previous wake below the battery cutoff, a brownout reset, failed wakes above zero), says why a sleep is 24 hours (with the voltage of that request) or one hour and links to the picture of the frame served. The battery page comes in milestone 10.
+* **Device simulator.** `php artisan simulate-device` sends the same request and headers as the firmware, remembers the ETag and the result of the previous wake between runs like the RTC memory of the device (`--forget` clears them), checks the status, the headers and the 960,000 bytes, and turns the frame back into a picture. It exits with a failure when the answer breaks the contract or when the server has no frame, so it also works as a check.
 * **Tests** cover frame packing, the schedule and sleep time, widget scoring, date card precedence, calendar layout (bars, overflow, event rules) and the contract.
 * **GitHub Actions** runs the server tests and compiles both firmware programs on every change.
 
@@ -316,21 +332,27 @@ Rain has three cards, chosen by the amount forecast for the day (start values): 
 Ruben has never written firmware, so this section explains the terms.
 
 * **Deep sleep** switches off the processor and the radio. Every wake starts the program again from the top. Only a small memory area stays powered, the **RTC memory**. The firmware keeps the ETag, the Wi-Fi access point and channel, and the result of the previous wake there. Disconnecting the battery clears it, which only costs one full download.
-* **PSRAM** is extra memory on the board. The 960,000 byte frame does not fit in normal memory, so it goes there.
+* **PSRAM** is extra memory on the board. The 960,000 byte frame does not fit in normal memory, so it goes there. The display library keeps its own copy of the picture there too.
 * **Brownout** means the voltage dropped so far that the chip restarted. A weak battery under the load of the radio or a repaint causes it.
+* A **partition table** divides the flash memory into named areas, such as the two firmware slots.
+
+`firmware/README.md` explains the files, the build and every decision below in more detail.
 
 Decisions:
 
 * The firmware stays thin: wake, measure the battery, connect, fetch, switch the radio off, paint, sleep.
-* **The starter must be fixed.** The library starts with `display.begin<Board_XIAO_ePaper_EE02, Config_Seeed_ePaper_13inch3_Colorful_T133A01>()`. The starter passes a product value to a constructor that does not exist.
-* The PlatformIO platform version and the library version are pinned, so a build today and a build next year give the same result.
-* A 16 MB flash layout with room for two copies of the firmware is set from the start. This prepares updates over Wi-Fi.
+* **The starter is replaced.** It did compile: the library has both `Seeed_GFX display(Seeed_Product::Seeed_ePaper_13INCH3_C)` with `display.begin()` and `display.begin<Board_XIAO_ePaper_EE02, Config_Seeed_ePaper_13inch3_Colorful_T133A01>()`, which build the same board, driver and panel. The new firmware uses the second form. The starter's real problems were the missing contract headers, other sleep times and the battery switch described under **Pins**.
+* **Painting.** The library keeps the picture in a buffer with exactly the contract format (4 bits per pixel, left pixel in the high bits, rows from the top, `TFT_EPD_*` codes). The firmware copies the frame into that buffer as it is and checks first that size, rotation and colour mode still match. The driver translates the six codes to the panel's own codes and turns any other value into white.
+* **Pinned versions.** Platform pioarduino 55.03.313 (Arduino core 3.3.13, ESP-IDF 5.5.6) at its git commit, board `seeed_xiao_esp32_s3_plus`, Seeed_GFX2 at commit `024f8a5`, PlatformIO Core 6.2.0, Docker image `python:3.12.16-bookworm`. pioarduino because only it has a board definition for the XIAO ESP32-S3 Plus and pins every package exactly. Seeed_GFX2 at a commit because its only tag is older than the board header Seeed's 13.3 inch examples use.
+* A 16 MB flash layout with room for two copies of the firmware is set from the start (Espressif's default 16 MB layout without the file system). This prepares updates over Wi-Fi.
+* **Low battery.** Below a cutoff voltage the firmware still sends its request but does not download or paint, and reports `low_battery`. The voltage is a placeholder until the battery is chosen. A reading below 2500 mV counts as broken and never blocks painting.
 * **Wi-Fi name, password and server address** are constants in `secrets.h`. The NAS has a fixed address and the network has a 2.4 GHz band, which is the only band the chip supports.
 * **Updates** go over USB at first: connect the frame to the Mac and run one command. Updates over Wi-Fi are a later milestone.
-* **Failures.** When Wi-Fi or the server fails, the device keeps the old picture, sleeps one hour and tries again. There is no retry logic and no error screen. The device reports the failure in the headers of its next request.
-* **Button.** A press wakes the device and asks for a new frame. The internal pull-up resistor of the chip does not stay active in deep sleep on its own. The firmware must keep it active, or the board must have its own resistor **(unverified)**.
-* **Pins.** The battery pin (GPIO1), its divider (1 to 2) and the button pin (GPIO2) come from community projects **(unverified)**. If the divider is always connected it drains the battery slowly, and that is checked too.
-* **Test pattern program.** A second small program shows six colour bars, a corner marker and a bit order check. It settles the colour codes, the orientation and the pins before the real firmware runs.
+* **Failures.** When Wi-Fi or the server fails, the device keeps the old picture, sleeps and tries again. It follows `X-Sleep-Seconds` whenever an answer carried it (a `503` carries one hour), and sleeps one hour when there was no answer. There is no retry logic and no error screen. The device reports the failure in the headers of its next request.
+* **Waiting for the server.** The device waits up to 60 seconds for the first byte of the answer, because a render on request (button press, early device) can take 20 to 40 seconds on the NAS. The radio stays on meanwhile, which costs about as much as a repaint, but only on those rare wakes. Inside the body a pause of 5 seconds counts as a broken download.
+* **Button.** A press wakes the device and asks for a new frame. The internal pull-up resistor of the chip does not stay active in deep sleep on its own. Seeed's EE02 schematic shows a 10K pull-up on the board (R36), which is enough on its own. The firmware still keeps the internal pull-up on through the RTC part of the chip as a backup, at a cost of a few microampere, until the board confirms the resistor **(unverified)**. A button that is held when the device goes to sleep does not arm the button wake, so a stuck button cannot wake the device over and over.
+* **Pins.** The battery pin (GPIO1), its divider (1 to 2) and the button pin (GPIO2) come from community projects, and Seeed's EE02 schematic V1.0 shows the same **(unverified on the board)**. The schematic adds one thing the community projects miss: the divider sits behind a load switch on GPIO6 (net `ADC_EN`) with a pull-down resistor. The firmware switches it on only while it reads, so the divider does not drain the battery, and without GPIO6 the reading would be near 0 mV. The other two buttons are on GPIO3 and GPIO5. The panel supply sits behind a second load switch on GPIO43, which the library drives and which is off in deep sleep. All of these values live in `firmware/include/hardware.h`.
+* **Test pattern program.** A second small program shows six colour bars, a corner marker and a bit order check, with the same paint code as the real firmware. It prints the battery reading and the three buttons on the serial port and tests the button wake. It settles the colour codes, the orientation and the pins before the real firmware runs.
 
 ## 14. Battery
 
@@ -357,7 +379,9 @@ Savings we keep ready, in order of effort: a fixed network address for the devic
 
 1. **About two weeks before empty.** The server predicts the days left from the voltage history. The "Batterij" widget appears and Ruben gets a notification.
 2. **At a low voltage.** The server sends one last frame with a large "Opladen" notice and a sleep time of 24 hours. The panel then shows why it stopped.
-3. **Hard cutoff in the firmware.** Below a slightly lower voltage the device never repaints, also when the server cannot be reached. A repaint that loses power halfway leaves a damaged picture until the next repaint, and a cell that is drained too far can be damaged for good.
+3. **Hard cutoff in the firmware.** Below a slightly lower voltage the device never repaints, also when the server cannot be reached. A repaint that loses power halfway leaves a damaged picture until the next repaint, and a cell that is drained too far can be damaged for good. The device still sends its request, so the server logs the voltage, but it skips the download and reports `low_battery` with its next request. The server sees the same voltage and answers with 24 hours of sleep (section 5). The device log marks the `low_battery` report in red; it does not count as a failed wake. A reading under the plausible minimum (2500 mV) counts as broken in both the firmware and the server, so a wrong pin never stops painting.
+
+The server keeps the cutoff and the plausible minimum in `config/frame.php` under `battery` (`cutoff_mv`, `plausible_min_mv`). They must equal `BATTERY_CUTOFF_MV` and `BATTERY_PLAUSIBLE_MIN_MV` in `firmware/include/hardware.h`. Both cutoffs (3300 mV) are placeholders until milestone 10 measures the battery; milestone 3 moves the server values to `config.yaml`.
 
 The voltages are set in `config.yaml` and in the firmware after the battery is chosen.
 
@@ -380,14 +404,17 @@ The voltages are set in `config.yaml` and in the firmware after the battery is c
 |---|---|
 | The design on six inks, including faces | Milestone 1 |
 | Starting palette values | Milestone 1, corrected in milestone 9 |
-| The firmware compiles against the real library | Milestone 2 |
+| The firmware compiles against the real library | Done in milestone 2: both programs compile with the pinned versions |
 | Chrome runs well on the NAS | Milestone 3 |
 | CalDAV shows the shared calendars | Milestone 4 |
 | Buienradar endpoint, MeteoAlarm feed | Milestone 6 |
 | Home Assistant entities for Bring! and garbage | Milestone 7 |
 | MediaPipe runs in headless Chrome | Milestone 8 |
 | Colour codes, bit order, orientation | Milestone 9 |
-| Battery pin, divider, button pin, pull-up in deep sleep | Milestone 9 |
+| Battery pin, divider, divider switch (GPIO6), button pin, pull-up in deep sleep | Milestone 9. Seeed's schematic already agrees; the board still has to confirm it |
+| 16 MB flash and 8 MB octal PSRAM on the board | Milestone 9, the test pattern prints both |
+| A refresh finishes within the library's limit of 30 seconds per step | Milestone 9, the test pattern prints the paint time |
+| Firmware cutoff voltage for low battery step 3 | Milestone 10, a placeholder until then |
 | Battery connector, polarity, protection circuit | Before buying the battery |
 | Sleep current and repaint cost | Milestones 9 and 10 |
 | Sleep timer drift | Milestone 10 |

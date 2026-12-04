@@ -41,6 +41,7 @@
         <a href="{{ route('preview.faces.index') }}">Faces</a>
         <a href="{{ route('preview.icons.index') }}">Icons</a>
         <a href="{{ route('preview.dateCards.index') }}">Date cards</a>
+        <a href="{{ route('preview.deviceRequests.index') }}">Device log</a>
     </nav>
 
     <x-preview.real-size />

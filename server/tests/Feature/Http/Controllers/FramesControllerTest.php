@@ -139,3 +139,14 @@ it('rejects invalid parameters', function (array $query) {
 it('returns not found for an unknown scenario', function () {
     $this->get(route('frames.show', ['scenario' => 'does-not-exist']))->assertNotFound();
 });
+
+it('shows the given moment in the footer instead of the moment of the scenario', function () {
+    $this->get(route('frames.show', ['scenario' => '2027-02-07_1000_gewone-dag', 'theme' => 'ink', 'updated_at' => '2026-12-04T15:00:00+01:00']))
+        ->assertOk()
+        ->assertSee('Bijgewerkt vr 4 dec · 15u')
+        ->assertDontSee('Bijgewerkt zo 7 feb · 10u');
+
+    $this->get(route('frames.show', ['scenario' => '2027-02-07_1000_gewone-dag', 'theme' => 'ink']))
+        ->assertOk()
+        ->assertSee('Bijgewerkt zo 7 feb · 10u');
+});

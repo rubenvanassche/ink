@@ -10,6 +10,7 @@ use App\Http\Controllers\InkOptionsController;
 use App\Http\Controllers\PreviewCatalogueController;
 use App\Http\Controllers\PreviewColourChartController;
 use App\Http\Controllers\PreviewDateCardsController;
+use App\Http\Controllers\PreviewDeviceRequestsController;
 use App\Http\Controllers\PreviewFacesController;
 use App\Http\Controllers\PreviewFramesController;
 use App\Http\Controllers\PreviewIconsController;
@@ -44,6 +45,7 @@ Route::prefix('preview')->name('preview.')->group(function () {
     Route::get('/faces', [PreviewFacesController::class, 'index'])->name('faces.index');
     Route::get('/icons', [PreviewIconsController::class, 'index'])->name('icons.index');
     Route::get('/date-cards', [PreviewDateCardsController::class, 'index'])->name('dateCards.index');
+    Route::get('/device-log', [PreviewDeviceRequestsController::class, 'index'])->name('deviceRequests.index');
     Route::post('/renders', [RendersController::class, 'store'])->name('renders.store');
     Route::get('/files/{path}', [RenderedFilesController::class, 'show'])->where('path', '.*')->name('files.show');
     Route::get('/design/{name}', [DesignImagesController::class, 'show'])->name('design.show');

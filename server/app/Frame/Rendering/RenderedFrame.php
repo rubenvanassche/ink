@@ -2,6 +2,7 @@
 
 namespace App\Frame\Rendering;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 
 class RenderedFrame
@@ -30,6 +31,25 @@ class RenderedFrame
     public static function forPhoto(string $photo, int $width = 1200, int $height = 690): self
     {
         return new self('photos/'.str_replace(['/', '.'], '-', $photo)."-{$width}x{$height}");
+    }
+
+    /*
+     * Device frames live in a folder per local day, so old frames go away a whole day at a
+     * time: `device/2026-12-04/1500` for a slot, `device/2026-12-04/151234-button` for a
+     * button press.
+     */
+    public static function forDeviceSlot(CarbonImmutable $slot): self
+    {
+        $local = $slot->setTimezone(config('frame.schedule.timezone'));
+
+        return new self("device/{$local->format('Y-m-d')}/{$local->format('Hi')}");
+    }
+
+    public static function forButtonPress(CarbonImmutable $moment): self
+    {
+        $local = $moment->setTimezone(config('frame.schedule.timezone'));
+
+        return new self("device/{$local->format('Y-m-d')}/{$local->format('His')}-button");
     }
 
     public function path(string $file): string

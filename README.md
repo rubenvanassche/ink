@@ -4,11 +4,12 @@ A family display on a 13.3 inch E Ink Spectra 6 panel (1200 by 1600 pixels, six 
 
 ## Layout
 
-* `server/`: the Laravel application (rendering, preview pages, later the device endpoint and the schedule).
+* `server/`: the Laravel application (rendering, preview pages, the device endpoint and the schedule).
 * `firmware/`: the PlatformIO project for the device.
 * `design/`: the original design, reference only. Never edit it.
 * `docs/`: the brief, the architecture (`docs/ARCHITECTURE.md`) and the plan (`docs/PLAN.md`).
 * `docker-compose.yml`: a headless Chrome container for local development.
+* `.github/workflows/server.yml`: runs the server tests on every change under `server/`.
 
 ## Run milestone 1 locally
 
@@ -55,3 +56,48 @@ You need PHP 8.5, Composer, Node and Docker. The Laravel app runs on your machin
    ```
 
 Stop Chrome with `docker compose down`.
+
+## Run the device endpoint locally (milestone 2)
+
+The device fetches `GET /api/frame`. `docs/ARCHITECTURE.md` sections 4 and 5 describe the contract and the schedule. Chrome and the app must run as described above, because frames are rendered through Chrome.
+
+1. Create the device log table once:
+
+   ```
+   cd server
+   php artisan migrate
+   ```
+
+2. Run the scheduler in a second terminal. It starts `render-device-frame` every minute, and that command renders the frame of the next slot 5 minutes before the slot starts (slots run every hour from 07:00 to 23:00, Brussels time, set in `config/frame.php`).
+
+   ```
+   php artisan schedule:work
+   ```
+
+   You can also render a frame by hand:
+
+   ```
+   php artisan render-device-frame                     # the next slot, only when it starts within 5 minutes
+   php artisan render-device-frame next                # the next slot, however far away
+   php artisan render-device-frame "2026-12-04 15:00"  # a given slot
+   php artisan render-device-frame next --fresh        # render again, even when the frame exists
+   ```
+
+   Without the scheduler the endpoint still works: it renders a missing frame when the request comes in, which takes a few seconds.
+
+   Device frames are stored in `server/storage/app/frames/device/<day>/<time>/` (`frame.bin`, `ink-adapted.png`, `render.json`).
+
+3. Simulate the device. The simulator sends the same request and headers as the firmware, checks the answer against the contract and writes the frame as a picture to `server/storage/app/private/simulator/`. It remembers the ETag and the result of the previous wake between runs, like the device does, so a second run gets a `304` until the next slot.
+
+   ```
+   php artisan simulate-device                                   # the local endpoint (APP_URL)
+   php artisan simulate-device http://127.0.0.1:8000/api/frame   # another address, for example the NAS
+   php artisan simulate-device --wake=button                     # a button press: always a new frame
+   php artisan simulate-device --battery-mv=3550 --rssi=-80 --prev-result=wifi_failed --failed-wakes=2
+   php artisan simulate-device --low-battery                     # a voltage below the battery cutoff: 24 hours of sleep
+   php artisan simulate-device --forget                          # forget the ETag, like a battery change
+   ```
+
+   Every header has an option (`php artisan simulate-device --help`). The command exits with a failure when the answer breaks the contract or the server has no frame (`503`), so it also works as a check.
+
+4. Open the device log at http://127.0.0.1:8000/preview/device-log. It lists every request, newest first, marks failures in red and links to the picture of each frame served.

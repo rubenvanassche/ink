@@ -3,7 +3,9 @@
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Actions\UnpackFrameAction;
 use App\Frame\Rendering\Chrome;
+use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeChrome;
 
@@ -116,4 +118,20 @@ it('renders again when a stored render lacks a file the caller needs, and leaves
 
     expect($rendered->has('screen.png'))->toBeFalse()
         ->and($rendered->has('ink-adapted.png'))->toBeFalse();
+});
+
+it('renders into a given folder with a given moment in the footer', function () {
+    $rendered = app(RenderFrameAction::class)->execute(
+        '2027-02-07_1000_gewone-dag',
+        outputs: [RenderOutput::Frame],
+        updatedAt: CarbonImmutable::parse('2026-12-04 15:00', 'Europe/Brussels'),
+        into: new RenderedFrame('device/2026-12-04/1500'),
+    );
+
+    parse_str(parse_url($this->chrome->urls[0], PHP_URL_QUERY), $query);
+
+    expect($rendered->directory)->toBe('device/2026-12-04/1500')
+        ->and($rendered->has('frame.bin'))->toBeTrue()
+        ->and($rendered->details()['updated_at'])->toBe('2026-12-04T15:00:00+01:00')
+        ->and($query['updated_at'])->toBe('2026-12-04T15:00:00+01:00');
 });

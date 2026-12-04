@@ -15,6 +15,8 @@ class FramesController extends Controller
 
         $settings = RenderSettingsData::fromRequest($request);
 
+        $frame->updatedAt = $settings->updatedAt ?? $frame->updatedAt;
+
         return view('frame.show', [
             'frame' => $frame,
             'settings' => $settings,

@@ -1,0 +1,52 @@
+name: firmware
+
+on:
+  push:
+    paths:
+      - 'firmware/**'
+      - '.github/workflows/firmware.yml'
+  pull_request:
+    paths:
+      - 'firmware/**'
+      - '.github/workflows/firmware.yml'
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+
+    # The same image as the Docker command in firmware/README.md, so a build
+    # here and a build on the Mac use the same Python and the same tools.
+    container: python:3.12.16-bookworm
+
+    # Fixed paths: in a container job GitHub moves HOME to /github/home.
+    env:
+      PLATFORMIO_CORE_DIR: /opt/platformio
+      PIP_CACHE_DIR: /opt/pip-cache
+      # Fixed compile date, so the same code gives the same bytes (README.md).
+      SOURCE_DATE_EPOCH: '1796083200'
+
+    defaults:
+      run:
+        working-directory: firmware
+
+    steps:
+      # Actions are pinned to a commit; the comment names the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The PlatformIO folder holds the platform, the toolchain and the
+      # library (about 4.3 GB unpacked). The key changes when platformio.ini changes,
+      # which is where every version is pinned.
+      - name: Cache PlatformIO
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /opt/platformio
+            /opt/pip-cache
+          key: platformio-${{ hashFiles('firmware/platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install --root-user-action=ignore platformio==6.2.0
+
+      # No secrets.h here: the build falls back to secrets.example.h.
+      - name: Compile the firmware and the test pattern
+        run: pio run

@@ -4,6 +4,7 @@ use App\Frame\Actions\RenderCatalogueAction;
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Actions\RenderPhotoSampleAction;
 use App\Frame\Rendering\RenderedFrame;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -26,15 +27,34 @@ function fakeRenders(): void
         ->andReturnUsing(fn (string $photo) => new RenderedFrame("photos/{$photo}"));
 }
 
+function fakeFramesDisk(): void
+{
+    fakeDisk('frames');
+}
+
 /*
  * Storage::fake() uses one folder per disk name, which two test runs at the same time
  * (two agents, two terminals) share and empty under each other. Every test gets its own.
  */
-function fakeFramesDisk(): void
+function fakeDisk(string $disk): void
 {
-    $root = sys_get_temp_dir().'/familieframe-test-frames-'.Str::random(12);
+    $root = sys_get_temp_dir()."/familieframe-test-{$disk}-".Str::random(12);
 
-    Storage::set('frames', Storage::createLocalDriver(['root' => $root, 'throw' => true]));
+    Storage::set($disk, Storage::createLocalDriver(['root' => $root, 'throw' => true]));
 
     test()->beforeApplicationDestroyed(fn () => File::deleteDirectory($root));
+}
+
+function brussels(string $moment): CarbonImmutable
+{
+    return CarbonImmutable::parse($moment, 'Europe/Brussels');
+}
+
+function storeDeviceFrame(RenderedFrame $frame, string $byte = "\x00"): string
+{
+    $bytes = str_repeat($byte, 960_000);
+
+    Storage::disk('frames')->put("{$frame->directory}/frame.bin", $bytes);
+
+    return '"'.hash('xxh128', $bytes).'"';
 }

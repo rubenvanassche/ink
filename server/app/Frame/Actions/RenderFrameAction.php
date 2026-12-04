@@ -8,6 +8,7 @@ use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
 use App\Frame\Scenarios\ScenarioRepository;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
 
 class RenderFrameAction
@@ -27,16 +28,27 @@ class RenderFrameAction
     /**
      * @param  array<string, string>  $options
      * @param  ?array<int, RenderOutput>  $outputs  the files the caller needs, every file when null
+     * @param  ?CarbonImmutable  $updatedAt  the moment in the footer, the moment of the scenario when null
+     * @param  ?RenderedFrame  $into  the folder to render into, a folder per scenario, options and photo when null
      */
-    public function execute(string $slug, array $options = [], ?string $photo = null, bool $fresh = false, ?array $outputs = null): RenderedFrame
-    {
+    public function execute(
+        string $slug,
+        array $options = [],
+        ?string $photo = null,
+        bool $fresh = false,
+        ?array $outputs = null,
+        ?CarbonImmutable $updatedAt = null,
+        ?RenderedFrame $into = null,
+    ): RenderedFrame {
         $outputs ??= RenderOutput::cases();
 
         $frame = $this->scenarios->find($slug);
 
         $photo = $photo === $frame->photo ? null : $photo;
 
-        $rendered = RenderedFrame::for($slug, $options, $photo);
+        $rendered = $into ?? RenderedFrame::for($slug, $options, $photo);
+
+        $updatedAt = $updatedAt?->toIso8601String();
 
         if (! $fresh && $rendered->hasOutputs($outputs)) {
             return $rendered;
@@ -49,7 +61,7 @@ class RenderFrameAction
         if (in_array(RenderOutput::Screen, $outputs, true)) {
             $this->chrome->screenshot(
                 $rendered->path('screen.png'),
-                route('frames.show', ['scenario' => $slug, 'theme' => 'screen', 'layer' => 'full', 'options' => $options, 'photo' => $photo], false),
+                route('frames.show', ['scenario' => $slug, 'theme' => 'screen', 'layer' => 'full', 'options' => $options, 'photo' => $photo, 'updated_at' => $updatedAt], false),
                 1200,
                 1600,
             );
@@ -57,7 +69,7 @@ class RenderFrameAction
 
         $this->chrome->screenshot(
             $rendered->path('interface.png'),
-            route('frames.show', ['scenario' => $slug, 'theme' => 'ink', 'layer' => 'interface', 'options' => $options], false),
+            route('frames.show', ['scenario' => $slug, 'theme' => 'ink', 'layer' => 'interface', 'options' => $options, 'updated_at' => $updatedAt], false),
             1200,
             1600,
             transparent: true,
@@ -87,6 +99,7 @@ class RenderFrameAction
             'scenario' => $slug,
             'options' => $options,
             'photo' => $photo ?? $frame->photo,
+            'updated_at' => $updatedAt ?? $frame->updatedAt->toIso8601String(),
             'photo_height' => $photoHeight,
             'frame_bytes' => strlen($bytes),
             'outputs' => array_map(fn (RenderOutput $output) => $output->value, $outputs),
