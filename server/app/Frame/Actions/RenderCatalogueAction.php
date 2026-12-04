@@ -5,6 +5,7 @@ namespace App\Frame\Actions;
 use App\Frame\Inks\InkPalette;
 use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
+use App\Frame\Rendering\RenderOutput;
 
 class RenderCatalogueAction
 {
@@ -14,12 +15,20 @@ class RenderCatalogueAction
         protected WriteInkPreviewAction $writeInkPreview,
     ) {}
 
-    /** @param array<string, string> $options */
-    public function execute(array $options = [], bool $fresh = false): RenderedFrame
+    /**
+     * @param  array<string, string>  $options
+     * @param  ?array<int, RenderOutput>  $outputs  the files the caller needs, every file when null
+     */
+    public function execute(array $options = [], bool $fresh = false, ?array $outputs = null): RenderedFrame
     {
+        $outputs = array_values(array_filter(
+            $outputs ?? RenderOutput::cases(),
+            fn (RenderOutput $output) => in_array($output, [RenderOutput::Screen, RenderOutput::Ink, RenderOutput::InkAdapted], true),
+        ));
+
         $rendered = RenderedFrame::for('catalogue', $options);
 
-        if (! $fresh && $rendered->has('ink.png')) {
+        if (! $fresh && $rendered->hasOutputs($outputs)) {
             return $rendered;
         }
 
@@ -27,7 +36,9 @@ class RenderCatalogueAction
 
         $started = hrtime(true);
 
-        $this->chrome->screenshot($rendered->path('screen.png'), route('catalogue', ['theme' => 'screen'], false), 1840, 3130);
+        if (in_array(RenderOutput::Screen, $outputs, true)) {
+            $this->chrome->screenshot($rendered->path('screen.png'), route('catalogue', ['theme' => 'screen'], false), 1840, 3130);
+        }
 
         $this->chrome->screenshot(
             $rendered->path('interface.png'),
@@ -40,16 +51,21 @@ class RenderCatalogueAction
 
         $inks = $this->snapInterfaceToInks->execute($rendered->path('interface.png'));
 
-        $this->writeInkPreview->execute($inks, $rendered->path('ink-adapted.png'), InkPalette::measured()->adaptedToWhite());
+        if (in_array(RenderOutput::InkAdapted, $outputs, true)) {
+            $this->writeInkPreview->execute($inks, $rendered->path('ink-adapted.png'), InkPalette::measured()->adaptedToWhite());
+        }
+
+        if (in_array(RenderOutput::Ink, $outputs, true)) {
+            $this->writeInkPreview->execute($inks, $rendered->path('ink.png'));
+        }
 
         $rendered->writeDetails([
             'options' => $options,
+            'outputs' => array_map(fn (RenderOutput $output) => $output->value, $outputs),
             'chrome_ms' => intdiv($chromeDone - $started, 1_000_000),
             'conversion_ms' => intdiv(hrtime(true) - $chromeDone, 1_000_000),
             'rendered_at' => now()->toIso8601String(),
         ]);
-
-        $this->writeInkPreview->execute($inks, $rendered->path('ink.png'));
 
         return $rendered;
     }

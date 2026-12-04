@@ -38,9 +38,14 @@ You need PHP 8.5, Composer, Node and Docker. The Laravel app runs on your machin
    php artisan render-frames 2027-02-07_1000_gewone-dag
    php artisan render-frames --options --photos    # also every option choice and the faces page
    php artisan render-frames --fresh               # render again, even when a stored result exists
+   php artisan render-frames --concurrency=1       # one item at a time, in this process
    ```
 
-   Results are stored in `server/storage/app/frames/`. Each render has `screen.png`, `interface.png`, `frame.bin` (the 960,000 byte frame for the device), `ink.png` (measured ink colours), `ink-adapted.png` (the same, scaled so the white ink is screen white) and `render.json`.
+   The command renders 6 items at the same time by default, each in its own `php artisan` process. More than 6 was not faster on this machine, because the app has 4 workers and Chrome runs in one container. The full design round (`--options --photos --fresh`) takes about half a minute.
+
+   Results are stored in `server/storage/app/frames/`. A scenario render has `screen.png`, `interface.png`, `frame.bin` (the 960,000 byte frame for the device), `ink.png` (measured ink colours), `ink-adapted.png` (the same, scaled so the white ink is screen white), `ink-adapted-reduced.png` and `render.json`. An option choice only gets the files the options page shows (`ink-adapted.png` and `ink-adapted-reduced.png`), so it skips the screen render.
+
+   Dithered photos are cached in `server/storage/app/frames/photo-cache/`. The cache key covers the photo contents, the size, the palette and dither settings in `config/inks.php` and the dither code, so a change to any of them renders the photo again. `--fresh` keeps this cache. Delete the folder to force a new dither.
 
 5. Run the tests (they need neither Chrome nor the running app):
 

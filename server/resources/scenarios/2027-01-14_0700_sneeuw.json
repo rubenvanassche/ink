@@ -7,12 +7,11 @@
     "weekday": "Donderdag",
     "day": "14",
     "month": "januari",
-    "variant": "decorated",
     "decoration": "sneeuw-of-vorst"
   },
   "widgets": [
     {
-      "icon": "weather",
+      "icon": "weather-snow",
       "title": "Weer",
       "layout": "value",
       "value": "−2°",
@@ -32,7 +31,7 @@
       "rain": null
     },
     {
-      "icon": "sun",
+      "icon": "sunrise",
       "title": "Zon",
       "layout": "sun",
       "value": null,
@@ -45,7 +44,7 @@
       "rain": null
     },
     {
-      "icon": "sun",
+      "icon": "daylight",
       "title": "Daglicht",
       "layout": "text",
       "value": "8 u 21",

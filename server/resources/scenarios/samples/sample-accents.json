@@ -7,7 +7,6 @@
     "weekday": "Maandag",
     "day": "25",
     "month": "oktober",
-    "variant": "decorated",
     "decoration": "halloween"
   },
   "widgets": [
@@ -59,15 +58,15 @@
       }
     },
     {
-      "icon": "trash",
-      "title": "Afval",
+      "icon": "warning",
+      "title": "Opgelet",
       "layout": "text",
-      "value": "PMD",
-      "sub": "vanavond buiten",
+      "value": "Code geel",
+      "sub": "onweer vanaf 16 u",
       "lines": null,
       "sun": null,
       "rain": null,
-      "accent": "blue"
+      "accent": "yellow"
     },
     {
       "icon": "warning",

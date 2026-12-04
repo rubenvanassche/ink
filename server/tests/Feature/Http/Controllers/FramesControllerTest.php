@@ -21,41 +21,44 @@ it('applies option defaults and overrides', function () {
         ->assertSee('data-broom="'.config('frame.ink_theme.options.broom.default').'"', false);
 });
 
-it('uses the owner\'s choices as defaults for weekend, purple and light card colours', function () {
+it('uses the owner\'s choice of dense weekend dots by default', function () {
     expect(config('frame.ink_theme.options.weekend.default'))->toBe('dots_dense')
-        ->and(config('frame.ink_theme.options.purple.default'))->toBe('yellow_outline')
-        ->and(config('frame.ink_theme.options.card_light.default'))->toBe('blue_checker');
-});
-
-it('leaves pumpkins yellow and widgets without accents by default', function () {
-    expect(config('frame.ink_theme.options.pumpkins.default'))->toBe('yellow')
-        ->and(array_keys(config('frame.ink_theme.options.pumpkins.choices')))->toBe(['yellow', 'orange', 'light_orange'])
-        ->and(config('frame.ink_theme.options.accents.default'))->toBe('none')
-        ->and(array_keys(config('frame.ink_theme.options.accents.choices')))->toBe(['none', 'colour']);
+        ->and(array_keys(config('frame.ink_theme.options')))->not->toContain('scheme', 'purple', 'card_light', 'rain_bars', 'pumpkins', 'accents', 'colour');
 
     $this->get(route('frames.show', ['scenario' => '2027-10-25_1700_halloween-afval', 'theme' => 'ink']))
         ->assertOk()
-        ->assertSee('data-pumpkins="yellow"', false)
-        ->assertSee('data-accents="none"', false)
-        ->assertSee('fill: var(--pumpkin, var(--deco-yellow))', false)
-        ->assertSee('data-accent="blue"', false);
+        ->assertDontSee('data-scheme', false)
+        ->assertSee('class="w wd dc"', false);
+});
+
+it('gives the warning widget an accent and the garbage widgets none', function () {
+    $html = $this->get(route('catalogue', ['theme' => 'ink']))->assertOk()->getContent();
+
+    expect($html)->toContain('data-accent="yellow" style="--accent: var(--accent-yellow)"')
+        ->and(substr_count($html, 'data-accent='))->toBe(1);
+
+    $html = $this->get(route('frames.show', ['scenario' => '2027-10-25_1700_halloween-afval', 'theme' => 'ink']))->assertOk()->getContent();
+
+    expect($html)->not->toContain('data-accent=')
+        ->and($html)->toContain('<div class="bars">');
+});
+
+it('colours the warning triangle per code', function () {
+    $this->get(route('frames.show', ['scenario' => 'sample-accents', 'theme' => 'ink']))
+        ->assertOk()
+        ->assertSee('data-accent="yellow" style="--accent: var(--accent-yellow)"', false)
+        ->assertSee('data-accent="orange" style="--accent: var(--accent-orange)"', false)
+        ->assertSee('data-accent="red" style="--accent: var(--accent-red)"', false)
+        ->assertSee('--accent-orange: var(--mix-light-orange-fill);', false)
+        ->assertSee('Code oranje');
 });
 
 it('defines every named mix as a CSS background and an SVG pattern', function () {
-    $this->get(route('frames.show', ['scenario' => '2027-10-25_1700_halloween-afval', 'theme' => 'ink', 'options' => ['pumpkins' => 'orange']]))
+    $this->get(route('frames.show', ['scenario' => '2027-10-25_1700_halloween-afval', 'theme' => 'ink']))
         ->assertOk()
-        ->assertSee('data-pumpkins="orange"', false)
         ->assertSee('--mix-orange-fill: url(#mix-orange);', false)
         ->assertSee('--mix-light-blue: url("data:image/svg+xml,', false)
         ->assertSee('<pattern id="mix-orange"', false);
-});
-
-it('renders the accents sample', function () {
-    $this->get(route('frames.show', ['scenario' => 'sample-accents', 'theme' => 'ink', 'options' => ['accents' => 'colour']]))
-        ->assertOk()
-        ->assertSee('data-accent="orange"', false)
-        ->assertSee('data-accent="red"', false)
-        ->assertSee('Code oranje');
 });
 
 it('uses the photo override', function () {
@@ -70,17 +73,11 @@ it('rejects invalid parameters', function (array $query) {
 })->with([
     'unknown theme' => [['theme' => 'neon']],
     'unknown layer' => [['layer' => 'photo']],
-    'unknown option' => [['options' => ['colour' => 'red']]],
+    'unknown option' => [['options' => ['sparkle' => 'on']]],
+    'removed option' => [['options' => ['scheme' => 'bright']]],
     'unknown choice' => [['options' => ['grid' => 'thick']]],
     'photo outside the folder' => [['photo' => '../../.env']],
 ]);
-
-it('renders a preview sample', function () {
-    $this->get(route('frames.show', ['scenario' => 'sample-tweelingenstraat', 'theme' => 'ink', 'options' => ['purple' => 'checker']]))
-        ->assertOk()
-        ->assertSee('data-purple="checker"', false)
-        ->assertSee('<span class="bl">Logeren Tweelingenstraat</span>', false);
-});
 
 it('returns not found for an unknown scenario', function () {
     $this->get(route('frames.show', ['scenario' => 'does-not-exist']))->assertNotFound();

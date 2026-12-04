@@ -6,6 +6,7 @@ use App\Frame\Inks\InkMap;
 use App\Frame\Inks\InkPalette;
 use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
+use App\Frame\Rendering\RenderOutput;
 use App\Frame\Scenarios\ScenarioRepository;
 use Illuminate\Support\Facades\File;
 
@@ -16,22 +17,28 @@ class RenderFrameAction
         protected Chrome $chrome,
         protected SnapInterfaceToInksAction $snapInterfaceToInks,
         protected DetectPhotoHeightAction $detectPhotoHeight,
-        protected DitherPhotoAction $ditherPhoto,
+        protected DitherPhotoWithCacheAction $ditherPhoto,
         protected ComposeFrameAction $composeFrame,
         protected PackFrameAction $packFrame,
         protected WriteInkPreviewAction $writeInkPreview,
+        protected WriteReducedInkPreviewAction $writeReducedInkPreview,
     ) {}
 
-    /** @param array<string, string> $options */
-    public function execute(string $slug, array $options = [], ?string $photo = null, bool $fresh = false): RenderedFrame
+    /**
+     * @param  array<string, string>  $options
+     * @param  ?array<int, RenderOutput>  $outputs  the files the caller needs, every file when null
+     */
+    public function execute(string $slug, array $options = [], ?string $photo = null, bool $fresh = false, ?array $outputs = null): RenderedFrame
     {
+        $outputs ??= RenderOutput::cases();
+
         $frame = $this->scenarios->find($slug);
 
         $photo = $photo === $frame->photo ? null : $photo;
 
         $rendered = RenderedFrame::for($slug, $options, $photo);
 
-        if (! $fresh && $rendered->has('frame.bin')) {
+        if (! $fresh && $rendered->hasOutputs($outputs)) {
             return $rendered;
         }
 
@@ -39,12 +46,14 @@ class RenderFrameAction
 
         $started = hrtime(true);
 
-        $this->chrome->screenshot(
-            $rendered->path('screen.png'),
-            route('frames.show', ['scenario' => $slug, 'theme' => 'screen', 'layer' => 'full', 'options' => $options, 'photo' => $photo], false),
-            1200,
-            1600,
-        );
+        if (in_array(RenderOutput::Screen, $outputs, true)) {
+            $this->chrome->screenshot(
+                $rendered->path('screen.png'),
+                route('frames.show', ['scenario' => $slug, 'theme' => 'screen', 'layer' => 'full', 'options' => $options, 'photo' => $photo], false),
+                1200,
+                1600,
+            );
+        }
 
         $this->chrome->screenshot(
             $rendered->path('interface.png'),
@@ -72,8 +81,7 @@ class RenderFrameAction
 
         $bytes = $this->packFrame->execute($composed);
 
-        $this->writeInkPreview->execute($composed, $rendered->path('ink.png'));
-        $this->writeInkPreview->execute($composed, $rendered->path('ink-adapted.png'), InkPalette::measured()->adaptedToWhite());
+        $this->writePreviews($composed, $rendered, $outputs);
 
         $rendered->writeDetails([
             'scenario' => $slug,
@@ -81,13 +89,34 @@ class RenderFrameAction
             'photo' => $photo ?? $frame->photo,
             'photo_height' => $photoHeight,
             'frame_bytes' => strlen($bytes),
+            'outputs' => array_map(fn (RenderOutput $output) => $output->value, $outputs),
             'chrome_ms' => intdiv($chromeDone - $started, 1_000_000),
             'conversion_ms' => intdiv(hrtime(true) - $chromeDone, 1_000_000),
             'rendered_at' => now()->toIso8601String(),
         ]);
 
-        File::put($rendered->path('frame.bin'), $bytes);
+        if (in_array(RenderOutput::Frame, $outputs, true)) {
+            File::put($rendered->path('frame.bin'), $bytes);
+        }
 
         return $rendered;
+    }
+
+    /** @param array<int, RenderOutput> $outputs */
+    private function writePreviews(InkMap $composed, RenderedFrame $rendered, array $outputs): void
+    {
+        $adapted = InkPalette::measured()->adaptedToWhite();
+
+        if (in_array(RenderOutput::Ink, $outputs, true)) {
+            $this->writeInkPreview->execute($composed, $rendered->path('ink.png'));
+        }
+
+        if (in_array(RenderOutput::InkAdapted, $outputs, true)) {
+            $this->writeInkPreview->execute($composed, $rendered->path('ink-adapted.png'), $adapted);
+        }
+
+        if (in_array(RenderOutput::InkAdaptedReduced, $outputs, true)) {
+            $this->writeReducedInkPreview->execute($composed, $rendered->path('ink-adapted-reduced.png'), 3, $adapted);
+        }
     }
 }

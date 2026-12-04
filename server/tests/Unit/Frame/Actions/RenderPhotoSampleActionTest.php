@@ -1,10 +1,9 @@
 <?php
 
 use App\Frame\Actions\RenderPhotoSampleAction;
-use Illuminate\Support\Facades\Storage;
 
 it('dithers a photo to measured and adapted ink previews', function () {
-    Storage::fake('frames');
+    fakeFramesDisk();
 
     $rendered = app(RenderPhotoSampleAction::class)->execute('people/portrait-woman-close-smiling.jpg', 120, 69);
 

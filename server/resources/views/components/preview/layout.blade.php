@@ -39,7 +39,11 @@
         <a href="{{ route('preview.catalogue.show') }}">Catalogue</a>
         <a href="{{ route('preview.colourChart.show') }}">Colour chart</a>
         <a href="{{ route('preview.faces.index') }}">Faces</a>
+        <a href="{{ route('preview.icons.index') }}">Icons</a>
+        <a href="{{ route('preview.dateCards.index') }}">Date cards</a>
     </nav>
+
+    <x-preview.real-size />
 
     <p class="note zoom-warning" hidden>Your browser zoom is not 100%. Dithered pictures are only correct at 100% zoom, because scaling mixes the dots and makes them look darker.</p>
 

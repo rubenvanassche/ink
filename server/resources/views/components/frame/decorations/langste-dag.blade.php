@@ -1,1 +1,0 @@
-<path fill="none" style="stroke: var(--deco-white)" stroke-width="2.500" stroke-linecap="round" stroke-dasharray="3 6" d="M10 44a90 36 0 0 1 180 0"></path><circle cx="100" cy="12" r="9" style="fill: var(--deco-yellow)"></circle><path fill="none" style="stroke: var(--deco-white)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M4 44h192"></path>

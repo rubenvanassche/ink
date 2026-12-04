@@ -7,12 +7,11 @@
     "weekday": "Donderdag",
     "day": "24",
     "month": "december",
-    "variant": "decorated",
     "decoration": "kerstavond"
   },
   "widgets": [
     {
-      "icon": "weather",
+      "icon": "weather-snow",
       "title": "Weer",
       "layout": "value",
       "value": "3°",
@@ -42,7 +41,7 @@
       "rain": null
     },
     {
-      "icon": "sun",
+      "icon": "daylight",
       "title": "Daglicht",
       "layout": "text",
       "value": "7 u 54",

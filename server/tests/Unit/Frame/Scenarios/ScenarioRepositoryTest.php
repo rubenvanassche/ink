@@ -1,10 +1,12 @@
 <?php
 
 use App\Frame\Data\CatalogueData;
+use App\Frame\Data\DateCardData;
 use App\Frame\Data\DayData;
 use App\Frame\Data\Enums\CalendarColor;
 use App\Frame\Data\FrameData;
 use App\Frame\Data\WidgetData;
+use App\Frame\DateCards\Decoration;
 use App\Frame\Scenarios\ScenarioRepository;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -32,24 +34,35 @@ it('loads every scenario into frame data', function (string $slug) {
         ->and($frame->photoPath())->toBeFile();
 })->with('scenarios');
 
-it('refers only to decorations that exist', function () {
+it('gives every date card a drawing that fits its day and month', function () {
     $repository = app(ScenarioRepository::class);
 
-    $cards = collect($repository->slugs())
+    $cards = collect([...$repository->slugs(), ...$repository->sampleSlugs()])
         ->map(fn (string $slug) => $repository->find($slug)->dateCard)
-        ->merge(collect($repository->catalogue()->sections)->flatMap->cards->map->card);
+        ->merge(collect($repository->catalogue()->sections)->flatMap->cards->map->card)
+        ->filter(fn (DateCardData $card) => $card->decoration !== null);
 
-    $cards
-        ->pluck('decoration')
-        ->filter()
-        ->each(fn (string $decoration) => expect(resource_path("views/components/frame/decorations/{$decoration}.blade.php"))->toBeFile());
+    expect($cards)->not->toBeEmpty();
+
+    $cards->each(function (DateCardData $card) {
+        $drawing = Decoration::from($card->decoration)->drawing();
+
+        expect((int) $card->day)->toBeIn($drawing->days())
+            ->and($card->month)->toBeIn($drawing->months());
+    });
+});
+
+it('shows every card of the product in the catalogue', function () {
+    $decorations = collect(app(ScenarioRepository::class)->catalogue()->sections)->flatMap->cards->map->card->pluck('decoration')->filter();
+
+    expect($decorations->sort()->values()->all())->toBe(collect(Decoration::products())->map->value->sort()->values()->all());
 });
 
 it('loads the catalogue', function () {
     $catalogue = app(ScenarioRepository::class)->catalogue();
 
     expect($catalogue)->toBeInstanceOf(CatalogueData::class)
-        ->and(collect($catalogue->sections)->flatMap->cards)->toHaveCount(36)
+        ->and(collect($catalogue->sections)->flatMap->cards)->toHaveCount(39)
         ->and($catalogue->widgets)->toHaveCount(19);
 });
 

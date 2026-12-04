@@ -3,11 +3,12 @@
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Actions\UnpackFrameAction;
 use App\Frame\Rendering\Chrome;
+use App\Frame\Rendering\RenderOutput;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeChrome;
 
 beforeEach(function () {
-    Storage::fake('frames');
+    fakeFramesDisk();
 
     $this->chrome = new FakeChrome(photoHeight: 40);
 
@@ -19,7 +20,7 @@ it('renders a scenario to a packed frame, a screen render and two ink previews',
 
     expect($rendered->directory)->toBe('2027-02-07_1000_gewone-dag/default');
 
-    foreach (['screen.png', 'interface.png', 'ink.png', 'ink-adapted.png', 'render.json'] as $file) {
+    foreach (['screen.png', 'interface.png', 'ink.png', 'ink-adapted.png', 'ink-adapted-reduced.png', 'render.json'] as $file) {
         expect($rendered->has($file))->toBeTrue();
     }
 
@@ -74,4 +75,45 @@ it('stores each combination of options and photo in its own folder', function ()
     expect($default->directory)->toBe('2027-02-07_1000_gewone-dag/default')
         ->and([$default->directory, $dotted->directory, $otherPhoto->directory])->toHaveCount(3)->each->toStartWith('2027-02-07_1000_gewone-dag/')
         ->and(array_unique([$default->directory, $dotted->directory, $otherPhoto->directory]))->toHaveCount(3);
+});
+
+it('only writes the files the caller needs', function () {
+    $rendered = app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', outputs: [RenderOutput::Frame]);
+
+    expect($this->chrome->urls)->toHaveCount(1)
+        ->and($this->chrome->urls[0])->toContain('theme=ink')
+        ->and($rendered->has('frame.bin'))->toBeTrue()
+        ->and(strlen(Storage::disk('frames')->get("{$rendered->directory}/frame.bin")))->toBe(960_000);
+
+    foreach (['screen.png', 'ink.png', 'ink-adapted.png', 'ink-adapted-reduced.png'] as $file) {
+        expect($rendered->has($file))->toBeFalse();
+    }
+});
+
+it('writes the same frame whatever the caller needs', function () {
+    $action = app(RenderFrameAction::class);
+
+    $all = Storage::disk('frames')->get($action->execute('2027-02-07_1000_gewone-dag', fresh: true)->directory.'/frame.bin');
+    $only = Storage::disk('frames')->get($action->execute('2027-02-07_1000_gewone-dag', fresh: true, outputs: [RenderOutput::Frame])->directory.'/frame.bin');
+
+    expect($only)->toBe($all);
+});
+
+it('renders again when a stored render lacks a file the caller needs, and leaves no stale files behind', function () {
+    $action = app(RenderFrameAction::class);
+
+    $action->execute('2027-02-07_1000_gewone-dag', outputs: RenderOutput::forOptions());
+    $action->execute('2027-02-07_1000_gewone-dag', outputs: [RenderOutput::InkAdapted]);
+
+    expect($this->chrome->urls)->toHaveCount(1);
+
+    $rendered = $action->execute('2027-02-07_1000_gewone-dag');
+
+    expect($this->chrome->urls)->toHaveCount(3)
+        ->and($rendered->hasOutputs(RenderOutput::cases()))->toBeTrue();
+
+    $action->execute('2027-02-07_1000_gewone-dag', fresh: true, outputs: [RenderOutput::Frame]);
+
+    expect($rendered->has('screen.png'))->toBeFalse()
+        ->and($rendered->has('ink-adapted.png'))->toBeFalse();
 });

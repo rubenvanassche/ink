@@ -7,17 +7,35 @@
     </p>
 
     @foreach($options as $key => $option)
-        @php([$pageWidth, $pageHeight] = $option['pageSize'])
         <h2>{{ $option['label'] }} <span class="muted" style="font-weight: 400; font-size: 14px;">{{ $key }}, shown in {{ $option['scenario'] }}</span></h2>
+        @php($zoom = $option['zoom'])
+        @if($option['choices']->first()['frames'])
+            <p class="muted">
+                Whole frames per choice: each small picture is a third of the size, averaged in linear light (roughly what you see from a distance).
+                Click one to open the frame at 1:1. Below them are 1:1 crops of {{ $option['scenario'] }} and the other preview scenarios.
+            </p>
+        @endif
         <div class="row">
             @foreach($option['choices'] as $choice => $item)
-                <figure>
-                    <div style="display: flex; gap: 8px; align-items: flex-start;">
-                        @foreach($option['crops'] as [$x, $y, $width, $height])
-                            <div
-                                class="pixels"
-                                style="width: {{ $width * 2 }}px; height: {{ $height * 2 }}px; background: url('{{ $item['rendered']->url('ink-adapted.png') }}') no-repeat; background-size: {{ $pageWidth * 2 }}px {{ $pageHeight * 2 }}px; background-position: -{{ $x * 2 }}px -{{ $y * 2 }}px; outline: {{ $item['isDefault'] ? '4px solid #1D4ED8' : '1px solid #B5AFA3' }};"
-                            ></div>
+                <figure @if($item['frames']) style="flex-basis: 100%;" @endif>
+                    @if($item['frames'])
+                        <div style="display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px;">
+                            @foreach($item['frames'] as $slug => $frame)
+                                <a href="{{ $frame->url('ink-adapted.png') }}" title="{{ $slug }} at 1:1">
+                                    <img src="{{ $frame->url('ink-adapted-reduced.png') }}" width="400" height="533" alt="{{ $slug }}" style="display: block; outline: {{ $item['isDefault'] ? '4px solid #1D4ED8' : '1px solid #B5AFA3' }};">
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start;">
+                        @foreach([['rendered' => $item['rendered'], 'crops' => $option['crops'], 'pageSize' => $option['pageSize']], ...$item['sections']] as $source)
+                            @foreach($source['crops'] as [$x, $y, $width, $height])
+                                <div
+                                    class="pixels"
+                                    @if($zoom === 1) data-panel-pixels data-panel-src="{{ $source['rendered']->url('ink-adapted.png') }}" data-panel-crop="{{ $x }} {{ $y }} {{ $width }} {{ $height }}" @endif
+                                    style="width: {{ $width * $zoom }}px; height: {{ $height * $zoom }}px; background: url('{{ $source['rendered']->url('ink-adapted.png') }}') no-repeat; background-size: {{ $source['pageSize'][0] * $zoom }}px {{ $source['pageSize'][1] * $zoom }}px; background-position: -{{ $x * $zoom }}px -{{ $y * $zoom }}px; outline: {{ $item['isDefault'] ? '4px solid #1D4ED8' : '1px solid #B5AFA3' }};"
+                                ></div>
+                            @endforeach
                         @endforeach
                     </div>
                     <figcaption>

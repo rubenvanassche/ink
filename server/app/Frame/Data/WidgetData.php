@@ -2,6 +2,7 @@
 
 namespace App\Frame\Data;
 
+use App\Frame\Data\Enums\WidgetAccent;
 use App\Frame\Data\Enums\WidgetLayout;
 use Spatie\LaravelData\Data;
 
@@ -17,6 +18,6 @@ class WidgetData extends Data
         public ?array $lines = null,
         public ?SunData $sun = null,
         public ?RainData $rain = null,
-        public ?string $accent = null,
+        public ?WidgetAccent $accent = null,
     ) {}
 }

@@ -7,12 +7,11 @@
     "weekday": "Donderdag",
     "day": "24",
     "month": "december",
-    "variant": "decorated",
     "decoration": "kerstavond"
   },
   "widgets": [
     {
-      "icon": "weather",
+      "icon": "weather-snow",
       "title": "Weer",
       "layout": "value",
       "value": "3°",
@@ -42,7 +41,7 @@
       "rain": null
     },
     {
-      "icon": "sun",
+      "icon": "daylight",
       "title": "Daglicht",
       "layout": "text",
       "value": "7 u 54",
@@ -520,8 +519,20 @@
       "weekend": false,
       "birthday": null,
       "broom": false,
-      "bars": [],
-      "events": []
+      "bars": [
+        {
+          "color": "red",
+          "position": "start",
+          "label": "Ella verlof"
+        }
+      ],
+      "events": [
+        {
+          "title": "Etentje",
+          "color": "black",
+          "holiday": false
+        }
+      ]
     },
     {
       "label": "19",
@@ -530,7 +541,13 @@
       "weekend": false,
       "birthday": null,
       "broom": false,
-      "bars": [],
+      "bars": [
+        {
+          "color": "red",
+          "position": "middle",
+          "label": null
+        }
+      ],
       "events": []
     },
     {
@@ -540,7 +557,13 @@
       "weekend": false,
       "birthday": null,
       "broom": true,
-      "bars": [],
+      "bars": [
+        {
+          "color": "red",
+          "position": "end",
+          "label": null
+        }
+      ],
       "events": []
     },
     {
@@ -550,8 +573,20 @@
       "weekend": false,
       "birthday": null,
       "broom": false,
-      "bars": [],
-      "events": []
+      "bars": [
+        {
+          "color": "green",
+          "position": "start",
+          "label": "Kamp Flo"
+        }
+      ],
+      "events": [
+        {
+          "title": "Teamdag",
+          "color": "blue",
+          "holiday": false
+        }
+      ]
     },
     {
       "label": "22",
@@ -560,7 +595,13 @@
       "weekend": false,
       "birthday": null,
       "broom": false,
-      "bars": [],
+      "bars": [
+        {
+          "color": "green",
+          "position": "end",
+          "label": null
+        }
+      ],
       "events": []
     },
     {
@@ -571,7 +612,13 @@
       "birthday": null,
       "broom": false,
       "bars": [],
-      "events": []
+      "events": [
+        {
+          "title": "Zwemles",
+          "color": "green",
+          "holiday": false
+        }
+      ]
     },
     {
       "label": "24",
@@ -581,7 +628,13 @@
       "birthday": null,
       "broom": false,
       "bars": [],
-      "events": []
+      "events": [
+        {
+          "title": "Opa en oma",
+          "color": "purple",
+          "holiday": false
+        }
+      ]
     },
     {
       "label": "25",
@@ -598,8 +651,8 @@
           "holiday": false
         },
         {
-          "title": "Flo Tweelingenstr.",
-          "color": "purple",
+          "title": "Kijkdag",
+          "color": "black",
           "holiday": false
         }
       ]
@@ -616,6 +669,11 @@
           "color": "purple",
           "position": "start",
           "label": "Logeren Tweelingenstraat"
+        },
+        {
+          "color": "blue",
+          "position": "start",
+          "label": "Ruben Londen"
         }
       ],
       "events": []
@@ -631,6 +689,11 @@
         {
           "color": "purple",
           "position": "middle",
+          "label": null
+        },
+        {
+          "color": "blue",
+          "position": "end",
           "label": null
         }
       ],
@@ -652,7 +715,7 @@
       ],
       "events": [
         {
-          "title": "Zwemles",
+          "title": "Zwemles opa",
           "color": "purple",
           "holiday": false
         }
@@ -665,8 +728,20 @@
       "weekend": false,
       "birthday": null,
       "broom": false,
-      "bars": [],
-      "events": []
+      "bars": [
+        {
+          "color": "black",
+          "position": "start",
+          "label": "Verbouwing"
+        }
+      ],
+      "events": [
+        {
+          "title": "Turnen",
+          "color": "green",
+          "holiday": false
+        }
+      ]
     },
     {
       "label": "30",
@@ -675,8 +750,20 @@
       "weekend": true,
       "birthday": null,
       "broom": false,
-      "bars": [],
-      "events": []
+      "bars": [
+        {
+          "color": "black",
+          "position": "middle",
+          "label": null
+        }
+      ],
+      "events": [
+        {
+          "title": "Padel",
+          "color": "blue",
+          "holiday": false
+        }
+      ]
     },
     {
       "label": "31",
@@ -685,7 +772,13 @@
       "weekend": true,
       "birthday": null,
       "broom": false,
-      "bars": [],
+      "bars": [
+        {
+          "color": "black",
+          "position": "end",
+          "label": null
+        }
+      ],
       "events": []
     }
   ],

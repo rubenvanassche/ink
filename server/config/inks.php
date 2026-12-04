@@ -44,12 +44,13 @@ return [
         'light_orange' => ['label' => 'lichtoranje', 'target' => '#F5B847', 'inks' => ['red', 'yellow'], 'level' => 8],
         'pink' => ['label' => 'roze', 'target' => '#F2A0B0', 'inks' => ['white', 'red'], 'level' => 10],
         'light_blue' => ['label' => 'lichtblauw', 'target' => '#9CC3EE', 'inks' => ['white', 'blue'], 'level' => 10],
-        'purple' => ['label' => 'paars', 'target' => '#9A45D6', 'inks' => ['red', 'blue'], 'level' => 10],
         'light_green' => ['label' => 'lichtgroen', 'target' => '#A8D5A0', 'inks' => ['yellow', 'green'], 'level' => 10],
         'brown' => ['label' => 'bruin', 'target' => '#8B5A2B', 'inks' => ['red', 'green'], 'level' => 8],
         'grey' => ['label' => 'grijs', 'target' => '#A6A096', 'inks' => ['white', 'black'], 'level' => 10],
         'light_grey' => ['label' => 'lichtgrijs', 'target' => '#CFC9BD', 'inks' => ['white', 'black'], 'level' => 6],
         'dark_grey' => ['label' => 'donkergrijs', 'target' => '#6B665E', 'inks' => ['white', 'black'], 'level' => 14],
+        'blue_checker' => ['label' => 'blauw ruitje', 'target' => '#BCCAF0', 'inks' => ['white', 'blue'], 'level' => 8],
+        'sky' => ['label' => 'hemelsblauw', 'target' => '#6FA0E8', 'inks' => ['blue', 'white'], 'level' => 4],
     ],
 
     /*

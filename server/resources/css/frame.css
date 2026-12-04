@@ -23,26 +23,14 @@
 
     --card: var(--ink);
     --card-text: var(--white);
-    --card-red: #B8372D;
 
-    --deco-white: #FFFFFF;
-    --deco-yellow: #E7B928;
-    --deco-red: #D9534A;
-    --deco-green: #5FAE6E;
-    --deco-blue: #6FA0E8;
-    --deco-grey: #B5AFA3;
-
-    --sun: var(--deco-yellow);
+    --sun: #E7B928;
     --rain-low-opacity: 0.45;
 
     --pattern-checker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='2' height='2' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
     --pattern-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='4' height='4' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
     --pattern-dotted: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3' height='1' shape-rendering='crispEdges'%3E%3Crect width='3' height='1' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
-    --pattern-stripes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='2' fill='%23f00'/%3E%3Crect y='2' width='1' height='2' fill='%2300f'/%3E%3C/svg%3E");
     --pattern-dots-sparse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4' shape-rendering='crispEdges'%3E%3Crect width='8' height='4' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3Crect x='4' y='2' width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
-    --pattern-checker-red-blue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='2' height='2' fill='%2300f'/%3E%3Crect width='1' height='1' fill='%23f00'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%23f00'/%3E%3C/svg%3E");
-    --pattern-checker-blue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='2' height='2' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%2300f'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2300f'/%3E%3C/svg%3E");
-    --pattern-hatch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='4' height='4' fill='%23fff'/%3E%3Crect x='3' width='1' height='1' fill='%23000'/%3E%3Crect x='2' y='1' width='1' height='1' fill='%23000'/%3E%3Crect x='1' y='2' width='1' height='1' fill='%23000'/%3E%3Crect y='3' width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
 }
 
 [data-theme=ink] {
@@ -61,28 +49,8 @@
     --cal-green: #00FF00;
     --cal-purple: #FFFF00;
 
-    --card-red: #FF0000;
-
-    --deco-white: #FFFFFF;
-    --deco-yellow: #FFFF00;
-    --deco-red: #FF0000;
-    --deco-green: #00FF00;
-    --deco-blue: #FFFFFF;
-    --deco-grey: #FFFFFF;
-
     --rain-low-opacity: 1;
 }
-
-[data-theme=ink][data-card-light=yellow] {
-    --deco-blue: #FFFF00;
-    --deco-grey: #FFFF00;
-}
-
-[data-theme=ink][data-card-light=blue] { --deco-blue: #0000FF; }
-[data-theme=ink][data-card-light=blue_checker] { --deco-blue: url(#ink-light-blue); }
-
-/* The checker is drawn in the decoration's user space, so that space must be 1:1 with screen pixels. */
-[data-theme=ink][data-card-light=blue_checker] .wd.dx .dec { left: -2px; width: 200px; }
 
 /* Page */
 
@@ -155,9 +123,15 @@ body { overflow: hidden; }
 .bars i { flex: 1; height: 5px; background: currentColor; border-radius: 3px; opacity: var(--rain-low-opacity); }
 .bars i.hi { opacity: 1; }
 
-/* Date card */
+/*
+ * Date card. Every card is 192 pixels high, ordinary or special, so the card never changes the
+ * height of the band. An ordinary day centres its text. A decorated card (.dc) draws whole
+ * pixels from App\Frame\DateCards and puts its text on the left. Positions are in pixels of
+ * the padding box, the same pixels the drawing uses.
+ */
 
 .wd {
+    min-height: 192px;
     align-items: center;
     justify-content: center;
     text-align: center;
@@ -170,19 +144,20 @@ body { overflow: hidden; }
 .dd { font-size: 17px; font-weight: 800; letter-spacing: 4px; text-transform: uppercase; }
 .dn { font-size: 112px; line-height: 0.86; }
 .dm { font-size: 28px; line-height: 1.1; }
-.wd .dec { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
 
-.wd.dx { justify-content: flex-start; padding: 12px 6px 52px; }
-.wd.dx .dd { font-size: 15px; letter-spacing: 3px; }
-.wd.dx .dn { font-size: 86px; }
-.wd.dx .dm { font-size: 24px; }
-.wd.dx .dec { inset: auto 0 0 0; height: 46px; }
-.wd.red { background: var(--card-red); }
+.dc { background: var(--dc-screen); }
+[data-theme=ink] .dc { background: var(--dc-ink); }
+.dc-art { position: absolute; left: 0; top: 0; }
+.dc-art .dc-ink, [data-theme=ink] .dc-art .dc-screen { display: none; }
+[data-theme=ink] .dc-art .dc-ink { display: inline; }
+.dc-text { position: absolute; inset: 0; }
+.dc .dc-white { color: var(--white); }
+.dc .dc-black { color: var(--ink); }
 
-.wd.full .ly { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-.ly.a { clip-path: inset(0 66.667% 0 0); }
-.ly.b { clip-path: inset(0 33.333% 0 33.333%); color: var(--ink); }
-.ly.c { clip-path: inset(0 0 0 66.667%); }
+.dc .dc-text span { position: absolute; white-space: nowrap; }
+.dc .dd { left: 12px; top: 12px; }
+.dc .dn { left: 7px; top: 30px; }
+.dc .dm { left: 13px; top: 128px; font-size: 24px; }
 
 /* Calendar */
 
@@ -198,12 +173,12 @@ body { overflow: hidden; }
 .p .n { color: var(--past); }
 .now .n { background: var(--ink); color: var(--white); border-radius: 6px; padding: 0 8px; margin-left: -8px; }
 
-.bw { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; color: var(--birthday); }
+.bw { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 3px; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; color: var(--birthday); }
 .ck { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .bn { overflow: hidden; text-overflow: ellipsis; }
 .bd { margin-left: auto; font-size: 14px; white-space: nowrap; }
-.bd .cl { display: block; width: 21px; height: 21px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.p .bd .cl { stroke: var(--broom-past); }
+.bd .cl { display: block; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.p .bd { color: var(--broom-past); }
 
 [data-broom=number] .hd .bd { order: 1; margin-left: 0; }
 [data-broom=number] .hd .bw { order: 2; }
@@ -240,6 +215,10 @@ body { overflow: hidden; }
 
 /* Ink theme options. Patterns are 1:1 pixel tiles, so they stay crisp at device scale factor 1. */
 
+/* Chrome draws a pattern tile in some cells with a subpixel offset and smooths it, which turns dots into dashes. */
+[data-theme=ink] body { image-rendering: pixelated; }
+[data-theme=ink] .photo img { image-rendering: auto; }
+
 [data-theme=ink] .c { border-top: 0; padding-top: 6px; position: relative; }
 [data-theme=ink] .c::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--ink); }
 [data-theme=ink][data-grid=dotted] .c::before { background: var(--pattern-dotted); }
@@ -264,40 +243,34 @@ body { overflow: hidden; }
 .ck-pattern { width: 17px; height: 17px; flex: none; background: var(--pattern-checker); -webkit-mask: var(--mask) center / contain no-repeat; mask: var(--mask) center / contain no-repeat; }
 
 /*
- * There is no purple ink. Each choice sets a fill for the event stripe, the legend bullet and
- * multi-day bars. Patterned bars put their label on a white backing so it stays readable.
+ * There is no purple ink. Tweelingenstraat is yellow with a black edge and black text, for the
+ * event stripe, the legend bullet and multi-day bars.
  */
 [data-theme=ink] .e.purple { border-left: 0; padding-left: 11px; position: relative; }
 [data-theme=ink] .e.purple::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; }
 [data-theme=ink] .e.purple::before,
-[data-theme=ink] .sw.purple { background: var(--purple-fill); box-shadow: inset 0 0 0 1px var(--purple-edge, transparent); }
-[data-theme=ink] .br.purple { background: var(--purple-fill) fixed; color: var(--purple-text, var(--white)); box-shadow: inset 0 1px var(--purple-edge, transparent), inset 0 -1px var(--purple-edge, transparent); }
-[data-theme=ink] .br.purple.bs { box-shadow: inset 0 1px var(--purple-edge, transparent), inset 0 -1px var(--purple-edge, transparent), inset 1px 0 var(--purple-edge, transparent); }
-[data-theme=ink] .br.purple.be { box-shadow: inset 0 1px var(--purple-edge, transparent), inset 0 -1px var(--purple-edge, transparent), inset -1px 0 var(--purple-edge, transparent); }
-[data-theme=ink] .br.purple.bs.be { box-shadow: inset 0 0 0 1px var(--purple-edge, transparent); }
-[data-theme=ink] .br.purple .bl { display: inline-block; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; vertical-align: top; line-height: 18px; margin: 2px 0 0 -4px; padding: 0 4px; border-radius: 4px; background: var(--purple-backing, transparent); }
-[data-theme=ink][data-purple=yellow_outline] { --purple-fill: #FFFF00; --purple-edge: #000000; --purple-text: #000000; }
-[data-theme=ink][data-purple=hollow] { --purple-fill: #FFFFFF; --purple-edge: #000000; --purple-text: #000000; }
-[data-theme=ink][data-purple=striped] { --purple-fill: var(--pattern-stripes); --purple-text: #000000; --purple-backing: #FFFFFF; }
-[data-theme=ink][data-purple=checker] { --purple-fill: var(--pattern-checker-red-blue); --purple-text: #000000; --purple-backing: #FFFFFF; }
-[data-theme=ink][data-purple=checker_blue] { --purple-fill: var(--pattern-checker-blue); --purple-text: #000000; --purple-backing: #FFFFFF; }
-[data-theme=ink][data-purple=hatch] { --purple-fill: var(--pattern-hatch); --purple-edge: #000000; --purple-text: #000000; --purple-backing: #FFFFFF; }
+[data-theme=ink] .sw.purple { background: var(--cal-purple); box-shadow: inset 0 0 0 1px #000000; }
+[data-theme=ink] .br.purple { background: var(--cal-purple) fixed; color: #000000; box-shadow: inset 0 1px #000000, inset 0 -1px #000000; }
+[data-theme=ink] .br.purple.bs { box-shadow: inset 0 1px #000000, inset 0 -1px #000000, inset 1px 0 #000000; }
+[data-theme=ink] .br.purple.be { box-shadow: inset 0 1px #000000, inset 0 -1px #000000, inset -1px 0 #000000; }
+[data-theme=ink] .br.purple.bs.be { box-shadow: inset 0 0 0 1px #000000; }
+[data-theme=ink] .br.purple .bl { display: inline-block; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; vertical-align: top; line-height: 18px; margin: 2px 0 0 -4px; padding: 0 4px; border-radius: 4px; }
 
-[data-theme=ink][data-rain-bars=outline] .bars i:not(.hi) { background: var(--white); box-shadow: inset 0 0 0 1px var(--ink); }
-[data-theme=ink][data-rain-bars=pattern] .bars i:not(.hi) { background: var(--pattern-checker); }
+/*
+ * Colour accents: the warning triangle in the colour of the KMI code (the widget sets --accent;
+ * code oranje is the light orange mix, so it differs clearly from code rood), and the rain
+ * bars in blue with the low bars in the light blue mix. Text stays black.
+ */
+[data-theme=ink] {
+    --accent-yellow: #FFFF00;
+    --accent-orange: var(--mix-light-orange-fill);
+    --accent-red: #FF0000;
+    --rain: #0000FF;
+    --rain-light: var(--mix-light-blue);
 
-[data-theme=ink][data-pumpkins=orange] { --pumpkin: var(--mix-orange-fill); }
-[data-theme=ink][data-pumpkins=light_orange] { --pumpkin: var(--mix-light-orange-fill); }
-
-/* Colour accents: a filled icon for waste and warnings, blue rain bars. Text stays black. */
-[data-theme=ink][data-accents=colour] {
-    .w[data-accent=blue] { --accent: #0000FF; }
-    .w[data-accent=yellow] { --accent: #FFFF00; }
-    .w[data-accent=orange] { --accent: var(--mix-orange-fill); }
-    .w[data-accent=red] { --accent: #FF0000; }
     .w[data-accent] .ic { fill: var(--accent); }
-    .bars i.hi { background: #0000FF; }
-    .bars i:not(.hi) { background: var(--mix-light-blue); box-shadow: none; }
+    .bars i.hi { background: var(--rain); }
+    .bars i:not(.hi) { background: var(--rain-light); }
 }
 
 /* Catalogue */
@@ -322,6 +295,21 @@ body { overflow: hidden; }
 .wg { display: grid; grid-template-columns: repeat(7, 210px); gap: 30px 16px; }
 .cell { display: flex; flex-direction: column; min-width: 0; }
 .cell > .w { height: 196px; flex: none; }
+.cell > .wd { height: 192px; }
 .cap { font-size: 16px; line-height: 1.25; margin-top: 10px; text-align: center; }
 .cap b { font-weight: 800; display: block; }
 body.catalogue-page { overflow: visible; }
+
+/*
+ * Ink theme text tuning. Chrome draws text at whole pixel positions but does not fit stems to the
+ * pixel grid, so the snap turns a stem into 1, 2 or 3 pixels depending on its width. A stem of
+ * about 1.7 pixels becomes 2 pixels almost everywhere with the stroke rule of the snap
+ * (`inks.snap.stroke_share`). Event titles (17px, weight 600) are already there; the birthday
+ * name (16px) and the footer (14px) need a heavier weight. Fraunces at optical size 9 has sturdier
+ * hairlines than the automatic optical size of the day numbers and widget values.
+ */
+[data-theme=ink] {
+    :is(.n, .wv2) { font-variation-settings: "opsz" 9; }
+    .bw { font-weight: 650; }
+    .ft2 { font-weight: 700; }
+}

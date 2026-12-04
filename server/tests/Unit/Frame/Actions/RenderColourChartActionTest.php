@@ -2,11 +2,10 @@
 
 use App\Frame\Actions\RenderColourChartAction;
 use App\Frame\Rendering\Chrome;
-use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeChrome;
 
 it('renders the colour chart to a frame file', function () {
-    Storage::fake('frames');
+    fakeFramesDisk();
 
     $chrome = new FakeChrome;
     $this->app->instance(Chrome::class, $chrome);

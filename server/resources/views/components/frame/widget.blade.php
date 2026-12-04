@@ -1,6 +1,6 @@
 @props(['widget'])
 @use('App\Frame\Data\Enums\WidgetLayout')
-<div class="w" @if($widget->accent) data-accent="{{ $widget->accent }}" @endif>
+<div class="w" @if($widget->accent) data-accent="{{ $widget->accent->value }}" style="--accent: {{ $widget->accent->inkFill() }}" @endif>
     <div class="wh"><x-frame.icon :name="$widget->icon" class="ic" /><span class="wt">{{ $widget->title }}</span></div>
     @switch($widget->layout)
         @case(WidgetLayout::Value)

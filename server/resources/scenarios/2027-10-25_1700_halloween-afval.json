@@ -7,12 +7,11 @@
     "weekday": "Maandag",
     "day": "25",
     "month": "oktober",
-    "variant": "decorated",
     "decoration": "halloween"
   },
   "widgets": [
     {
-      "icon": "weather",
+      "icon": "weather-cloudy",
       "title": "Weer",
       "layout": "value",
       "value": "11°",
@@ -76,11 +75,10 @@
       "sub": "vanavond buiten",
       "lines": null,
       "sun": null,
-      "rain": null,
-      "accent": "blue"
+      "rain": null
     },
     {
-      "icon": "sun",
+      "icon": "weather-partly-cloudy",
       "title": "Morgen",
       "layout": "value",
       "value": "13°",

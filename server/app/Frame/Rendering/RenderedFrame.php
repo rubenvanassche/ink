@@ -27,6 +27,11 @@ class RenderedFrame
         return new self("{$name}/{$variant}");
     }
 
+    public static function forPhoto(string $photo, int $width = 1200, int $height = 690): self
+    {
+        return new self('photos/'.str_replace(['/', '.'], '-', $photo)."-{$width}x{$height}");
+    }
+
     public function path(string $file): string
     {
         return Storage::disk('frames')->path("{$this->directory}/{$file}");
@@ -37,6 +42,12 @@ class RenderedFrame
         return Storage::disk('frames')->exists("{$this->directory}/{$file}");
     }
 
+    /** @param array<int, RenderOutput> $outputs */
+    public function hasOutputs(array $outputs): bool
+    {
+        return collect($outputs)->every(fn (RenderOutput $output) => $this->has($output->value));
+    }
+
     public function url(string $file): string
     {
         $version = $this->has($file) ? filemtime($this->path($file)) : 0;
@@ -44,8 +55,13 @@ class RenderedFrame
         return route('preview.files.show', ['path' => "{$this->directory}/{$file}", 'v' => $version]);
     }
 
+    /*
+     * A render replaces the whole folder, so no file of an earlier render with other
+     * outputs stays behind next to the new ones.
+     */
     public function prepare(): void
     {
+        Storage::disk('frames')->deleteDirectory($this->directory);
         Storage::disk('frames')->makeDirectory($this->directory);
     }
 

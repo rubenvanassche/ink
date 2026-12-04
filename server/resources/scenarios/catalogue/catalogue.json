@@ -8,7 +8,6 @@
             "weekday": "Dinsdag",
             "day": "12",
             "month": "januari",
-            "variant": "plain",
             "decoration": null
           },
           "title": "Gewone dag",
@@ -19,7 +18,6 @@
             "weekday": "Donderdag",
             "day": "14",
             "month": "januari",
-            "variant": "decorated",
             "decoration": "sneeuw-of-vorst"
           },
           "title": "Sneeuw of vorst",
@@ -27,21 +25,39 @@
         },
         {
           "card": {
+            "weekday": "Maandag",
+            "day": "8",
+            "month": "maart",
+            "decoration": "regendag-licht"
+          },
+          "title": "Lichte regen",
+          "caption": "van 5 tot 10 mm"
+        },
+        {
+          "card": {
             "weekday": "Dinsdag",
             "day": "9",
             "month": "maart",
-            "variant": "decorated",
             "decoration": "regendag"
           },
           "title": "Regendag",
-          "caption": "bij veel regen"
+          "caption": "van 10 tot 20 mm"
+        },
+        {
+          "card": {
+            "weekday": "Woensdag",
+            "day": "10",
+            "month": "maart",
+            "decoration": "regendag-zwaar"
+          },
+          "title": "Zware regen",
+          "caption": "vanaf 20 mm"
         },
         {
           "card": {
             "weekday": "Maandag",
             "day": "21",
             "month": "juni",
-            "variant": "decorated",
             "decoration": "warme-dag"
           },
           "title": "Warme dag",
@@ -52,7 +68,6 @@
             "weekday": "Vrijdag",
             "day": "8",
             "month": "oktober",
-            "variant": "decorated",
             "decoration": "herfstwind"
           },
           "title": "Herfstwind",
@@ -68,7 +83,6 @@
             "weekday": "Vrijdag",
             "day": "1",
             "month": "januari",
-            "variant": "decorated",
             "decoration": "nieuwjaar"
           },
           "title": "Nieuwjaar",
@@ -79,7 +93,6 @@
             "weekday": "Woensdag",
             "day": "6",
             "month": "januari",
-            "variant": "decorated",
             "decoration": "driekoningen"
           },
           "title": "Driekoningen",
@@ -90,7 +103,6 @@
             "weekday": "Zondag",
             "day": "14",
             "month": "februari",
-            "variant": "decorated",
             "decoration": "valentijn"
           },
           "title": "Valentijn",
@@ -101,7 +113,6 @@
             "weekday": "Dinsdag",
             "day": "9",
             "month": "februari",
-            "variant": "decorated",
             "decoration": "carnaval"
           },
           "title": "Carnaval",
@@ -112,7 +123,6 @@
             "weekday": "Zondag",
             "day": "28",
             "month": "maart",
-            "variant": "decorated",
             "decoration": "pasen"
           },
           "title": "Pasen",
@@ -123,7 +133,6 @@
             "weekday": "Zaterdag",
             "day": "1",
             "month": "mei",
-            "variant": "red",
             "decoration": "1-mei"
           },
           "title": "1 mei",
@@ -134,7 +143,6 @@
             "weekday": "Zondag",
             "day": "9",
             "month": "mei",
-            "variant": "decorated",
             "decoration": "moederdag"
           },
           "title": "Moederdag",
@@ -145,8 +153,7 @@
             "weekday": "Woensdag",
             "day": "21",
             "month": "juli",
-            "variant": "tricolour",
-            "decoration": null
+            "decoration": "21-juli"
           },
           "title": "Nationale feestdag",
           "caption": "21 juli"
@@ -156,7 +163,6 @@
             "weekday": "Woensdag",
             "day": "1",
             "month": "september",
-            "variant": "decorated",
             "decoration": "eerste-schooldag"
           },
           "title": "Eerste schooldag",
@@ -167,7 +173,6 @@
             "weekday": "Zondag",
             "day": "31",
             "month": "oktober",
-            "variant": "decorated",
             "decoration": "uur-verzetten"
           },
           "title": "Uur verzetten",
@@ -178,7 +183,6 @@
             "weekday": "Zaterdag",
             "day": "30",
             "month": "oktober",
-            "variant": "decorated",
             "decoration": "halloween"
           },
           "title": "Halloween",
@@ -189,7 +193,6 @@
             "weekday": "Donderdag",
             "day": "11",
             "month": "november",
-            "variant": "decorated",
             "decoration": "wapenstilstand"
           },
           "title": "Wapenstilstand",
@@ -200,7 +203,6 @@
             "weekday": "Zondag",
             "day": "6",
             "month": "december",
-            "variant": "decorated",
             "decoration": "sinterklaas"
           },
           "title": "Sinterklaas",
@@ -211,7 +213,6 @@
             "weekday": "Zaterdag",
             "day": "12",
             "month": "juni",
-            "variant": "decorated",
             "decoration": "verjaardag-in-huis"
           },
           "title": "Verjaardag in huis",
@@ -227,7 +228,6 @@
             "weekday": "Maandag",
             "day": "7",
             "month": "december",
-            "variant": "decorated",
             "decoration": "kerst-stap-1"
           },
           "title": "Stap 1",
@@ -238,7 +238,6 @@
             "weekday": "Donderdag",
             "day": "10",
             "month": "december",
-            "variant": "decorated",
             "decoration": "kerst-stap-2"
           },
           "title": "Stap 2",
@@ -249,7 +248,6 @@
             "weekday": "Zondag",
             "day": "13",
             "month": "december",
-            "variant": "decorated",
             "decoration": "kerst-stap-3"
           },
           "title": "Stap 3",
@@ -260,7 +258,6 @@
             "weekday": "Woensdag",
             "day": "16",
             "month": "december",
-            "variant": "decorated",
             "decoration": "kerst-stap-4"
           },
           "title": "Stap 4",
@@ -271,7 +268,6 @@
             "weekday": "Zaterdag",
             "day": "19",
             "month": "december",
-            "variant": "decorated",
             "decoration": "kerst-stap-5"
           },
           "title": "Stap 5",
@@ -282,7 +278,6 @@
             "weekday": "Dinsdag",
             "day": "22",
             "month": "december",
-            "variant": "decorated",
             "decoration": "kerst-stap-6"
           },
           "title": "Stap 6",
@@ -291,13 +286,22 @@
         {
           "card": {
             "weekday": "Vrijdag",
+            "day": "24",
+            "month": "december",
+            "decoration": "kerstavond"
+          },
+          "title": "Kerstavond",
+          "caption": "24 december: lichtjes en cadeaus"
+        },
+        {
+          "card": {
+            "weekday": "Vrijdag",
             "day": "25",
             "month": "december",
-            "variant": "decorated",
             "decoration": "kerst-stap-7"
           },
           "title": "Stap 7",
-          "caption": "24 tot 30 dec: sneeuw erbij"
+          "caption": "25 tot 30 dec: sneeuw erbij"
         }
       ]
     },
@@ -309,7 +313,6 @@
             "weekday": "Zondag",
             "day": "14",
             "month": "maart",
-            "variant": "decorated",
             "decoration": "pi-dag"
           },
           "title": "Pi-dag",
@@ -320,7 +323,6 @@
             "weekday": "Donderdag",
             "day": "1",
             "month": "april",
-            "variant": "decorated",
             "decoration": "1-april"
           },
           "title": "1 april",
@@ -331,7 +333,6 @@
             "weekday": "Zondag",
             "day": "4",
             "month": "april",
-            "variant": "decorated",
             "decoration": "ronde-van-vlaanderen"
           },
           "title": "Ronde van Vlaanderen",
@@ -342,7 +343,6 @@
             "weekday": "Zondag",
             "day": "11",
             "month": "april",
-            "variant": "decorated",
             "decoration": "parijs-roubaix"
           },
           "title": "Parijs-Roubaix",
@@ -353,7 +353,6 @@
             "weekday": "Dinsdag",
             "day": "4",
             "month": "mei",
-            "variant": "decorated",
             "decoration": "4-mei"
           },
           "title": "4 mei",
@@ -364,7 +363,6 @@
             "weekday": "Zondag",
             "day": "13",
             "month": "juni",
-            "variant": "decorated",
             "decoration": "vaderdag"
           },
           "title": "Vaderdag",
@@ -375,7 +373,6 @@
             "weekday": "Maandag",
             "day": "21",
             "month": "juni",
-            "variant": "decorated",
             "decoration": "langste-dag"
           },
           "title": "Langste dag",
@@ -386,7 +383,6 @@
             "weekday": "Vrijdag",
             "day": "13",
             "month": "augustus",
-            "variant": "decorated",
             "decoration": "vrijdag-de-13e"
           },
           "title": "Vrijdag de 13e",
@@ -397,7 +393,6 @@
             "weekday": "Zaterdag",
             "day": "11",
             "month": "september",
-            "variant": "decorated",
             "decoration": "trouwdag"
           },
           "title": "Trouwdag",
@@ -408,7 +403,6 @@
             "weekday": "Dinsdag",
             "day": "21",
             "month": "december",
-            "variant": "decorated",
             "decoration": "kortste-dag"
           },
           "title": "Kortste dag",
@@ -420,7 +414,7 @@
   "widgets": [
     {
       "widget": {
-        "icon": "weather",
+        "icon": "weather-partly-cloudy",
         "title": "Weer",
         "layout": "value",
         "value": "6°",
@@ -485,7 +479,7 @@
     },
     {
       "widget": {
-        "icon": "sun",
+        "icon": "weather-sunny",
         "title": "Morgen",
         "layout": "value",
         "value": "7°",
@@ -542,7 +536,7 @@
     },
     {
       "widget": {
-        "icon": "uv",
+        "icon": "sunglasses",
         "title": "Zonkracht",
         "layout": "value",
         "value": "7",
@@ -570,7 +564,7 @@
     },
     {
       "widget": {
-        "icon": "sun",
+        "icon": "sunrise",
         "title": "Zon",
         "layout": "sun",
         "value": null,
@@ -601,7 +595,7 @@
     },
     {
       "widget": {
-        "icon": "sun",
+        "icon": "daylight",
         "title": "Daglicht",
         "layout": "text",
         "value": "8 u 13",
@@ -622,8 +616,7 @@
         "sub": "vanavond buiten",
         "lines": null,
         "sun": null,
-        "rain": null,
-        "accent": "blue"
+        "rain": null
       },
       "title": "Afval, PMD",
       "caption": "maandag"
@@ -637,8 +630,7 @@
         "sub": "vanavond buiten",
         "lines": null,
         "sun": null,
-        "rain": null,
-        "accent": "yellow"
+        "rain": null
       },
       "title": "Afval, papier",
       "caption": "maandag"

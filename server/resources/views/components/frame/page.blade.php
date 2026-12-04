@@ -8,9 +8,6 @@
     <style>{!! file_get_contents(resource_path('css/frame.css')) !!}</style>
 </head>
 <body @class([$bodyClass])>
-<svg width="0" height="0" style="position: absolute" aria-hidden="true">
-    <pattern id="ink-light-blue" width="2" height="2" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill="#FFFFFF"></rect><rect width="1" height="1" fill="#0000FF"></rect><rect x="1" y="1" width="1" height="1" fill="#0000FF"></rect></pattern>
-</svg>
 <x-frame.mixes />
 {{ $slot }}
 <script>

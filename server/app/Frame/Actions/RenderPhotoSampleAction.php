@@ -8,13 +8,13 @@ use App\Frame\Rendering\RenderedFrame;
 class RenderPhotoSampleAction
 {
     public function __construct(
-        protected DitherPhotoAction $ditherPhoto,
+        protected DitherPhotoWithCacheAction $ditherPhoto,
         protected WriteInkPreviewAction $writeInkPreview,
     ) {}
 
     public function execute(string $photo, int $width = 1200, int $height = 690, bool $fresh = false): RenderedFrame
     {
-        $rendered = new RenderedFrame('photos/'.str_replace(['/', '.'], '-', $photo)."-{$width}x{$height}");
+        $rendered = RenderedFrame::forPhoto($photo, $width, $height);
 
         if (! $fresh && $rendered->has('ink.png')) {
             return $rendered;

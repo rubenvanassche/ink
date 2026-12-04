@@ -123,24 +123,34 @@ The library treats 1200 by 1600 portrait as the normal orientation of the panel,
 
 The dithering is written in plain PHP. A frame may take a few seconds because it is rendered ahead of time.
 
+Three things keep rendering fast. The dithered photo layer is cached on the frames disk (`photo-cache/`), keyed by a hash of the photo contents, the target size, the palette and dither settings and the dither code, so only a changed input dithers again. A caller asks only for the files it needs: the device endpoint (milestone 2) will need only `frame.bin`, the options page only the adapted ink pictures, and skipping the screen render saves a Chrome call. `php artisan render-frames` renders 6 items at the same time, each in its own process. When several renders share Chrome, a transparent screenshot now and then comes back with a white background, so the server takes a transparent screenshot again when it has no transparent pixel.
+
+### Text on the coarse grid
+
+Headless Chrome on Linux already draws text at whole pixel positions, because its default hinting is `full` at device scale factor 1. Keep the Chrome container on its default font flags. `--font-render-hinting=none|slight|medium` and, despite its name, `--disable-font-subpixel-positioning` switch to quarter pixel positions, so the same letter comes out differently from place to place. Fonts are not fitted to the grid horizontally in any mode: our fonts carry no hinting instructions, and FreeType ignores horizontal instructions of hinted fonts too. Of the fontconfig settings only `antialias` reaches web fonts. Aliased text is thinner than smoothed text plus the stroke rule of the snap, and it also uses quarter pixel positions, so text stays smoothed and the snap decides. The ink theme sets weights so that stems are about 1.7 pixels wide, which the stroke rule turns into 2 pixels, and draws small Fraunces numbers at optical size 9 (`frame.css`, block "Ink theme text tuning").
+
 ### Palette
 
 The palette is a config file with the measured colour of each ink. It starts with published measurements of Spectra 6 panels **(unverified)**. When the board arrives we show a colour chart on the panel, photograph it and correct the values. The ink preview uses the same palette, so the preview shows dull inks and not ideal screen colours.
 
 ### Ink theme
 
-The design tokens stay in one place. Each token maps to an ink or to a fixed pattern. These tokens cannot be shown as designed, and milestone 1 shows options for each one:
+The design tokens stay in one place. Each token maps to an ink or to a fixed pattern. Where a token cannot be shown as designed, the ink theme chose one way, partly through options on the preview site:
 
-| Element | Problem | Options to show |
+| Element | Problem | Choice |
 |---|---|---|
 | Paper `#F4F2ED` | Not an ink | White ink |
-| Grid lines `#CFC9BD` | Dither into noise | Thin black line, dotted black line, no line |
-| Weekend tint `#ECE8DF` | Dither into noise | No tint, a sparse or a denser dot pattern (text, numbers and events on a dotted cell get a small white backing), a marked header only |
-| Past day numbers `#A6A096` | Nearer to white than to black | Outlined numbers, a fine black and white pattern, smaller black numbers |
-| Birthday text `#6B665E` | Small grey text | Black, or a fine pattern for the icon only |
-| Tweelingenstraat purple `#9A45D6` | No purple ink | Yellow with a black outline, red and blue stripes, hollow, a red and blue checker, a blue and white checker, a diagonal black hatch. Patterned multi day bars put their label on a white backing |
-| Light blue and light colours on the black date card | Blue ink on black is dark | White, yellow, blue, or a blue and white checker |
-| Rain bars at 45 percent opacity | Not an ink | Outlined bars or a pattern |
+| Grid lines `#CFC9BD` | Dither into noise | Option: thin black line (default), dotted black line, no line |
+| Weekend tint `#ECE8DF` | Dither into noise | Option: a denser dot pattern (default), a sparse one, no tint, or a marked header only. Text, numbers and events on a dotted cell get a small white backing |
+| Past day numbers `#A6A096` | Nearer to white than to black | Option: a fine black and white pattern (default), outlined numbers, smaller black numbers |
+| Birthday text `#6B665E` | Small grey text | Option: black (default), or a fine pattern for the icon only |
+| Tweelingenstraat purple `#9A45D6` | No purple ink | Yellow with a black outline and black bar text |
+| Rain bars at 45 percent opacity | Not an ink | Blue bars, the low bars in the light blue mix |
+| Colours of the widget accents | No orange ink | Fixed ink theme colours, see below |
+
+The warning triangle takes the colour of the KMI code: yellow, red, and code oranje as the light orange mix (a fixed 4 by 4 tile of red and yellow, config `inks.mixes`), so it differs clearly from code rood. The rain bars are blue, the low bars the light blue mix. Garbage widgets stay black. A mix only works for filled shapes of about 4 pixels or wider, never for text or thin lines, so the calendar colours stay pure inks. These values live in `frame.css`; an earlier `scheme` option to switch them is gone.
+
+Chrome sometimes draws a pattern tile in a cell with a subpixel offset and smooths it, which turns dots into dashes. The ink theme sets `image-rendering: pixelated` on the page (not on the photo), which keeps every tile on whole pixels.
 
 Dark red, dark blue and dark green of the calendars map directly to the red, blue and green inks.
 
@@ -265,9 +275,18 @@ Changes to the rules in the brief:
 | Eerste schooldag | The first weekday on or after 1 September |
 | Carnaval | Calculated from Easter, override in `config.yaml` |
 
-Weather thresholds live in `config.yaml`. Start values: snow or frost when snow is forecast or the maximum stays under 0 degrees, rain from 10 mm in the day, warm above 25 degrees, autumn wind from 6 Beaufort between September and November.
+Weather thresholds live in `config.yaml`. Start values: snow or frost when snow is forecast or the maximum stays under 0 degrees, rain from 5 mm in the day (three levels, below), warm above 25 degrees, autumn wind from 6 Beaufort between September and November.
 
-All drawings are ported from `design/boards/catalogus_datumkaarten-en-widgets.html`.
+Rain has three cards, chosen by the amount forecast for the day (start values): `regendag-licht` from 5 to 10 mm, `regendag` from 10 to 20 mm, `regendag-zwaar` from 20 mm. They are black cards with rain only, in the right column and along the bottom: a few small drops with much air, many larger drops (some solid blue with a white edge, so the blue reads on black), then dense slanted streaks with splashes at the bottom. White is the base colour of the rain. One choice is still open for the owner: the same three levels under a small white cloud at the top.
+
+### Layout and drawings
+
+* **One height.** Every card is 192 pixels high, ordinary or special, so the card never changes the height of the band. A widget that needs more makes the whole band taller, the card included.
+* **Ordinary day.** A black card with the weekday, the day number at 112 pixels and the month, centred.
+* **Special day.** The same black card (red for 1 mei and Valentijn, the flag for 21 juli) with the text on the left at the same sizes (month 24 pixels) and one drawing on the right. The drawing never comes closer than 6 pixels to the text, nor to a card edge unless it runs off that edge on purpose (snow on the ground, a hill, the flag, the brim of the 1 mei helmet). Each drawing names the days and months it can fall on, and keeps clear of the widest weekday, day number and month among them (`App\Frame\DateCards\CardText` holds the measured text boxes). A wide number such as 28 leaves a narrow, tall space; 1 mei leaves almost the whole card.
+* **Christmas** grows one tree on the right: a small tree from 7 December, a larger one, full size, the first baubles, all baubles, the star, then lights and presents on kerstavond and snow from 25 to 30 December. The tree is light green (a mix of yellow and green) with solid green shadows under the tiers and white snow on the branch tips, because solid green hardly shows on black.
+* **How drawings are made.** Each drawing is a PHP class in `App\Frame\DateCards\Drawings` that paints a canvas of 196 by 196 pixels with circles, polygons, lines and hand placed pixels. A pixel belongs to a shape when its centre lies inside it, so every pixel is decided in PHP and nothing is left to anti aliasing. Paints are the six inks or mixes from `inks.mixes`. The ink theme gets the six inks pixel by pixel (a mix becomes its tile), the screen theme gets flat colours (a mix shows its target colour). The output is the same for the same input, and tests check that for every drawing, together with the distance to the text.
+* **Review.** `/preview/date-cards` shows every card and the open choices; `php artisan render-date-cards` renders it and writes the review sheets.
 
 ## 12. Preview and testing without hardware
 

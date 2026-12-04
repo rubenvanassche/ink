@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Frame\Actions\RenderCatalogueAction;
 use App\Frame\Actions\RenderFrameAction;
+use App\Frame\Rendering\RenderOutput;
 use Illuminate\View\View;
 
 class InkOptionsController extends Controller
@@ -19,14 +20,27 @@ class InkOptionsController extends Controller
                 'label' => $label,
                 'isDefault' => $choice === $definition['default'],
                 'rendered' => $scenario === 'catalogue'
-                    ? $renderCatalogue->execute([$key => $choice])
-                    : $renderFrame->execute($scenario, [$key => $choice]),
+                    ? $renderCatalogue->execute([$key => $choice], outputs: RenderOutput::forOptions())
+                    : $renderFrame->execute($scenario, [$key => $choice], outputs: RenderOutput::forOptions()),
+                'frames' => collect($definition['preview']['frames'] ?? [])
+                    ->mapWithKeys(fn (string $slug) => [$slug => $renderFrame->execute($slug, [$key => $choice], outputs: RenderOutput::forOptions())])
+                    ->all(),
+                'sections' => collect($definition['preview']['sections'] ?? [])
+                    ->map(fn (array $section) => [
+                        'rendered' => $section['scenario'] === 'catalogue'
+                            ? $renderCatalogue->execute([$key => $choice], outputs: RenderOutput::forOptions())
+                            : $renderFrame->execute($section['scenario'], [$key => $choice], outputs: RenderOutput::forOptions()),
+                        'crops' => $section['crops'],
+                        'pageSize' => $section['scenario'] === 'catalogue' ? [1840, 3130] : [1200, 1600],
+                    ])
+                    ->all(),
             ]);
 
             return [
                 'label' => $definition['label'],
                 'scenario' => $scenario,
                 'crops' => $definition['preview']['crops'] ?? [$definition['preview']['crop']],
+                'zoom' => $definition['preview']['zoom'] ?? 2,
                 'pageSize' => $scenario === 'catalogue' ? [1840, 3130] : [1200, 1600],
                 'choices' => $choices,
             ];

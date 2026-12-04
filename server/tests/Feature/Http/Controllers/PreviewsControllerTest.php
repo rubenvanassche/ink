@@ -11,7 +11,8 @@ it('links every scenario and the other preview pages', function () {
 
     $response->assertSee(route('preview.options.index'), false)
         ->assertSee(route('preview.catalogue.show'), false)
-        ->assertSee(route('preview.faces.index'), false);
+        ->assertSee(route('preview.faces.index'), false)
+        ->assertSee(route('preview.icons.index'), false);
 });
 
 it('redirects the root to the preview index', function () {

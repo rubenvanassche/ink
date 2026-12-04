@@ -7,12 +7,11 @@
     "weekday": "Woensdag",
     "day": "21",
     "month": "juli",
-    "variant": "tricolour",
-    "decoration": null
+    "decoration": "21-juli"
   },
   "widgets": [
     {
-      "icon": "weather",
+      "icon": "weather-sunny",
       "title": "Weer",
       "layout": "value",
       "value": "28°",
@@ -22,7 +21,7 @@
       "rain": null
     },
     {
-      "icon": "sun",
+      "icon": "weather-sunny",
       "title": "Morgen",
       "layout": "value",
       "value": "30°",
