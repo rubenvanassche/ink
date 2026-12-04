@@ -40,7 +40,7 @@ return [
 
         'frames' => [
             'driver' => 'local',
-            'root' => storage_path('app/frames'),
+            'root' => rtrim(env('FAMILIEFRAME_DATA_PATH', storage_path('app/data')), '/').'/frames',
             'throw' => true,
             'report' => false,
         ],

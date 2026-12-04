@@ -95,7 +95,7 @@ Header values the server reads:
 * `X-Sleep-Seconds`: how long to sleep, a whole number of seconds, on every response (`200`, `304` and `503`). The server never sends a value outside 60 seconds to 24 hours, and the firmware limits it to that range as well.
 * No cookies. The endpoint lives in the `api` route group of Laravel, so no session starts.
 
-The server answers at once when the frame of the slot was rendered ahead of time. A frame rendered on request (a button press, or a device that comes before the scheduled render) takes about 4 seconds on the development Mac, longer while a new photo is dithered for the first time. The firmware waits 10 seconds for the answer (`HTTP_RESPONSE_TIMEOUT_MS`), so the render time on the NAS is measured in milestone 3.
+The server answers at once when the frame of the slot was rendered ahead of time. A frame rendered on request (a button press, or a device that comes before the scheduled render) takes about 4 seconds on the development Mac, longer while a new photo is dithered for the first time. The firmware waits up to 60 seconds for the first byte of the answer (`HTTP_RESPONSE_TIMEOUT_MS` in `firmware/src/frame/config.h`). Once the body starts, a pause of more than 5 seconds counts as a broken download (`HTTP_BODY_STALL_MS`). The render time on the NAS is measured in milestone 3.
 
 ### Frame body
 
@@ -114,7 +114,7 @@ The library treats 1200 by 1600 portrait as the normal orientation of the panel,
 
 ## 5. Schedule and sleep time
 
-* `config.yaml` holds the timezone, the first hour, the last hour and the interval. The start values are `Europe/Brussels`, 07:00, 23:00 and one hour, which gives 17 slots a day. Until milestone 3 loads `config.yaml`, the values live in `config/frame.php` under `schedule` (`timezone`, `first_hour`, `last_hour`, `interval_minutes`). `App\Device\SlotSchedule` reads them and holds all schedule rules.
+* `config.yaml` holds the timezone, the first hour, the last hour and the interval. The start values are `Europe/Brussels`, 07:00, 23:00 and one hour, which gives 17 slots a day. `config.yaml` fills `config('frame.schedule')` (section 8), and the built in defaults in `config/frame.php` apply when it has no valid version. `App\Device\SlotSchedule` reads them and holds all schedule rules.
 * Slots are wall clock times in the configured timezone, so summer and winter time need no special handling: the night before summer time is 7 hours long, the night after it 9 hours. A wall clock time that does not exist (02:00 on the night summer time starts, only relevant for a schedule that runs at night) moves forward and is used once.
 * `php artisan render-device-frame` renders the frame for a slot 5 minutes before that slot. The Laravel scheduler starts it every minute. The command renders only when the next slot starts within 5 minutes and its frame does not exist yet, so a missed minute is caught up by the next one and the interval can change without a new cron line.
 * A request up to 5 minutes before a slot belongs to that slot. A device whose timer runs a little fast then gets the new frame, instead of the old frame and a second wake a few minutes later.
@@ -218,14 +218,42 @@ Dark red, dark blue and dark green of the calendars map directly to the red, blu
 
 ## 8. The data disk and `config.yaml`
 
-One mounted folder holds everything that must survive a new image:
+One mounted folder holds everything that must survive a new image. One environment variable, `FAMILIEFRAME_DATA_PATH`, points to it (`/data` in the container). Without it, local development and the tests use `server/storage/app/data`, so nothing needs setting up. The application derives every path from that one variable: `config/database.php` the SQLite file, `config/filesystems.php` the `frames` disk, `App\DataDisk\DataDisk` the other paths. `DB_DATABASE` still overrides the database file; only the tests use it, for their in memory database.
 
-* `config.yaml`: timezone, schedule, location, calendars and colours, event rules, birthdays, personal dates, date card overrides, widget thresholds, battery thresholds.
-* `database.sqlite`: events, source caches, the device log, photo data.
-* `photos/`: the photo collection.
-* `frames/`: rendered frames, previews and snapshots, kept for a few weeks.
+* `config.yaml`: timezone, schedule, location, calendars and colours, event rules, birthdays, personal dates, date card overrides, widget thresholds, battery thresholds, storage time.
+* `config.last-valid.yaml`: a copy of the last `config.yaml` that passed the checks, written by the server.
+* `database.sqlite`: events, source caches, the device log, photo data, and the cache with the frame locks (shared by the web server and the scheduler).
+* `photos/`: the photo collection. Until milestone 8 the sample photos in `server/resources/scenarios/photos/` stay the source of the fake frames, so the folder only has to exist.
+* `frames/`: rendered frames, previews and snapshots, and the cache of dithered photos (`photo-cache/`).
 
-Passwords and tokens are not in `config.yaml`. They go in the environment of the compose file. When `config.yaml` has an error, the server keeps the last valid version and shows the error on the preview page.
+`php artisan prepare-data-disk` creates what is missing: the folders, the SQLite file, the tables (it runs the migrations) and `config.yaml` (a copy of `server/resources/config.example.yaml`). It changes nothing that exists, prints every step and runs at every start of the container. `deploy/config.example.yaml` is the documented copy of the example; a test keeps both files equal.
+
+Passwords and tokens are not in `config.yaml`. They go in the environment of the compose file.
+
+### Loading and checking `config.yaml`
+
+* PHP starts fresh for every request and every command. A global middleware and a listener on the start of every command read the file each time, so an edit on the NAS applies to the next request and to the next run of the scheduler, without a restart. The file is small, so reading it costs about a millisecond.
+* Milestone 3 knows `timezone`, `schedule.first_hour`, `schedule.last_hour`, `schedule.interval_minutes`, `battery.cutoff_mv`, `battery.plausible_min_mv` and `storage.keep_weeks`. Every key is optional: a key that is left out keeps its built in default from `config/frame.php`.
+* `App\DataDisk\ConfigFileSchema` lists every key with the configuration value it fills and its rules (Laravel validation rules). A new key needs a line there, a default in `config/frame.php` and a line in the example.
+* The checks: whole numbers must be whole numbers (`"7"` in quotes is text), hours between 0 and 23, `last_hour` later than `first_hour`, an interval between 5 and 1440 minutes, a real timezone, the plausible minimum lower than the cutoff, between 1 and 52 weeks of storage. A key the schema does not know is an error, with the known keys of its group and the nearest match ("Did you mean first_hour?"), so a typo is never ignored. A file that is not YAML gives the parser error with its line. All errors are shown together.
+* A valid file becomes the active configuration and is copied to `config.last-valid.yaml` when it differs from the copy.
+* When the file has an error or is missing, the server uses `config.last-valid.yaml` and every preview page shows a red banner with the errors and the time of that version. When there never was a valid version (or the copy no longer passes the checks after an update), the built in defaults apply and the banner says so.
+
+### Storage and cleanup
+
+Device frames are stored per local day, `frames/device/2026-12-04/1500/` for a slot and `frames/device/2026-12-04/151234-button/` for a button press, each with `frame.bin`, the ink preview `ink-adapted.png`, `interface.png` and `render.json`.
+
+`php artisan prune-data-disk` runs every night at 03:30 in the timezone of `config.yaml`. The scheduler container runs in UTC, so the scheduler checks the local time each minute instead of a fixed UTC time. It deletes, from before the start of the day `storage.keep_weeks` weeks ago (4 by default):
+
+* the folders of whole days under `frames/device/`, with the frames, their previews and render details;
+* the rows of the device log;
+* dithered photos in `frames/photo-cache/` that were not used since then (a cache hit touches the file).
+
+It keeps the preview renders of the scenarios, the catalogue and the other design pages, because they are not device data. It only deletes inside the frames disk and never follows a symbolic link. It prints every folder and file it deletes, and `--dry-run` lists them without deleting.
+
+### Status
+
+The preview index shows the state of the deployment: the version (`FAMILIEFRAME_VERSION`, set by the image to the commit; "development" without it), the data folder, whether `config.yaml` is valid, the active schedule and timezone, the battery cutoff, the number of stored device frames, the size of the frames folder and the time of the last device request. A database without tables shows as an error in that block instead of breaking the page.
 
 ## 9. Photos
 
@@ -381,7 +409,9 @@ Savings we keep ready, in order of effort: a fixed network address for the devic
 2. **At a low voltage.** The server sends one last frame with a large "Opladen" notice and a sleep time of 24 hours. The panel then shows why it stopped.
 3. **Hard cutoff in the firmware.** Below a slightly lower voltage the device never repaints, also when the server cannot be reached. A repaint that loses power halfway leaves a damaged picture until the next repaint, and a cell that is drained too far can be damaged for good. The device still sends its request, so the server logs the voltage, but it skips the download and reports `low_battery` with its next request. The server sees the same voltage and answers with 24 hours of sleep (section 5). The device log marks the `low_battery` report in red; it does not count as a failed wake. A reading under the plausible minimum (2500 mV) counts as broken in both the firmware and the server, so a wrong pin never stops painting.
 
-The server keeps the cutoff and the plausible minimum in `config/frame.php` under `battery` (`cutoff_mv`, `plausible_min_mv`). They must equal `BATTERY_CUTOFF_MV` and `BATTERY_PLAUSIBLE_MIN_MV` in `firmware/include/hardware.h`. Both cutoffs (3300 mV) are placeholders until milestone 10 measures the battery; milestone 3 moves the server values to `config.yaml`.
+The server reads the cutoff and the plausible minimum from `config.yaml` (`battery.cutoff_mv`, `battery.plausible_min_mv`, section 8), with the defaults in `config/frame.php`. They must equal `BATTERY_CUTOFF_MV` and `BATTERY_PLAUSIBLE_MIN_MV` in `firmware/include/hardware.h`. Both cutoffs (3300 mV) are placeholders until milestone 10 measures the battery.
+
+The cutoff needs two values: the device stops below the cutoff and resumes only above a higher value, because a resting battery recovers a little and would otherwise paint, drop below the cutoff and stop again. Milestone 10 sets the real voltages.
 
 The voltages are set in `config.yaml` and in the firmware after the battery is chosen.
 
@@ -392,11 +422,16 @@ The voltages are set in `config.yaml` and in the firmware after the battery is c
 
 ## 16. Docker and deployment
 
-* The NAS is a Synology DS920+ with 8 GB of memory and an Intel processor. It runs headless Chrome without trouble.
-* One compose file with three services: the web server, the scheduler (both from the same Laravel image) and Chrome. There is no queue. The scheduled commands do the work directly.
-* The Laravel image contains Node for Browsershot but not Chrome. Browsershot connects to the Chrome container.
-* SQLite and all other state live on the data disk (section 8).
-* GitHub Actions builds the image and pushes it to the GitHub container registry. The NAS pulls it with `docker compose pull`. The repository is private, so the NAS needs a read token for the registry.
+* The NAS is a Synology DS920+ with 8 GB of memory and an Intel Celeron J4125 (4 cores, x86 64 bit). It runs many other containers, so the memory limits stay modest. Chrome on the NAS is checked in milestone 3 **(unverified until the first deployment)**.
+* One compose file (`deploy/docker-compose.yml`) with three services: `web`, `scheduler` (both from the same Laravel image, the second runs `php artisan schedule:work`) and `chrome` (`chromedp/headless-shell`, the same pinned version as local development, `shm_size: 1gb`). There is no queue. The scheduled commands do the work directly. `deploy/README.md` is the guide.
+* **Image.** `docker/Dockerfile`, built from the repository root: FrankenPHP in classic mode (every request boots Laravel, as with PHP-FPM), PHP 8.5 with GD, intl and pcntl, the Composer packages without development packages, Node with Puppeteer and no Chrome. The base images are pinned by tag and digest. The config, route, view and event caches are built when a container starts, because they hold values from its environment. `FAMILIEFRAME_VERSION` is set at build time to the short commit hash and the build date.
+* **Why FrankenPHP.** One process serves static files and PHP, so the container needs no process supervisor next to nginx and PHP-FPM. Classic mode keeps the request lifecycle of PHP-FPM; worker mode would keep the app in memory between requests, and the app was never checked for that. The Caddyfile has no `encode` directive, so nothing is compressed, and the frame response carries its own `Content-Length`, so it is never chunked.
+* **Concurrency and timeouts.** A render keeps 2 to 3 requests busy at once: the request that waits for Chrome, and Chrome loading the page and the photo from `web`. `web` runs 12 PHP threads, enough for the 6 parallel renders of `render-frames` and the preview at the same time. The web server allows 10 minutes per response, PHP stops a normal page after 5 minutes, the device endpoint has no PHP limit, and Browsershot waits up to 60 seconds per screenshot.
+* **Network.** Only `web` publishes a port (`FAMILIEFRAME_PORT`, 8380 by default). Chrome is reached as `chrome:9222` over the compose network and loads the pages from `http://web:8080`. Chrome refuses a DevTools request whose `Host` header is a name other than `localhost`, so `App\Frame\Rendering\Chrome` resolves `CHROME_HOST` to an address once per Chrome object and connects to that address. An IP address or `localhost` is used as it is. A name that does not resolve stops the render with an error that names the host.
+* **State.** All state lives in the data folder, mounted at `/data` (`FAMILIEFRAME_DATA_PATH`, section 8). The cache store is the database, so `web` and `scheduler` share the frame locks (section 5) through the SQLite file. The containers run as `PUID:PGID`, the owner of the data folder on the NAS, never as root. Logs go to the container output, rotated at 3 files of 10 MB.
+* **Data disk at start.** The entrypoint runs `php artisan prepare-data-disk`, which creates the missing folders, the SQLite file, the tables and the example `config.yaml`, and prints what it did (section 8). The example ships inside the image as `server/resources/config.example.yaml`, so no extra copy step is needed. The config cache does not hold `config.yaml`: the app reads it at the start of every request and every command, so an edit on the NAS needs no restart. The scheduler runs `prune-data-disk` every night at 03:30 local time.
+* **Time.** The containers run in UTC. The app converts every moment to the timezone of the schedule, so the container timezone does not matter; the clock of the NAS does.
+* **Build.** `.github/workflows/image.yml` builds the image for `linux/amd64` on every change to the server or the image. A push to `main` also pushes it to `ghcr.io/rubenvanassche/ink` with the tags `latest` and the short commit hash. The repository is private, so the package is private and the NAS logs in with a token that has only `read:packages`.
 
 ## 17. Unverified items and where they are resolved
 

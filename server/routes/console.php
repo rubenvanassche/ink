@@ -1,5 +1,6 @@
 <?php
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -9,3 +10,14 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('render-device-frame')->everyMinute()->withoutOverlapping();
+
+/*
+ * The scheduler container runs in UTC, and an event's timezone is fixed when this file loads,
+ * before config.yaml applies. The time is checked when the scheduler decides instead, so
+ * 03:30 is local time in the timezone of config.yaml.
+ */
+Schedule::command('prune-data-disk')
+    ->everyMinute()
+    ->when(fn () => CarbonImmutable::now(config('frame.schedule.timezone'))->format('H:i') === '03:30')
+    ->description('Every night at 03:30 in the timezone of config.yaml')
+    ->withoutOverlapping();

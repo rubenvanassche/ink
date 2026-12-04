@@ -62,3 +62,31 @@ it('renders a button press into its own folder', function () {
         ->and($press->details()['photo'])->not->toBe($slot->details()['photo'])
         ->and($slot->has('frame.bin'))->toBeTrue();
 });
+
+it('leaves no empty folder behind when a render fails', function (bool $buttonPress, string $directory) {
+    $this->app->instance(Chrome::class, new class extends Chrome
+    {
+        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): void
+        {
+            throw new RuntimeException('Chrome is gone.');
+        }
+    });
+
+    Storage::disk('frames')->put('device/2026-12-04/1400/frame.bin', 'frame');
+
+    expect(fn () => app(RenderDeviceFrameAction::class)->execute(brussels('2026-12-04 15:12:34'), buttonPress: $buttonPress))
+        ->toThrow(RuntimeException::class, 'Chrome is gone.');
+
+    expect(Storage::disk('frames')->exists($directory))->toBeFalse()
+        ->and(Storage::disk('frames')->exists('device/2026-12-04/1400/frame.bin'))->toBeTrue();
+
+    Storage::disk('frames')->deleteDirectory('device/2026-12-04');
+
+    expect(fn () => app(RenderDeviceFrameAction::class)->execute(brussels('2026-12-04 15:12:34'), buttonPress: $buttonPress))
+        ->toThrow(RuntimeException::class);
+
+    expect(Storage::disk('frames')->exists('device/2026-12-04'))->toBeFalse();
+})->with([
+    'a button press' => [true, 'device/2026-12-04/151234-button'],
+    'a slot' => [false, 'device/2026-12-04/1512'],
+]);

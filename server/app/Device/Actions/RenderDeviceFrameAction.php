@@ -7,6 +7,8 @@ use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class RenderDeviceFrameAction
 {
@@ -33,14 +35,37 @@ class RenderDeviceFrameAction
 
             $content = $this->chooseContent->execute($moment, $buttonPress);
 
-            return $this->renderFrame->execute(
-                $content->scenario,
-                photo: $content->photo,
-                fresh: true,
-                outputs: [RenderOutput::Frame, RenderOutput::InkAdapted],
-                updatedAt: $moment->setTimezone(config('frame.schedule.timezone')),
-                into: $target,
-            );
+            try {
+                return $this->renderFrame->execute(
+                    $content->scenario,
+                    photo: $content->photo,
+                    fresh: true,
+                    outputs: [RenderOutput::Frame, RenderOutput::InkAdapted],
+                    updatedAt: $moment->setTimezone(config('frame.schedule.timezone')),
+                    into: $target,
+                );
+            } catch (Throwable $exception) {
+                $this->removeFailedRender($target);
+
+                throw $exception;
+            }
         });
+    }
+
+    /*
+     * A failed render leaves a folder without a frame. It goes, and so does its day folder
+     * when nothing else is in it.
+     */
+    protected function removeFailedRender(RenderedFrame $target): void
+    {
+        $disk = Storage::disk('frames');
+
+        $disk->deleteDirectory($target->directory);
+
+        $day = dirname($target->directory);
+
+        if ($disk->allFiles($day) === [] && $disk->allDirectories($day) === []) {
+            $disk->deleteDirectory($day);
+        }
     }
 }

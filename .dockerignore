@@ -1,0 +1,27 @@
+# The build context is the repository root (docker/Dockerfile). Only server/, docker/,
+# design/png and the example config are used.
+**/.DS_Store
+.git
+.github
+.context
+docs
+firmware
+design/assets
+design/boards
+deploy/.env
+deploy/data
+
+server/.env
+server/.env.*
+!server/.env.example
+server/vendor
+server/node_modules
+server/tests
+server/storage
+server/bootstrap/cache/*.php
+server/database/*.sqlite*
+server/public/hot
+server/public/build
+server/public/storage
+server/.phpunit.cache
+server/.phpunit.result.cache

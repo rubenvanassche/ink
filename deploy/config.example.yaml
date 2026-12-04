@@ -1,0 +1,33 @@
+# Familieframe configuration.
+#
+# The server reads this file at the start of every request and every scheduled command,
+# so a change applies within a minute, without a restart. When the file has an error, the
+# server keeps the last valid version (config.last-valid.yaml next to this file) and shows
+# the error on every preview page. Every key is optional: a key you leave out keeps its
+# built in default. An unknown key is an error, so a typo does not go unnoticed.
+#
+# Passwords and tokens never go in this file. They are environment variables in the
+# compose file.
+
+# The timezone of the schedule, the footer and the device log.
+timezone: Europe/Brussels
+
+# The device wakes at every slot from first_hour to last_hour, local time.
+# 07:00 to 23:00 every 60 minutes gives 17 slots a day.
+schedule:
+  first_hour: 7
+  last_hour: 23
+  interval_minutes: 60
+
+# Below cutoff_mv the device does not paint and the server asks it to sleep 24 hours.
+# A reading under plausible_min_mv counts as broken and is ignored. Both must equal
+# BATTERY_CUTOFF_MV and BATTERY_PLAUSIBLE_MIN_MV in firmware/include/hardware.h.
+# Both are placeholders until the battery is measured (milestone 10).
+battery:
+  cutoff_mv: 3300
+  plausible_min_mv: 2500
+
+# The daily cleanup deletes device frames, device log rows and dithered photos that were
+# not used for this many weeks.
+storage:
+  keep_weeks: 4

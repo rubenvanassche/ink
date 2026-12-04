@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Storage;
 /*
  * Dithering a photo is the slowest step of a render in PHP, and its result only depends on
  * the photo, the size, the ink and dither settings and the dither code. The result is kept
- * on the frames disk under a hash of all of those, so a change to any of them misses.
+ * on the frames disk under a hash of all of those, so a change to any of them misses. A hit
+ * touches the file, so `prune-data-disk` can delete entries that were not used for weeks.
  */
 class DitherPhotoWithCacheAction
 {
@@ -26,6 +27,8 @@ class DitherPhotoWithCacheAction
         $path = Storage::disk('frames')->path("photo-cache/{$this->key($photoPath, $width, $height)}.bin");
 
         if (is_file($path) && filesize($path) === $width * $height) {
+            touch($path);
+
             return new InkMap($width, $height, File::get($path));
         }
 

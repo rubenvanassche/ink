@@ -2,8 +2,23 @@
 
 return [
     /*
+     * The data disk holds everything that must survive a new image: `config.yaml`,
+     * `database.sqlite`, `photos/` and `frames/`. The database and the frames disk derive
+     * their paths from the same variable in config/database.php and config/filesystems.php.
+     */
+    'data_path' => rtrim(env('FAMILIEFRAME_DATA_PATH', storage_path('app/data')), '/'),
+
+    /*
+     * The image sets this to the git commit it was built from.
+     */
+    'version' => env('FAMILIEFRAME_VERSION'),
+
+    /*
+     * The schedule, battery and storage values below are the built in defaults. A valid
+     * `config.yaml` replaces them at the start of every request and every command, see
+     * App\DataDisk\ConfigFileSchema for the keys it accepts.
+     *
      * The device wakes at every slot from the first hour to the last hour, in local time.
-     * Milestone 3 fills these values from `config.yaml` on the data disk.
      */
     'schedule' => [
         'timezone' => 'Europe/Brussels',
@@ -16,11 +31,19 @@ return [
      * Below `cutoff_mv` the device does not paint, and the server asks it to sleep 24 hours.
      * A reading under `plausible_min_mv` is broken and ignored. Both must equal
      * BATTERY_CUTOFF_MV and BATTERY_PLAUSIBLE_MIN_MV in firmware/include/hardware.h. Both are
-     * placeholders until milestone 10; milestone 3 fills them from `config.yaml`.
+     * placeholders until milestone 10.
      */
     'battery' => [
         'cutoff_mv' => 3300,
         'plausible_min_mv' => 2500,
+    ],
+
+    /*
+     * `prune-data-disk` deletes device frames, device log rows and unused dithered photos
+     * older than this.
+     */
+    'storage' => [
+        'keep_weeks' => 4,
     ],
 
     'ink_theme' => [

@@ -88,3 +88,21 @@ it('dithers again when a cached file is cut short', function () {
 
     expect(strlen($action->execute($this->photo, 120, 69)->pixels))->toBe(120 * 69);
 });
+
+it('marks a cached photo as used on every hit, so the cleanup keeps it', function () {
+    $this->ditherPhoto->shouldReceive('execute')->once()->passthru();
+
+    $action = app(DitherPhotoWithCacheAction::class);
+
+    $action->execute($this->photo, 120, 69);
+
+    $path = Storage::disk('frames')->path("photo-cache/{$action->key($this->photo, 120, 69)}.bin");
+
+    touch($path, strtotime('2026-01-01'));
+    clearstatcache();
+
+    $action->execute($this->photo, 120, 69);
+    clearstatcache();
+
+    expect(filemtime($path))->toBeGreaterThan(strtotime('2026-11-01'));
+});

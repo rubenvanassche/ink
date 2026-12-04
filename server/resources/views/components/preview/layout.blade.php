@@ -15,6 +15,8 @@
         .muted { color: #6B665E; }
         .note { background: #FFF8D6; border: 1px solid #E5D27A; padding: 8px 12px; border-radius: 6px; max-width: 1200px; }
         .zoom-warning { background: #FDE2E1; border-color: #E0908C; }
+        .config-error { background: #FDE2E1; border: 2px solid #C0392B; color: #7A1A12; margin-bottom: 18px; }
+        .config-error ul { margin: 6px 0; padding-left: 20px; font-weight: 600; }
         .row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
         .scroll-row { display: flex; gap: 16px; align-items: flex-start; overflow-x: auto; padding-bottom: 8px; }
         .scroll-row > figure { flex: none; }
@@ -43,6 +45,8 @@
         <a href="{{ route('preview.dateCards.index') }}">Date cards</a>
         <a href="{{ route('preview.deviceRequests.index') }}">Device log</a>
     </nav>
+
+    <x-preview.config-file-banner />
 
     <x-preview.real-size />
 

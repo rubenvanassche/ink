@@ -2,7 +2,11 @@
 
 namespace App\Providers;
 
+use App\DataDisk\Actions\ApplyConfigFileAction;
+use App\DataDisk\ConfigFileStatus;
 use App\Device\SlotSchedule;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -13,6 +17,10 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(SlotSchedule::class, fn () => SlotSchedule::fromConfig());
+
+        $this->app->singleton(ApplyConfigFileAction::class);
+
+        $this->app->singleton(ConfigFileStatus::class, fn () => $this->app->make(ApplyConfigFileAction::class)->execute());
     }
 
     /**
@@ -20,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Event::listen(CommandStarting::class, function () {
+            $this->app->instance(ConfigFileStatus::class, $this->app->make(ApplyConfigFileAction::class)->execute());
+        });
     }
 }

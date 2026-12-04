@@ -66,3 +66,50 @@ it('makes the window as tall as the page for a full page screenshot, so fixed mi
     expect($command['options'])->not->toHaveKey('fullPage')
         ->and($command['options'])->not->toHaveKey('captureBeyondViewport');
 });
+
+function chromeWithLookUp(array $addresses): Chrome
+{
+    return new class($addresses) extends Chrome
+    {
+        public array $lookUps = [];
+
+        public function __construct(public array $addresses) {}
+
+        protected function lookUp(string $host): string
+        {
+            $this->lookUps[] = $host;
+
+            return $this->addresses[$host] ?? $host;
+        }
+    };
+}
+
+function remoteInstanceUrl(Chrome $chrome): string
+{
+    return $chrome->browsershot('/frames/x', 40, 40)->createScreenshotCommand()['options']['remoteInstanceUrl'];
+}
+
+it('connects to a host name by its address, resolved once', function () {
+    config(['services.chrome.host' => 'chrome', 'services.chrome.port' => 9222]);
+
+    $chrome = chromeWithLookUp(['chrome' => '172.18.0.3']);
+
+    expect(remoteInstanceUrl($chrome))->toBe('http://172.18.0.3:9222')
+        ->and(remoteInstanceUrl($chrome))->toBe('http://172.18.0.3:9222')
+        ->and($chrome->lookUps)->toBe(['chrome']);
+});
+
+it('keeps an address and localhost as they are', function (string $host) {
+    config(['services.chrome.host' => $host, 'services.chrome.port' => 9222]);
+
+    $chrome = chromeWithLookUp([]);
+
+    expect(remoteInstanceUrl($chrome))->toBe("http://{$host}:9222")
+        ->and($chrome->lookUps)->toBe([]);
+})->with(['127.0.0.1', 'localhost']);
+
+it('names the host when it does not resolve', function () {
+    config(['services.chrome.host' => 'chrme']);
+
+    remoteInstanceUrl(chromeWithLookUp([]));
+})->throws(RuntimeException::class, 'The Chrome host `chrme` (CHROME_HOST) does not resolve to an address.');

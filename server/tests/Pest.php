@@ -58,3 +58,13 @@ function storeDeviceFrame(RenderedFrame $frame, string $byte = "\x00"): string
 
     return '"'.hash('xxh128', $bytes).'"';
 }
+
+function writeConfigFile(string $yaml): string
+{
+    $path = config('frame.data_path').'/config.yaml';
+
+    File::ensureDirectoryExists(dirname($path));
+    File::put($path, $yaml);
+
+    return $path;
+}

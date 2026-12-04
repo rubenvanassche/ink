@@ -157,7 +157,7 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 
 * Test 1 (sleep, 3 days) and test 2 (repaint every 5 minutes, 3 days).
 * The battery page with voltage, awake time, drift and predicted days left.
-* The three low battery steps, with voltages for the chosen battery.
+* The three low battery steps, with voltages for the chosen battery. The cutoff needs two values: stop below the cutoff and resume only above a higher value, because a resting battery recovers a little.
 
 **You see**
 

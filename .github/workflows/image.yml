@@ -1,0 +1,75 @@
+name: image
+
+# Builds the server image (docker/Dockerfile). A push to main also pushes it to
+# ghcr.io/rubenvanassche/ink with the tags `latest` and the short commit hash. Pull requests
+# and other branches only build. Changes under firmware/ or docs/ alone do not start it.
+on:
+  push:
+    paths:
+      - 'server/**'
+      - 'docker/**'
+      - 'design/png/**'
+      - '.dockerignore'
+      - '.github/workflows/image.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'docker/**'
+      - 'design/png/**'
+      - '.dockerignore'
+      - '.github/workflows/image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/rubenvanassche/ink
+  PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      # Actions are pinned to a commit; the comment names the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The app shows this version on the preview index (FAMILIEFRAME_VERSION).
+      - name: Determine the version and the tags
+        id: version
+        run: |
+          short="${GITHUB_SHA::7}"
+          echo "short=${short}" >> "$GITHUB_OUTPUT"
+          echo "version=${short} $(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to the GitHub container registry
+        if: env.PUSH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # linux/amd64 only: the NAS has an Intel processor.
+      - name: Build, and push on main
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            FAMILIEFRAME_VERSION=${{ steps.version.outputs.version }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ steps.version.outputs.short }}
+          push: ${{ env.PUSH == 'true' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -2,10 +2,13 @@
 
 namespace App\Frame\Rendering;
 
+use RuntimeException;
 use Spatie\Browsershot\Browsershot;
 
 class Chrome
 {
+    private ?string $address = null;
+
     /*
      * Renders a page of this app in the Chrome container. The page sets `data-ready` on
      * <html> once its fonts are loaded and its fit script ran. Browsershot's html() mode writes
@@ -50,7 +53,7 @@ class Chrome
     public function browsershot(string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): Browsershot
     {
         $browsershot = Browsershot::url(rtrim(config('services.chrome.app_url'), '/').$pathAndQuery)
-            ->setRemoteInstance(config('services.chrome.host'), config('services.chrome.port'))
+            ->setRemoteInstance($this->address(), config('services.chrome.port'))
             ->throwOnRemoteConnectionError()
             ->windowSize($width, $height)
             ->deviceScaleFactor(1)
@@ -66,6 +69,39 @@ class Chrome
         }
 
         return $browsershot;
+    }
+
+    /*
+     * Chrome refuses a DevTools request whose `Host` header is a name other than `localhost`,
+     * so a host such as the compose service `chrome` is resolved to its address first.
+     */
+    protected function address(): string
+    {
+        return $this->address ??= $this->resolve(config('services.chrome.host'));
+    }
+
+    protected function resolve(string $host): string
+    {
+        if ($host === 'localhost') {
+            return $host;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return $host;
+        }
+
+        $address = $this->lookUp($host);
+
+        if ($address === $host) {
+            throw new RuntimeException("The Chrome host `{$host}` (CHROME_HOST) does not resolve to an address. Check that the Chrome container runs and that the name is right.");
+        }
+
+        return $address;
+    }
+
+    protected function lookUp(string $host): string
+    {
+        return gethostbyname($host);
     }
 
     private function hasTransparentPixel(string $path): bool
