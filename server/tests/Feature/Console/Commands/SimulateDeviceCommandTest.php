@@ -1,9 +1,17 @@
 <?php
 
+use App\Frame\Inks\Ink;
+use App\Frame\Inks\InkPalette;
+use App\Frame\Rendering\Chrome;
+use App\Models\DeviceRequest;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\FakeChrome;
+
+uses(RefreshDatabase::class);
 
 beforeEach(function () {
     fakeDisk('local');
@@ -153,4 +161,192 @@ it('fails when the server cannot be reached', function () {
     $this->artisan('simulate-device')
         ->expectsOutputToContain('The request failed: Connection refused')
         ->assertFailed();
+});
+
+/*
+ * The Tesserae mode. These tests fake the answers to check the checks; the last ones let the
+ * simulator talk to the real endpoints of this application.
+ */
+function tesseraeFrameAnswers(string $frameBytes, array $frameJson = [], array $statusJson = [], array $frameHeaders = []): array
+{
+    $renderId = substr(hash('sha256', $frameBytes), 0, 16);
+    $date = ['Date' => gmdate('D, d M Y H:i:s').' GMT'];
+
+    return [
+        '*/api/app/v1' => Http::response(['product' => 'tesserae', 'api' => ['name' => 'companion', 'version' => 1]], 200, $date),
+        '*/api/v1/device/discover' => Http::response(['status' => 200, 'registered' => true, 'device_token' => 'secret', 'device_id' => 'seeed_ee02_5eed02'], 200, $date),
+        '*/frame*' => Http::response([
+            'url' => "http://device.test/api/v1/device/seeed_ee02_5eed02/renders/{$renderId}.bin?frame=device/2026-12-04/1500",
+            'format' => 'bin',
+            'panel_w' => 1200,
+            'panel_h' => 1600,
+            'render_id' => $renderId,
+            'button_wake_s' => 0,
+            ...$frameJson,
+        ], 200, ['ETag' => "\"{$renderId}\"", ...$date, ...$frameHeaders]),
+        '*/renders/*' => Http::response($frameBytes, 200, ['Content-Length' => (string) strlen($frameBytes), ...$date]),
+        '*/status' => Http::response(['status' => 200, 'config' => ['button_wake_s' => 0], 'next_poll_s' => 2400, 'server_time' => time(), ...$statusJson], 200, $date),
+    ];
+}
+
+it('pairs, fetches, downloads, paints with the Tesserae palette and posts its status like the firmware', function () {
+    $bytes = str_repeat("\x01\x23\x56", 320_000);
+    Http::fake(tesseraeFrameAnswers($bytes));
+
+    $path = Storage::disk('local')->path('simulator/tesserae-frame-'.substr(hash('sha256', $bytes), 0, 16).'.png');
+
+    $this->artisan('simulate-device', ['url' => 'http://device.test', '--tesserae' => true])
+        ->expectsOutputToContain('Registered as `seeed_ee02_5eed02`.')
+        ->expectsOutputToContain("Painted. Frame written to {$path}")
+        ->expectsOutputToContain('The Tesserae protocol holds. Sleep 2400 s.')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'http://device.test/api/v1/device/discover'
+        && $request['mac'] === 'aa:bb:cc:5e:ed:02'
+        && $request['device_id'] === 'Seeed_EE02_5eed02'
+        && $request['kind'] === 'seeed_ee02');
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/frame')
+        && $request->header('Authorization') === ['Bearer secret']
+        && ! $request->hasHeader('If-None-Match'));
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), '/renders/') && ! $request->hasHeader('Authorization'));
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/status') && $request['battery_mv'] === 3950 && $request['ota'] === ['schema' => 1]);
+
+    $image = imagecreatefrompng($path);
+    $colour = fn (int $x) => imagecolorsforindex($image, imagecolorat($image, $x, 0));
+    $palette = InkPalette::measured()->adaptedToWhite()->srgb;
+
+    expect(getimagesize($path))->toMatchArray([0 => 1200, 1 => 1600])
+        ->and(array_values(array_slice($colour(0), 0, 3)))->toBe($palette[Ink::Black->index()])
+        ->and(array_values(array_slice($colour(1), 0, 3)))->toBe($palette[Ink::White->index()])
+        ->and(array_values(array_slice($colour(2), 0, 3)))->toBe($palette[Ink::Yellow->index()])
+        ->and(array_values(array_slice($colour(3), 0, 3)))->toBe($palette[Ink::Red->index()])
+        ->and(array_values(array_slice($colour(4), 0, 3)))->toBe($palette[Ink::Blue->index()])
+        ->and(array_values(array_slice($colour(5), 0, 3)))->toBe($palette[Ink::Green->index()]);
+});
+
+it('waits without a token while the device is not approved', function () {
+    Http::fake([
+        '*/api/app/v1' => Http::response(['product' => 'tesserae', 'api' => ['name' => 'companion']], 200, ['Date' => gmdate('D, d M Y H:i:s').' GMT']),
+        '*/api/v1/device/discover' => Http::response(['status' => 200, 'registered' => false, 'retry_after_s' => 60, 'next_step' => 'Run `php artisan approve-device x`.'], 200, ['Date' => gmdate('D, d M Y H:i:s').' GMT']),
+    ]);
+
+    $this->artisan('simulate-device', ['url' => 'http://device.test', '--tesserae' => true])
+        ->expectsOutputToContain('Not registered yet: Run `php artisan approve-device x`.')
+        ->expectsOutputToContain('The Tesserae protocol holds. The device waits for approval and sleeps.')
+        ->assertSuccessful();
+
+    Http::assertSentCount(2);
+});
+
+it('sends the ETag after a paint and the button press without one', function () {
+    $bytes = str_repeat("\x11", 960_000);
+    Http::fake(tesseraeFrameAnswers($bytes));
+
+    $this->artisan('simulate-device', ['url' => 'http://device.test', '--tesserae' => true])->assertSuccessful();
+    $this->artisan('simulate-device', ['url' => 'http://device.test', '--tesserae' => true])->assertSuccessful();
+    $this->artisan('simulate-device', ['url' => 'http://device.test', '--tesserae' => true, '--wake' => 'button'])->assertSuccessful();
+
+    $frames = collect(Http::recorded())->map(fn (array $pair) => $pair[0])->filter(fn ($request) => str_contains($request->url(), '/frame'))->values();
+    $renderId = substr(hash('sha256', $bytes), 0, 16);
+
+    expect($frames)->toHaveCount(3)
+        ->and($frames[0]->hasHeader('If-None-Match'))->toBeFalse()
+        ->and($frames[1]->header('If-None-Match'))->toBe(["\"{$renderId}\""])
+        ->and($frames[2]->url())->toEndWith('/frame?button=refresh&button_event_id=1')
+        ->and($frames[2]->hasHeader('If-None-Match'))->toBeFalse();
+});
+
+it('fails when an answer breaks the Tesserae protocol', function (string $frameBytes, array $frameJson, array $statusJson, array $frameHeaders, string $problem) {
+    Http::fake(tesseraeFrameAnswers($frameBytes, $frameJson, $statusJson, $frameHeaders));
+
+    $this->artisan('simulate-device', ['url' => 'http://device.test', '--tesserae' => true])
+        ->expectsOutputToContain("FAIL {$problem}")
+        ->assertFailed();
+})->with([
+    'our own palette codes' => [str_repeat("\xF0", 960_000), [], [], [], 'The frame holds a nibble that is not a Tesserae ink code; the firmware paints it black.'],
+    'a short frame' => [str_repeat("\x01", 1000), [], [], [], 'The download has 1000 bytes; the firmware paints only exactly 960,000.'],
+    'an ETag that is not the render id' => [str_repeat("\x01", 960_000), [], [], ['ETag' => '"0000000000000000"'], 'The ETag `"0000000000000000"` is not the render_id in quotes'],
+    'another format' => [str_repeat("\x01", 960_000), ['format' => 'png'], [], [], 'format is not `bin`.'],
+    'an update offer' => [str_repeat("\x01", 960_000), [], ['ota' => ['payload' => 'x', 'signature' => 'y']], [], 'The answer holds `ota`'],
+    'always on' => [str_repeat("\x01", 960_000), [], ['config' => ['always_on' => true]], [], 'The answer turns on always on mode'],
+    'a sleep the firmware refuses' => [str_repeat("\x01", 960_000), [], ['next_poll_s' => 700_000], [], 'next_poll_s is missing or outside 30 seconds to 7 days'],
+    'a button window' => [str_repeat("\x01", 960_000), ['button_wake_s' => 30], [], [], 'button_wake_s is not 0'],
+]);
+
+it('forgets its token after a 401, like the firmware', function () {
+    Http::fake([
+        ...tesseraeFrameAnswers(str_repeat("\x01", 960_000)),
+        '*/frame*' => Http::response(['status' => 401], 401, ['Date' => gmdate('D, d M Y H:i:s').' GMT']),
+    ]);
+
+    $this->artisan('simulate-device', ['url' => 'http://device.test', '--tesserae' => true])
+        ->expectsOutputToContain('The firmware wipes its token and pairs again on its next wake.')
+        ->assertFailed();
+
+    expect(json_decode(Storage::disk('local')->get('simulator/tesserae.json'), true)['token'])->toBeNull();
+});
+
+/*
+ * The simulator against the endpoints of this application, in process: the first setup, the
+ * approval, a wake that waits for its render, the wake that paints it, an unchanged wake and
+ * a button press.
+ */
+it('completes a first setup, a paint, an unchanged wake and a button press against our own server', function () {
+    fakeFramesDisk();
+    $this->app->instance(Chrome::class, new FakeChrome(photoHeight: 40));
+    $this->travelTo(brussels('2026-12-04 15:20:00'));
+
+    Http::fake(function (Request $request) {
+        $server = collect($request->headers())
+            ->mapWithKeys(fn (array $values, string $name) => ['HTTP_'.strtoupper(str_replace('-', '_', $name)) => $values[0]])
+            ->all();
+
+        $response = $this->call($request->method(), $request->url(), [], [], [], [...$server, 'CONTENT_TYPE' => $request->header('Content-Type')[0] ?? ''], $request->body());
+
+        return Http::response($response->baseResponse->getContent(), $response->getStatusCode(), $response->headers->all());
+    });
+
+    $this->artisan('simulate-device', ['url' => 'http://localhost', '--tesserae' => true])
+        ->expectsOutputToContain('Not registered yet')
+        ->assertSuccessful();
+
+    $this->artisan('approve-device', ['deviceId' => 'seeed_ee02_5eed02'])->assertSuccessful();
+
+    $this->artisan('simulate-device', ['url' => 'http://localhost', '--tesserae' => true])
+        ->expectsOutputToContain('Registered as `seeed_ee02_5eed02`.')
+        ->expectsOutputToContain('No frame yet (204)')
+        ->expectsOutputToContain('The Tesserae protocol holds. Sleep 60 s.')
+        ->assertSuccessful();
+
+    $this->travel(65)->seconds();
+
+    $this->artisan('simulate-device', ['url' => 'http://localhost', '--tesserae' => true])
+        ->expectsOutputToContain('Painted. Frame written to')
+        ->expectsOutputToContain('The Tesserae protocol holds. Sleep 2335 s.')
+        ->assertSuccessful();
+
+    $this->travel(2335)->seconds();
+
+    $this->artisan('simulate-device', ['url' => 'http://localhost', '--tesserae' => true])
+        ->expectsOutputToContain('No frame yet (204)')
+        ->assertSuccessful();
+
+    $this->travel(65)->seconds();
+
+    $this->artisan('simulate-device', ['url' => 'http://localhost', '--tesserae' => true])->expectsOutputToContain('Painted.')->assertSuccessful();
+    $this->artisan('simulate-device', ['url' => 'http://localhost', '--tesserae' => true])->expectsOutputToContain('Not modified')->assertSuccessful();
+
+    $this->artisan('simulate-device', ['url' => 'http://localhost', '--tesserae' => true, '--wake' => 'button'])
+        ->expectsOutputToContain('No frame yet (204)')
+        ->expectsOutputToContain('Sleep 60 s.')
+        ->assertSuccessful();
+
+    $this->travel(65)->seconds();
+
+    $this->artisan('simulate-device', ['url' => 'http://localhost', '--tesserae' => true])
+        ->expectsOutputToContain('Painted.')
+        ->assertSuccessful();
+
+    expect(DeviceRequest::query()->where('protocol', 'tesserae')->pluck('endpoint')->countBy()->all())
+        ->toMatchArray(['discover' => 2, 'frame' => 7, 'status' => 7]);
 });

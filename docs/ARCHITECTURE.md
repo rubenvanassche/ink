@@ -112,6 +112,19 @@ The server answers at once when the frame of the slot was rendered ahead of time
 
 The library treats 1200 by 1600 portrait as the normal orientation of the panel, so the frame needs no rotation. The codes, the bit order and the orientation are checked with the test pattern **(unverified)**.
 
+### The Tesserae protocol
+
+The server also speaks the device API of the open source Tesserae firmware, so that firmware can run on our board without changes. `docs/TESSERAE.md` describes what it sends and expects (v1.71.0) and how we answer. In short:
+
+* It pairs once: the device announces itself on `POST /api/v1/device/discover`, the owner runs `php artisan approve-device <id>`, and the next discover hands out a token. Only the SHA 256 hash of the token is stored. There are no pairing codes and no user accounts.
+* A wake is `GET /api/v1/device/<id>/frame` (JSON with a download address), the download of the frame and `POST /api/v1/device/<id>/status`. The status answer carries the sleep time (`next_poll_s`).
+* The frame is our stored `frame.bin`, translated byte by byte to their palette codes on every request. Same layout, other codes (`docs/TESSERAE.md` section 4).
+* The frame request times out after 10 seconds, so the server never renders inside it. A frame that does not exist yet (a button press, an early device) gets a `204`, is rendered after the answer, and the status answer asks the device to come back in 60 seconds.
+* The schedule and sleep rules of section 5 decide every value, including the 24 hours below the battery cutoff (from `battery_mv` in the status post) and the 15 minute rule after a button press.
+* The answers never offer an update and never switch on their features that would keep the radio on.
+
+Both protocols write to the same device log, with a `protocol` and an `endpoint` column. Reported fields that mean the same as a header of our contract use the same column; the rest goes into a JSON column.
+
 ## 5. Schedule and sleep time
 
 * `config.yaml` holds the timezone, the first hour, the last hour and the interval. The start values are `Europe/Brussels`, 07:00, 23:00 and one hour, which gives 17 slots a day. `config.yaml` fills `config('frame.schedule')` (section 8), and the built in defaults in `config/frame.php` apply when it has no valid version. `App\Device\SlotSchedule` reads them and holds all schedule rules.
@@ -351,6 +364,7 @@ Rain has three cards, chosen by the amount forecast for the day (start values): 
 * **Year page.** Shows the date card for every day of a year.
 * **Scenarios.** Named sets of fake data. The six design frames are the first six. Others cover heavy rain, heat, a warning, a low battery and a short grocery list.
 * **Device log and battery page.** Requests, errors, voltage, awake time and predicted days left. The log page (`/preview/device-log`) exists since milestone 2. It lists every request newest first, marks rows that need attention in red (a `503`, a failed previous wake, a previous wake below the battery cutoff, a brownout reset, failed wakes above zero), says why a sleep is 24 hours (with the voltage of that request) or one hour and links to the picture of the frame served. The battery page comes in milestone 10.
+* **Tesserae simulator.** `php artisan simulate-device --tesserae` behaves like the Tesserae firmware for one wake (pairing when needed, frame request, download, status post), checks every answer against `docs/TESSERAE.md` and writes the frame back as a picture with their palette codes, so a wrong translation shows as wrong colours.
 * **Device simulator.** `php artisan simulate-device` sends the same request and headers as the firmware, remembers the ETag and the result of the previous wake between runs like the RTC memory of the device (`--forget` clears them), checks the status, the headers and the 960,000 bytes, and turns the frame back into a picture. It exits with a failure when the answer breaks the contract or when the server has no frame, so it also works as a check.
 * **Tests** cover frame packing, the schedule and sleep time, widget scoring, date card precedence, calendar layout (bars, overflow, event rules) and the contract.
 * **GitHub Actions** runs the server tests and compiles both firmware programs on every change.
@@ -358,6 +372,19 @@ Rain has three cards, chosen by the amount forecast for the day (start values): 
 ## 13. Firmware
 
 Ruben has never written firmware, so this section explains the terms.
+
+**First choice for the first days with the board: the Tesserae firmware.** The open source firmware of `dmellok/tesserae-device-firmware` (AGPL 3.0, ESP-IDF) lists our exact board and panel as verified on real hardware, and works the way ours does: deep sleep, a pull over plain HTTP, an ETag, a raw frame of 960,000 bytes. It also has a Wi-Fi setup page and a low battery screen. Ours compiles but has never run on hardware. So their firmware is flashed first (milestone 9), and our server answers it (section 4, `docs/TESSERAE.md`). Our firmware below stays unchanged as the fallback, together with our own contract.
+
+What that choice costs, from reading their code:
+
+* Two requests on an unchanged wake and three on a wake that paints, against one for our firmware. Each is a new connection; on the home network that is well under a second of radio time per wake.
+* A button press shows its frame about 90 seconds later, after one extra short wake, because their frame request gives up after 10 seconds and a render takes longer.
+* Their own low battery gate (3300 mV, resume at 3450 mV) replaces step 3 of section 14 and cannot be changed without building their firmware ourselves.
+* Updates over Wi-Fi only come from their signed releases on their host (milestone 12 cannot offer our own builds to it), and only when our server offers one, which it never does.
+* It releases very often (114 tags in five months). We pin v1.71.0 and only move on after reading the changelog.
+* Their board file marks the EE02 battery reading and two of the three keys as unverified.
+
+The rest of this section describes our own firmware.
 
 * **Deep sleep** switches off the processor and the radio. Every wake starts the program again from the top. Only a small memory area stays powered, the **RTC memory**. The firmware keeps the ETag, the Wi-Fi access point and channel, and the result of the previous wake there. Disconnecting the battery clears it, which only costs one full download.
 * **PSRAM** is extra memory on the board. The 960,000 byte frame does not fit in normal memory, so it goes there. The display library keeps its own copy of the picture there too.
@@ -454,3 +481,9 @@ The voltages are set in `config.yaml` and in the firmware after the battery is c
 | Sleep current and repaint cost | Milestones 9 and 10 |
 | Sleep timer drift | Milestone 10 |
 | Text size at reading distance | Milestone 9 |
+| The Tesserae firmware on our board: first frame, colours after the palette translation, orientation | Milestone 9 |
+| Their battery reading on the EE02 (GPIO1 behind GPIO6) and their 3300 mV gate for our cell | Milestones 9 and 10 |
+| Their keys: Key2 and Key3 on GPIO3 and GPIO5 | Milestone 9 |
+| Their sleep current, paint time and the timing of a wake with three requests | Milestones 9 and 10 |
+| A render after the answer (`204`, then 60 seconds) under FrankenPHP on the NAS: the answer must reach the device before the render starts | Milestone 9 |
+| No contact with other hosts in Local mode with an `http://` address | Milestone 9, watched on the router |

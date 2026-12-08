@@ -3,14 +3,13 @@
 namespace App\Device\Actions;
 
 use App\Device\DeviceRequestHeaders;
+use App\Device\EntityTag;
 use App\Device\ServedFrame;
 use App\Device\SlotSchedule;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
 use App\Models\DeviceRequest;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Storage;
-use RuntimeException;
 use Throwable;
 
 class ServeDeviceFrameAction
@@ -18,6 +17,7 @@ class ServeDeviceFrameAction
     public function __construct(
         protected SlotSchedule $schedule,
         protected RenderDeviceFrameAction $renderDeviceFrame,
+        protected ReadDeviceFrameAction $readDeviceFrame,
     ) {}
 
     public function execute(DeviceRequestHeaders $headers, CarbonImmutable $moment): ServedFrame
@@ -46,7 +46,7 @@ class ServeDeviceFrameAction
         try {
             $frame = $this->renderDeviceFrame->execute($slot ?? $moment, $headers->isButtonPress());
 
-            $bytes = $this->bytes($frame);
+            $bytes = $this->readDeviceFrame->execute($frame);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -60,7 +60,7 @@ class ServeDeviceFrameAction
         $etag = '"'.hash('xxh128', $bytes).'"';
 
         return new ServedFrame(
-            status: $this->matches($headers->ifNoneMatch, $etag) ? 304 : 200,
+            status: EntityTag::matches($headers->ifNoneMatch, $etag) ? 304 : 200,
             sleepSeconds: $this->sleepSeconds($headers, $moment, frameAvailable: true),
             bytes: $bytes,
             etag: $etag,
@@ -87,32 +87,6 @@ class ServeDeviceFrameAction
         }
 
         return $this->schedule->sleepSeconds($moment, $headers->isButtonPress());
-    }
-
-    protected function bytes(RenderedFrame $frame): string
-    {
-        $bytes = Storage::disk('frames')->get("{$frame->directory}/frame.bin");
-
-        if (strlen($bytes) !== 960_000) {
-            throw new RuntimeException("The frame in `{$frame->directory}` has ".strlen($bytes).' bytes instead of 960,000.');
-        }
-
-        return $bytes;
-    }
-
-    /*
-     * The firmware sends back the ETag exactly as it got it, quotes included. A value without
-     * quotes or with a weak prefix matches too.
-     */
-    protected function matches(?string $ifNoneMatch, string $etag): bool
-    {
-        if ($ifNoneMatch === null) {
-            return false;
-        }
-
-        $sent = trim(preg_replace('/^W\//', '', trim($ifNoneMatch)), '"');
-
-        return $sent === trim($etag, '"');
     }
 
     protected function log(DeviceRequestHeaders $headers, CarbonImmutable $moment, ServedFrame $served): void

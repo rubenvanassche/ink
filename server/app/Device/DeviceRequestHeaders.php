@@ -49,15 +49,20 @@ class DeviceRequestHeaders
      */
     public function isBelowBatteryCutoff(): bool
     {
-        if ($this->batteryMv === null) {
+        return self::batteryBelowCutoff($this->batteryMv);
+    }
+
+    public static function batteryBelowCutoff(?int $millivolts): bool
+    {
+        if ($millivolts === null) {
             return false;
         }
 
-        if ($this->batteryMv < config('frame.battery.plausible_min_mv')) {
+        if ($millivolts < config('frame.battery.plausible_min_mv')) {
             return false;
         }
 
-        return $this->batteryMv < config('frame.battery.cutoff_mv');
+        return $millivolts < config('frame.battery.cutoff_mv');
     }
 
     public function isButtonPress(): bool

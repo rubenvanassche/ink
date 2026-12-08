@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\SimulatesTesseraeWake;
 use App\Frame\Actions\UnpackFrameAction;
 use App\Frame\Actions\WriteInkPreviewAction;
 use App\Frame\Inks\InkPalette;
@@ -14,8 +15,12 @@ use Throwable;
 
 class SimulateDeviceCommand extends Command
 {
+    use SimulatesTesseraeWake;
+
     protected $signature = 'simulate-device
-        {url? : The frame endpoint, the local one when empty}
+        {url? : The frame endpoint, the local one when empty. With --tesserae the server address, the local one when empty}
+        {--tesserae : Behave like the Tesserae firmware v1.71.0 for one wake instead of our own firmware (docs/TESSERAE.md)}
+        {--mac=aa:bb:cc:5e:ed:02 : With --tesserae, the MAC address the device announces}
         {--wake=timer : X-Wake-Reason: timer, button or power}
         {--battery-mv=3950 : X-Battery-Mv}
         {--device-id=simulator : X-Device-Id}
@@ -28,7 +33,7 @@ class SimulateDeviceCommand extends Command
         {--failed-wakes= : X-Failed-Wakes, the remembered value when empty}
         {--etag= : Send this ETag instead of the remembered one}
         {--low-battery : Send a battery voltage 50 mV below the cutoff instead of --battery-mv}
-        {--forget : Forget the remembered ETag and wake results first, like a battery change}';
+        {--forget : Forget the remembered ETag and wake results first, like a battery change. With --tesserae also the token, like a new board}';
 
     protected $description = 'Send the request of the firmware, check the answer against the contract and write the frame as a picture';
 
@@ -37,6 +42,10 @@ class SimulateDeviceCommand extends Command
 
     public function handle(UnpackFrameAction $unpackFrame, WriteInkPreviewAction $writeInkPreview): int
     {
+        if ($this->option('tesserae')) {
+            return $this->simulateTesseraeWake($writeInkPreview);
+        }
+
         if ($this->option('forget')) {
             Storage::disk('local')->delete('simulator/state.json');
 

@@ -26,6 +26,7 @@ class DeviceRequest extends Model
             'prev_result' => PrevResult::class,
             'slot_at' => 'immutable_datetime',
             'rendered_on_request' => 'boolean',
+            'extra' => 'array',
         ];
     }
 
@@ -45,7 +46,7 @@ class DeviceRequest extends Model
             return null;
         }
 
-        if ($this->previousRequest === null) {
+        if ($this->previousRequest?->sleep_seconds === null) {
             return null;
         }
 
@@ -62,7 +63,38 @@ class DeviceRequest extends Model
             return 'one hour, no frame';
         }
 
+        if ($this->endpoint === 'status' && $this->sleep_seconds === 60) {
+            return 'collects the frame rendering now';
+        }
+
         return null;
+    }
+
+    /*
+     * Our own firmware makes one request per wake. The Tesserae firmware makes several, so
+     * the log names the endpoint of each.
+     */
+    public function requestName(): string
+    {
+        if ($this->protocol === 'tesserae') {
+            return "tesserae {$this->endpoint}";
+        }
+
+        return 'frame';
+    }
+
+    /*
+     * The fields a Tesserae device reported that have no column of their own.
+     *
+     * @return array<string, string>
+     */
+    public function reportedDetails(): array
+    {
+        return collect($this->extra ?? [])
+            ->except(['problem', 'answer', 'text'])
+            ->map(fn (mixed $value) => is_scalar($value) ? var_export($value, true) : json_encode($value))
+            ->map(fn (string $value) => trim($value, "'"))
+            ->all();
     }
 
     /*
@@ -78,6 +110,8 @@ class DeviceRequest extends Model
             $this->prev_result === PrevResult::LowBattery ? 'Battery below the cutoff, the panel was not painted' : null,
             str_contains(strtolower($this->reset_reason ?? ''), 'brownout') ? 'Brownout reset' : null,
             $this->failed_wakes > 0 ? "{$this->failed_wakes} failed wakes" : null,
+            $this->status >= 400 && $this->status < 500 ? "Server answered {$this->status}" : null,
+            $this->extra['problem'] ?? null,
         ]));
     }
 }

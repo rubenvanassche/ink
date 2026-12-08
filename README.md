@@ -115,6 +115,28 @@ The device fetches `GET /api/frame`. `docs/ARCHITECTURE.md` sections 4 and 5 des
 
 4. Open the device log at http://127.0.0.1:8000/preview/device-log. It lists every request, newest first, marks failures in red and links to the picture of each frame served.
 
+### Simulate the Tesserae firmware
+
+The server also answers the open source Tesserae firmware (`docs/TESSERAE.md`). `--tesserae` makes the simulator behave like that firmware for one wake: the probe and discover while it has no token, then the frame request, the download and the status post. It checks every answer against `docs/TESSERAE.md` and writes the downloaded frame as a picture with the palette codes of their firmware, so a wrong translation shows as wrong colours. It keeps its token, device id and ETag in `server/storage/app/private/simulator/tesserae.json`, apart from the state of the default mode.
+
+```
+php artisan simulate-device --tesserae                         # one wake against APP_URL
+php artisan simulate-device --tesserae http://192.168.1.20:8380 # another server, for example the NAS
+php artisan simulate-device --tesserae --wake=button           # a button press
+php artisan simulate-device --tesserae --low-battery           # a voltage below the cutoff: 24 hours of sleep
+php artisan simulate-device --tesserae --forget                # forget the token, like a new board
+php artisan simulate-device --tesserae --mac=aa:bb:cc:00:00:01 # another board
+```
+
+A first run stops at "waiting for approval". Approve the device and run it again:
+
+```
+php artisan approve-device                     # list the devices and their state
+php artisan approve-device seeed_ee02_5eed02   # approve one
+```
+
+A wake whose frame is not rendered yet gets a `204` and a sleep of 60 seconds, while the server renders after the answer; the next run paints it. A button press works the same way.
+
 ## Configuration
 
 All state lives in one data folder: `config.yaml`, `database.sqlite`, `photos/` and `frames/`. The environment variable `FAMILIEFRAME_DATA_PATH` points to it (`/data` in the container). Without it, the app uses `server/storage/app/data`.

@@ -138,13 +138,27 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 
 ## Milestone 9: first days with the board
 
-**Build and measure**
+The first firmware on the board is the open source Tesserae firmware, not ours (`docs/TESSERAE.md`, `docs/ARCHITECTURE.md` section 13). Our firmware and our test pattern stay ready as the fallback.
 
-* Flash the test pattern. Settle the colour codes, the bit order, the orientation, the battery pin, the divider and the button.
-* Measure the sleep current with the multimeter.
-* Flash the real firmware and show the first real frame.
+**Flash the Tesserae firmware**
+
+* **Which file.** Release v1.71.0, target `seeed-ee02`. The GitHub release only holds the update descriptor (`descriptor-seeed_ee02.json`); the flashable image lives at their browser flasher: `https://tesserae.ink/firmware/seeed-ee02/v1.71.0.factory.bin`, 1,654,768 bytes, SHA 256 `751d134e487e271712fae5e1c03a7fab28ee3ab5925c431ccdd6dc89d1b1809f`. It is one image for offset `0x0` (bootloader, partition table, update slot data and the app at `0x20000`). Check the hash before flashing.
+* **How.** Either the browser flasher at `tesserae.ink/flash` in Chrome (WebSerial, pick the Seeed EE02 and v1.71.0), or esptool from the Mac with the downloaded file: `esptool --chip esp32s3 --port <port> --baud 460800 write-flash --flash-size detect 0x0 v1.71.0.factory.bin`. The EE02 has native USB (`/dev/cu.usbmodem*`, no driver): when the port keeps disappearing, hold BOOT, unplug, plug in again while holding BOOT, then release. Pin the version: do not take a newer release without reading its changelog first.
+* **Set up** through the Wi-Fi page of the board, as `docs/TESSERAE.md` section 6 lists: mode **Local**, server `http://<NAS IP address>:8380`, pairing code empty, no relay.
+* **Approve** the device: it shows as waiting at the top of `/preview/device-log`; run `php artisan approve-device <id>` in the `web` container. The device pairs within a minute, gets a `204` while its first frame renders, and paints a minute later.
+
+**Check and measure**
+
+* The first frame: colours, orientation (portrait, the header at the top, left and right not swapped) and sharp text. A wrong colour means a wrong palette translation; compare with the picture of the frame on the log page.
 * Show a colour chart, photograph it and correct the palette.
+* The three keys: Key1 (`refresh`, GPIO2) must give a new frame about 90 seconds later (a `204`, one extra wake, then the paint). Key2 and Key3 are a guess in their board file; check that each one wakes the board and shows up as a `button` in the frame row of the log.
+* The battery: compare `battery_mv` in the status rows of the log with a multimeter on the cell. Their reading on the EE02 is marked "to verify" in their own board file.
+* The sleep: the log shows the `next_poll_s` of each status post and the time until the next frame request. Check the wake lands on the slot (plus about one paint time).
+* Measure the sleep current with the multimeter. On USB power from the Mac the firmware never sleeps and wakes every 10 seconds; use the battery or a plain USB charger for every measurement.
+* The log rows per wake: one `frame` and one `status`, and a `download` that does not appear in the log but shows as a painted frame. No other host: watch the router or a DNS log for anything but the NAS.
 * Judge the text size and the ink theme on the real panel. Adjust where needed, with options shown first.
+
+**Fall back to our firmware** when their firmware cannot be made to work (it fails to paint, the battery reading cannot be trusted, it contacts other hosts, or a protocol change breaks it). Flash the test pattern first to settle the colour codes, the bit order, the orientation, the battery pin, the divider and the button, then our real firmware. Both flash over USB with PlatformIO, which writes our own partition table over theirs.
 
 **You see**
 

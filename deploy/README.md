@@ -1,5 +1,30 @@
 # Deploy familieframe on the Synology
 
+## Short version
+
+For someone who already runs containers on the NAS. The rest of this file explains each step.
+
+```
+docker login ghcr.io                      # user: GitHub name, password: a token with only read:packages
+mkdir -p familieframe && cd familieframe  # copy docker-compose.yml and .env.example (as .env) here
+echo "base64:$(openssl rand -base64 32)"  # paste as APP_KEY in .env
+# set PUID, PGID and FAMILIEFRAME_PORT in .env
+docker compose pull && docker compose up -d
+```
+
+Then open `http://<nas-address>:<port>/preview` and read the status block. From the Mac, in `server/`:
+
+```
+php artisan simulate-device http://<nas-address>:<port>/api/frame --forget
+php artisan simulate-device http://<nas-address>:<port>/api/frame --wake=button
+```
+
+The second command prints how long a render on request takes. The firmware waits at most 60 seconds.
+
+Update with `docker compose pull && docker compose up -d`. Back up the `data` folder. Never forward the port on the router, because the pages have no login.
+
+## Long version
+
 This guide puts the familieframe server on the Synology DS920+. You work over SSH with `docker compose`. Where Container Manager does a step differently, the guide says so.
 
 The server runs as three containers from `docker-compose.yml`:
