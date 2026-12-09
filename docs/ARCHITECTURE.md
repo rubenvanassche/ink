@@ -156,11 +156,11 @@ The dithering is written in plain PHP. A frame may take a few seconds because it
 
 The catalogue page has no fixed height. Chrome takes a full page screenshot of it, and the preview sizes its viewer from the rendered picture, so new cards and widgets never fall off the bottom. For that screenshot Chrome first makes its window as tall as the page: the mix tiles are fixed backgrounds, so they sit on whole pixels from the page origin, and Chrome does not paint fixed backgrounds below the window.
 
-Three things keep rendering fast. The dithered photo layer is cached on the frames disk (`photo-cache/`), keyed by a hash of the photo contents, the target size, the crop rectangle, the palette and dither settings and the dither code, so only a changed input dithers again. A caller asks only for the files it needs: the device endpoint needs only `frame.bin` and the adapted ink picture for the device log, the options page only the adapted ink pictures, and skipping the screen render saves a Chrome call. `php artisan render-frames` renders 6 items at the same time, each in its own process. When several renders share Chrome, a transparent screenshot now and then comes back with a white background, so the server takes a transparent screenshot again when it has no transparent pixel.
+Three things keep rendering fast. The dithered photo layer is cached on the frames disk (`photo-cache/`), keyed by a hash of the photo contents, the target size, the crop rectangle, the faces, the palette and the dither settings of the photo tuning and the dither code, so only a changed input dithers again. A caller asks only for the files it needs: the device endpoint needs only `frame.bin` and the adapted ink picture for the device log, the options page only the adapted ink pictures, and skipping the screen render saves a Chrome call. `php artisan render-frames` renders 6 items at the same time, each in its own process. When several renders share Chrome, a transparent screenshot now and then comes back with a white background, so the server takes a transparent screenshot again when it has no transparent pixel.
 
 ### Photo dithering
 
-`DitherPhotoAction` works in plain PHP and is deterministic. The settings live in `config/inks.php` under `dither`.
+`DitherPhotoAction` works in plain PHP and is deterministic. The settings live in `config/inks.php` under `dither`. The steps below are the plain dithering; since December 2026 every render uses the photo tuning `careful` on top of it (see "Photo tunings" below).
 
 1. **Tone.** Oklab lightness goes through a gentle S curve (`contrast`) and a mid tone lift (`midtone_lift`, the lightness added at 2/3, less towards black and white). The lift exists for skin: medium skin at the photo's own lightness can only be mixed with dark dots (black, or green as the palette's only mid grey). Lifted, white, red and yellow ink mix it. Colours that already use most of the chroma the inks reach at their hue (`lift_full_below_cusp_share`, `lift_none_above_cusp_share`) are not lifted, because a lighter red or green is only a paler one.
 2. **Gamut.** Chroma is scaled by `saturation` and added to the panel's own grey (black and white ink, slightly blue). When the inks cannot mix the result, it moves in a straight line at constant hue towards a grey at the lightness of the cusp, the most colourful mix at that hue. The cusp is searched on the real gamut once per degree of hue. Mixes of yellow and green ink are much darker than both inks, so the cusp of yellow green lies near the lightness of the green ink; an estimate between the two inks put it far too light and turned light greens grey.
@@ -170,9 +170,15 @@ Three things keep rendering fast. The dithered photo layer is cached on the fram
 
 Limits of the panel that tuning cannot fix: the green ink is a grey green (Oklab chroma 0.06), so greens stay muted unless their hue moves to yellow, which we do not do. Skin is a mix of red, yellow and white dots and looks redder up close than from a distance.
 
-### Photo tunings (options, not the default yet)
+### Photo tunings
 
-Two photo tunings exist next to the current dithering. They are **not the default**: the owner chooses after comparing them. The ink theme option `photo_tuning` (`config/frame.php`, default `current`) picks one for a render, the ink options page shows them on the scenario frames, and `/preview/photos?photo_tuning=careful` shows every album photo with a tuning. A tuning is a set of values in `config/inks.php` under `dither_tunings` that replace values of `dither`; every new value is off in `dither`, so the current dithering stays byte for byte the same. The cache key holds the settings of the tuning and the faces.
+The ink theme option `photo_tuning` (`config/frame.php`) has three values. **`careful` is the default** since December 2026: the owner chose it after comparing the sheets of the real photos. `plain` is the dithering from before the tunings and `stronger` a step further than `careful`; both stay selectable to compare. Device frames, the preview frames, the photo page, the sample photos and the time travel page all use the default without a parameter. The ink options page shows the three values on the scenario frames, and `/preview/photos?photo_tuning=plain` (or `stronger`) shows every album photo with another value. A tuning is a set of values in `config/inks.php` under `dither_tunings` that replace values of `dither`; every new value is off in `dither`, so `plain` is byte for byte the dithering from before. A call without a tuning gets the default.
+
+What a new default changes on the data disk:
+
+* **Dither cache.** The key holds the resolved settings of the tuning (and the faces and the hash of the dither code), so a photo dithered with another tuning has another key and is never served for the new default. Entries nobody uses any more are deleted by `prune-data-disk` after `storage.keep_weeks`, as before.
+* **Stored device frames** keep the picture they were rendered with: the device endpoint renders a slot only when its `frame.bin` is missing. A frame rendered again (`render-device-frame --fresh`, a new slot) uses the new default.
+* **Preview renders** (the scenario frames, the time travel page, the sample photos) record their tuning in `render.json`. A stored render is reused only when its tuning is the one asked for; a render from before the tunings counts as `plain`. So after a change of the default the time travel page renders a stored moment again, a replayed device frame included: it shows that frame's data with the new tuning, not the stored device picture. The cropped photos of the photo page (`photo-crops/`) are named after the dither cache key, so a new default gives new pictures; the old folders stay, because `prune-data-disk` leaves preview renders alone.
 
 The dithering now receives the faces the crop kept (relative boxes, turned into pixels of the dithered picture). They are only used to leave skin out of the white balance; a photo without faces works the same way.
 
@@ -188,7 +194,7 @@ The options, in pipeline order:
 
 **Measured** in December 2026 on the 12 album photos and 11 sample photos (crops of 1200 by 690, palette adapted to white, noise in Oklab times 100 after a blur that models the eye at 1 metre). On the album photos, current, careful, stronger:
 
-| measure | current | careful | stronger |
+| measure | plain | careful | stronger |
 |---|---|---|---|
 | coloured ink dots in dark areas (percent) | 14.5 | 6.2 | 5.0 |
 | lightness noise in dark areas | 1.71 | 1.41 | 1.55 |
@@ -204,6 +210,10 @@ On the sample photos the dark areas improve the same way (16.2 to 6.6 percent co
 Tried and dropped: a darker toe for the shadows (more noise, more black dots in faces), exposure from the faces (phones already expose for faces; it changed faces little and added noise elsewhere), passing on less error everywhere (skin shifted 2 to 4 degrees towards red), a downscale in linear light with Lanczos instead of GD's resampling (no measurable difference), a lower saturation (slightly less noise, weaker colour).
 
 What depends on the palette and may change when it is measured on the panel: the hue rule from the panel grey (it exists because the black ink is bluish), the lightness values of `full_error_between` (relative to the black ink at 0.35) and how much colour the shadows can show at all. What does not: the white balance, the shadow chroma, the sharpening and the error share are about the photo and the noise, not about the inks.
+
+Only the real panel can decide **(unverified)**: whether plain black shadows look better than the faint texture `careful` takes out of them (a ceiling, a dark tree, cabinet edges), whether `stronger` is worth its extra noise and time on the NAS, whether the reds in faces look as strong on the panel as in the preview, and whether the hue rule from the panel grey still helps once the black ink is measured. A screen preview has more contrast and brighter colours than the panel.
+
+Known fault, not fixed: on a dark face in shadow, `careful` draws contour lines of green dots and flat black patches. It showed on test photos nobody tuned for, not on the family's own photos so far. A comparison on 9 December 2026 with four conversion libraries (epdoptimize, epaper-image-convert, OpenDisplay epaper-dithering and cleishm/epaper-image) kept our own conversion. Only cleishm/epaper-image came close: it has less grain and no such contours, but greyer skin and more coloured dots in dark areas. If photos disappoint on the real panel, compare with that library there before tuning further.
 
 ### Text on the coarse grid
 

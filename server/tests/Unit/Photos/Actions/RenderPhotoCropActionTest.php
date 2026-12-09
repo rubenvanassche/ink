@@ -35,9 +35,9 @@ it('renders another picture for another photo tuning and uses the default tuning
     $crop = new PhotoCrop(0, 100, 2400, 1380);
 
     $default = app(RenderPhotoCropAction::class)->execute($this->photo, $crop);
-    $current = app(RenderPhotoCropAction::class)->execute($this->photo, $crop, 'current');
     $careful = app(RenderPhotoCropAction::class)->execute($this->photo, $crop, 'careful');
+    $plain = app(RenderPhotoCropAction::class)->execute($this->photo, $crop, 'plain');
 
-    expect($current->directory)->toBe($default->directory)
-        ->and($careful->directory)->not->toBe($default->directory);
+    expect($careful->directory)->toBe($default->directory)
+        ->and($plain->directory)->not->toBe($default->directory);
 });

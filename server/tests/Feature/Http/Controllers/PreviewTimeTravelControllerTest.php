@@ -133,6 +133,7 @@ it('links the pictures directly once they are rendered for the same data', funct
 
     $folder = new RenderedFrame('time-travel/2027-01-14/0700');
     $folder->writeSnapshot($this->renders[0]['snapshot']);
+    $folder->writeDetails(['photo_tuning' => 'careful']);
 
     foreach (['screen.png', 'ink.png', 'ink-adapted.png', 'screen-half.png', 'ink-half.png', 'ink-adapted-half.png'] as $file) {
         Storage::disk('frames')->put("{$folder->directory}/{$file}", 'png');
@@ -141,6 +142,12 @@ it('links the pictures directly once they are rendered for the same data', funct
     $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '07:00']))
         ->assertSee('/preview/files/time-travel/2027-01-14/0700/ink-adapted.png', false)
         ->assertDontSee('/preview/time-travel/frame?', false);
+
+    $folder->writeDetails([]);
+
+    $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '07:00']))
+        ->assertDontSee('/preview/files/time-travel/2027-01-14/0700/ink-adapted.png', false)
+        ->assertSee('/preview/time-travel/frame?', false);
 });
 
 it('makes the half size copy of a picture for the scaled frame, averaged in linear light', function () {

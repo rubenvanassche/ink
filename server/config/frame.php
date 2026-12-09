@@ -293,10 +293,10 @@ return [
                 'preview' => ['scenario' => '2027-02-07_1000_gewone-dag', 'crop' => [362, 841, 318, 60]],
             ],
             'photo_tuning' => [
-                'label' => 'Photo tuning (not chosen yet, compare on /preview/photos)',
-                'default' => 'current',
+                'label' => 'Photo tuning (compare all photos on /preview/photos)',
+                'default' => 'careful',
                 'choices' => [
-                    'current' => 'Current dithering',
+                    'plain' => 'Plain: the dithering before the tunings',
                     'careful' => 'Careful: calm shadows, 40 percent white balance',
                     'stronger' => 'Stronger: calmer shadows, 70 percent white balance, sharpened',
                 ],

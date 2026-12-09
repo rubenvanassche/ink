@@ -144,6 +144,15 @@ class RenderedFrame
         Storage::disk('frames')->put("{$this->directory}/render.json", json_encode($details, JSON_PRETTY_PRINT));
     }
 
+    /*
+     * Whether the photo of this render was dithered with the photo tuning. Renders from before
+     * the tunings recorded none and used the plain dithering, so a new default renders them again.
+     */
+    public function matchesPhotoTuning(string $tuning): bool
+    {
+        return ($this->details()['photo_tuning'] ?? 'plain') === $tuning;
+    }
+
     /** @return array<string, mixed> */
     public function details(): array
     {

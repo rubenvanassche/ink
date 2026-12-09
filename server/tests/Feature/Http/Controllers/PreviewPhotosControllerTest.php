@@ -79,15 +79,27 @@ it('is linked from the preview index', function () {
 it('dithers the crops with the photo tuning of the query and links to the others', function () {
     $this->mock(RenderPhotoCropAction::class)
         ->shouldReceive('execute')
-        ->withArgs(fn (FramePhoto $photo, $crop, ?string $tuning) => $tuning === 'careful')
+        ->withArgs(fn (FramePhoto $photo, $crop, ?string $tuning) => $tuning === 'plain')
         ->andReturnUsing(fn (FramePhoto $photo) => new RenderedFrame('photo-crops/'.md5($photo->name)));
 
-    $this->get(route('preview.photos.index', ['photo_tuning' => 'careful']))
+    $this->get(route('preview.photos.index', ['photo_tuning' => 'plain']))
         ->assertOk()
-        ->assertSee('<strong>Careful: calm shadows, 40 percent white balance</strong>', false)
+        ->assertSee('<strong>Plain: the dithering before the tunings</strong>', false)
         ->assertSee(route('preview.photos.index', ['photo_tuning' => 'stronger']), false);
 });
 
 it('refuses an unknown photo tuning', function () {
     $this->get(route('preview.photos.index', ['photo_tuning' => 'nonsense']))->assertSessionHasErrors('photo_tuning');
+});
+
+it('dithers the crops with the default photo tuning, careful, without a query', function () {
+    $this->mock(RenderPhotoCropAction::class)
+        ->shouldReceive('execute')
+        ->withArgs(fn (FramePhoto $photo, $crop, ?string $tuning) => $tuning === 'careful')
+        ->andReturnUsing(fn (FramePhoto $photo) => new RenderedFrame('photo-crops/'.md5($photo->name)));
+
+    $this->get(route('preview.photos.index'))
+        ->assertOk()
+        ->assertSee('<strong>Careful: calm shadows, 40 percent white balance</strong>', false)
+        ->assertSee(route('preview.photos.index', ['photo_tuning' => 'plain']), false);
 });

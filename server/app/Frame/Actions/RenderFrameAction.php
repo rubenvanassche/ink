@@ -56,7 +56,9 @@ class RenderFrameAction
 
         $updatedAt = $updatedAt?->toIso8601String();
 
-        if (! $fresh && $rendered->hasOutputs($outputs) && $rendered->matchesSnapshot($snapshot)) {
+        $photoTuning = $options['photo_tuning'] ?? config('frame.ink_theme.options.photo_tuning.default');
+
+        if (! $fresh && $rendered->hasOutputs($outputs) && $rendered->matchesSnapshot($snapshot) && $rendered->matchesPhotoTuning($photoTuning)) {
             return $rendered;
         }
 
@@ -107,7 +109,7 @@ class RenderFrameAction
                 $photoHeight,
                 $crop,
                 $this->photoCrops->keptFaces($photoName, $photoCrop),
-                $options['photo_tuning'] ?? config('frame.ink_theme.options.photo_tuning.default'),
+                $photoTuning,
             );
 
         $composed = $this->composeFrame->execute($interface, $photoLayer);
@@ -123,6 +125,7 @@ class RenderFrameAction
             'updated_at' => $updatedAt ?? $frame->updatedAt->toIso8601String(),
             'photo_height' => $photoHeight,
             'photo_crop' => $crop,
+            'photo_tuning' => $photoTuning,
             'frame_bytes' => strlen($bytes),
             'outputs' => array_map(fn (RenderOutput $output) => $output->value, $outputs),
             'chrome_ms' => intdiv($chromeDone - $started, 1_000_000),

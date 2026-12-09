@@ -17,7 +17,7 @@ class DitherPhotoAction
     /**
      * @param  ?array{x: int, y: int, width: int, height: int}  $crop  the part of the photo to show, a centred cover crop when null
      * @param  array<int, Face>  $faces  the faces the crop kept, relative to the whole photo
-     * @param  ?string  $tuning  a photo tuning of `inks.dither_tunings`, the plain `inks.dither` when null
+     * @param  ?string  $tuning  `plain` for `inks.dither` alone, a photo tuning of `inks.dither_tunings`, or null for the default of the ink option `photo_tuning`
      */
     public function execute(string $photoPath, int $width, int $height, ?array $crop = null, array $faces = [], ?string $tuning = null): InkMap
     {
@@ -37,24 +37,27 @@ class DitherPhotoAction
 
     /**
      * The dither settings of a photo tuning: `inks.dither` with the values the tuning changes.
+     * Without a tuning the default of the ink option `photo_tuning` applies, so every caller
+     * follows that default.
      *
      * @return array<string, mixed>
      */
     public static function settings(?string $tuning = null): array
     {
+        $tuning ??= config('frame.ink_theme.options.photo_tuning.default');
         $settings = config('inks.dither');
 
-        if ($tuning === null || $tuning === 'current') {
+        if ($tuning === 'plain') {
             return $settings;
         }
 
         return [...$settings, ...config("inks.dither_tunings.{$tuning}", [])];
     }
 
-    /** @return array<int, string> the names of the photo tunings, `current` first */
+    /** @return array<int, string> the names of the photo tunings, `plain` first */
     public static function tunings(): array
     {
-        return ['current', ...array_keys(config('inks.dither_tunings', []))];
+        return ['plain', ...array_keys(config('inks.dither_tunings', []))];
     }
 
     private function read(string $photoPath): GdImage

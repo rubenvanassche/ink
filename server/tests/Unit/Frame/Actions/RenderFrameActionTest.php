@@ -206,18 +206,36 @@ it('dithers the photo with the photo tuning of the options and the faces the cro
     $this->mock(DitherPhotoWithCacheAction::class)
         ->shouldReceive('execute')
         ->once()
-        ->withArgs(fn (string $path, int $width, int $height, ?array $crop, array $faces, ?string $tuning) => count($faces) === 1 && $tuning === 'careful')
+        ->withArgs(fn (string $path, int $width, int $height, ?array $crop, array $faces, ?string $tuning) => count($faces) === 1 && $tuning === 'stronger')
         ->andReturn(new InkMap(1200, 40, str_repeat("\x00", 1200 * 40)));
 
-    app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', ['photo_tuning' => 'careful'], $photo, outputs: [RenderOutput::Frame]);
+    app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', ['photo_tuning' => 'stronger'], $photo, outputs: [RenderOutput::Frame]);
 });
 
 it('dithers the photo with the default photo tuning without the option', function () {
     $this->mock(DitherPhotoWithCacheAction::class)
         ->shouldReceive('execute')
         ->once()
-        ->withArgs(fn (string $path, int $width, int $height, ?array $crop, array $faces, ?string $tuning) => $tuning === 'current')
+        ->withArgs(fn (string $path, int $width, int $height, ?array $crop, array $faces, ?string $tuning) => $tuning === 'careful')
         ->andReturn(new InkMap(1200, 40, str_repeat("\x00", 1200 * 40)));
 
     app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', outputs: [RenderOutput::Frame]);
+});
+
+it('renders a stored render again when it used another photo tuning, such as one from before the tunings', function () {
+    $action = app(RenderFrameAction::class);
+
+    $first = $action->execute('2027-02-07_1000_gewone-dag');
+
+    expect($first->details()['photo_tuning'])->toBe('careful');
+
+    $first->writeDetails([...$first->details(), 'photo_tuning' => null]);
+    $action->execute('2027-02-07_1000_gewone-dag');
+
+    expect($this->chrome->urls)->toHaveCount(4)
+        ->and($first->details()['photo_tuning'])->toBe('careful');
+
+    $action->execute('2027-02-07_1000_gewone-dag');
+
+    expect($this->chrome->urls)->toHaveCount(4);
 });

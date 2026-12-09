@@ -83,14 +83,14 @@ it('misses the cache for another photo tuning or other faces', function () {
     $face = new Face(0.4, 0.3, 0.1, 0.1, 0.9);
 
     $keys = [
+        $action->key($this->photo, 120, 69, tuning: 'plain'),
         $action->key($this->photo, 120, 69),
-        $action->key($this->photo, 120, 69, tuning: 'careful'),
         $action->key($this->photo, 120, 69, tuning: 'stronger'),
         $action->key($this->photo, 120, 69, faces: [$face]),
     ];
 
     expect(array_unique($keys))->toHaveCount(4)
-        ->and($action->key($this->photo, 120, 69, tuning: 'current'))->toBe($keys[0]);
+        ->and($action->key($this->photo, 120, 69, tuning: 'careful'))->toBe($keys[1]);
 });
 
 it('passes the faces and the tuning to the dithering', function () {

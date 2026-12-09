@@ -54,7 +54,9 @@ class PreviewTimeTravelController extends Controller
         ];
 
         $folder = $travel->renderFolder();
-        $rendered = $folder->hasOutputs(TimeTravelFrame::outputs()) && $folder->matchesSnapshot($travel->frame);
+        $rendered = $folder->hasOutputs(TimeTravelFrame::outputs())
+            && $folder->matchesSnapshot($travel->frame)
+            && $folder->matchesPhotoTuning(config('frame.ink_theme.options.photo_tuning.default'));
 
         $url = fn (string $file) => $rendered && $folder->has($file) && filemtime($folder->path($file)) >= filemtime($folder->path(TimeTravelFrame::fullFile($file)))
             ? $folder->url($file)

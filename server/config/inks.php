@@ -113,9 +113,9 @@ return [
 
     /*
      * Photo tunings: dither settings that differ from "dither" above, chosen with the ink
-     * theme option "photo_tuning" (config/frame.php). Not the default yet: the owner chooses
-     * after comparing them on the real photos. Measured on 12 album photos and 11 sample
-     * photos in December 2026, see docs/ARCHITECTURE.md section 6.
+     * theme option "photo_tuning" (config/frame.php). "careful" is the default since December
+     * 2026; "plain" is "dither" alone, "stronger" an option to compare. Measured on 12 album
+     * photos and 11 sample photos, see docs/ARCHITECTURE.md section 6.
      *
      * "careful" calms dark areas (colour fades out below lightness 0.4, the ink choice there
      * follows the colour's own hue, dark areas pass on 70 percent of the error) and takes 40
