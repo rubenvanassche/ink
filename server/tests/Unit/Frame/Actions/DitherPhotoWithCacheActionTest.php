@@ -2,6 +2,7 @@
 
 use App\Frame\Actions\DitherPhotoAction;
 use App\Frame\Actions\DitherPhotoWithCacheAction;
+use App\Photos\Faces\Face;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 
@@ -75,6 +76,29 @@ it('misses the cache for another crop', function () {
     $action->execute($this->photo, 120, 69, $crop);
 
     expect($action->key($this->photo, 120, 69, $crop))->not->toBe($action->key($this->photo, 120, 69));
+});
+
+it('misses the cache for another photo tuning or other faces', function () {
+    $action = app(DitherPhotoWithCacheAction::class);
+    $face = new Face(0.4, 0.3, 0.1, 0.1, 0.9);
+
+    $keys = [
+        $action->key($this->photo, 120, 69),
+        $action->key($this->photo, 120, 69, tuning: 'careful'),
+        $action->key($this->photo, 120, 69, tuning: 'stronger'),
+        $action->key($this->photo, 120, 69, faces: [$face]),
+    ];
+
+    expect(array_unique($keys))->toHaveCount(4)
+        ->and($action->key($this->photo, 120, 69, tuning: 'current'))->toBe($keys[0]);
+});
+
+it('passes the faces and the tuning to the dithering', function () {
+    $face = new Face(0.4, 0.3, 0.1, 0.1, 0.9);
+
+    $this->ditherPhoto->shouldReceive('execute')->once()->with($this->photo, 120, 69, null, [$face], 'careful')->passthru();
+
+    app(DitherPhotoWithCacheAction::class)->execute($this->photo, 120, 69, null, [$face], 'careful');
 });
 
 it('misses the cache when the photo changes', function () {

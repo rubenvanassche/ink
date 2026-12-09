@@ -58,3 +58,11 @@ it('keeps every ink when the remaining inks cannot mix the colour', function () 
 
     expect(opposedInkRule()->inksFor($mix))->toHaveCount(6);
 });
+
+it('takes the hue from the offset to the panel grey when it is given, so a dark brown is not blue', function () {
+    $nearBlack = mixOfInks(['black' => 0.95, 'white' => 0.05]);
+
+    expect(inkNames(opposedInkRule()->inksFor($nearBlack)))->toBe(['white', 'black', 'blue'])
+        ->and(inkNames(opposedInkRule()->inksFor($nearBlack, [0.03, 0.03])))->toBe(['white', 'black', 'red', 'yellow'])
+        ->and(opposedInkRule()->inksFor($nearBlack, [0.005, 0.0]))->toHaveCount(6);
+});

@@ -292,6 +292,21 @@ return [
                 ],
                 'preview' => ['scenario' => '2027-02-07_1000_gewone-dag', 'crop' => [362, 841, 318, 60]],
             ],
+            'photo_tuning' => [
+                'label' => 'Photo tuning (not chosen yet, compare on /preview/photos)',
+                'default' => 'current',
+                'choices' => [
+                    'current' => 'Current dithering',
+                    'careful' => 'Careful: calm shadows, 40 percent white balance',
+                    'stronger' => 'Stronger: calmer shadows, 70 percent white balance, sharpened',
+                ],
+                'preview' => [
+                    'scenario' => '2027-02-07_1000_gewone-dag',
+                    'crop' => [0, 0, 1200, 580],
+                    'zoom' => 1,
+                    'frames' => ['2026-12-24_1600_kerstavond', '2027-01-14_0700_sneeuw'],
+                ],
+            ],
         ],
     ],
 ];

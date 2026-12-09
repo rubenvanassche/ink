@@ -60,6 +60,18 @@ class FramePhotoCrops
         return $this->cropper->crop($photoWidth, $photoHeight, $faces, $width, $height, 106);
     }
 
+    /**
+     * The faces a crop of the photo kept, for the dithering.
+     *
+     * @return array<int, Face>
+     */
+    public function keptFaces(string $name, PhotoCrop $crop): array
+    {
+        $faces = $this->faces($name) ?? [];
+
+        return array_values(array_filter(array_map(fn (int $index) => $faces[$index] ?? null, $crop->kept)));
+    }
+
     /** @return ?array<int, Face> null when the photo has no faces of its current file */
     public function faces(string $name): ?array
     {

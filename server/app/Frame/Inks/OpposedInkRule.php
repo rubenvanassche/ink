@@ -23,14 +23,20 @@ final class OpposedInkRule
     ) {}
 
     /**
+     * The hue of a colour is its Oklab a and b, unless `$offset` gives them: the colour's
+     * offset from the panel's own grey at its lightness. The black ink is bluish, so a dark
+     * brown lies close to plain black in Oklab and would count as a grey that may use every
+     * ink; measured from the panel grey it is clearly warm.
+     *
      * @param  array{0: float, 1: float, 2: float}  $linear  a colour inside the gamut
+     * @param  ?array{0: float, 1: float}  $offset  Oklab a and b relative to the panel grey
      * @return array<int, int> ink indices
      */
-    public function inksFor(array $linear): array
+    public function inksFor(array $linear, ?array $offset = null): array
     {
         $all = array_keys($this->gamut->inks->linear);
 
-        [, $a, $b] = Colour::linearToOklab(...$linear);
+        [, $a, $b] = $offset === null ? Colour::linearToOklab(...$linear) : [0.0, ...$offset];
         $chroma = hypot($a, $b);
 
         if ($chroma < $this->minimumChroma) {

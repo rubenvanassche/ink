@@ -69,6 +69,30 @@ final class Colour
         ];
     }
 
+    /**
+     * The cone responses Oklab starts from, before the cube root. A grey has three equal values.
+     *
+     * @return array{0: float, 1: float, 2: float}
+     */
+    public static function linearToLms(float $r, float $g, float $b): array
+    {
+        return [
+            0.4122214708 * $r + 0.5363325363 * $g + 0.0514459929 * $b,
+            0.2119034982 * $r + 0.6806995451 * $g + 0.1073969566 * $b,
+            0.0883024619 * $r + 0.2817188376 * $g + 0.6299787005 * $b,
+        ];
+    }
+
+    /** @return array{0: float, 1: float, 2: float} */
+    public static function lmsToLinear(float $l, float $m, float $s): array
+    {
+        return [
+            4.0767416621 * $l - 3.3077115913 * $m + 0.2309699292 * $s,
+            -1.2684380046 * $l + 2.6097574011 * $m - 0.3413193965 * $s,
+            -0.0041960863 * $l - 0.7034186147 * $m + 1.7076147010 * $s,
+        ];
+    }
+
     private static function cubeRoot(float $value): float
     {
         return $value < 0 ? -((-$value) ** (1 / 3)) : $value ** (1 / 3);

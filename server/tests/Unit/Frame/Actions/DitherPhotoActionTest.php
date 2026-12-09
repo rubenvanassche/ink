@@ -4,6 +4,7 @@ use App\Frame\Actions\DitherPhotoAction;
 use App\Frame\Inks\Colour;
 use App\Frame\Inks\Ink;
 use App\Frame\Inks\InkPalette;
+use App\Photos\Faces\Face;
 
 /** @param callable(int $x, int $y): array{0: int, 1: int, 2: int} $colourAt */
 function writeTestPhoto(int $width, int $height, callable $colourAt, string $extension = 'png'): string
@@ -45,9 +46,14 @@ function averageColour(string $pixels): array
     return Colour::linearToOklab(...$sum);
 }
 
-function ditherPatch(array $colour): string
+function ditherPatch(array $colour, ?string $tuning = null): string
 {
-    return app(DitherPhotoAction::class)->execute(writeTestPhoto(120, 80, fn () => $colour), 120, 80)->pixels;
+    return app(DitherPhotoAction::class)->execute(writeTestPhoto(120, 80, fn () => $colour), 120, 80, tuning: $tuning)->pixels;
+}
+
+function colouredInkShare(string $pixels): float
+{
+    return inkShare($pixels, Ink::Red) + inkShare($pixels, Ink::Yellow) + inkShare($pixels, Ink::Blue) + inkShare($pixels, Ink::Green);
 }
 
 afterEach(function () {
@@ -184,6 +190,104 @@ it('scales up a photo smaller than the requested size', function () {
 
     expect(strlen($map->pixels))->toBe(100 * 100)
         ->and(inkShare($map->pixels, Ink::White))->toBeGreaterThan(0.98);
+});
+
+it('dithers the same with the current tuning as without a tuning', function () {
+    $path = writeTestPhoto(160, 90, fn (int $x, int $y) => [$x, $y * 2, 255 - $x], 'jpg');
+
+    $action = app(DitherPhotoAction::class);
+
+    expect($action->execute($path, 120, 80, tuning: 'current')->pixels)->toBe($action->execute($path, 120, 80)->pixels)
+        ->and(DitherPhotoAction::tunings())->toBe(['current', 'careful', 'stronger']);
+});
+
+it('merges the values of a tuning into the plain dither settings', function () {
+    expect(DitherPhotoAction::settings('careful'))
+        ->toMatchArray(['contrast' => config('inks.dither.contrast'), 'error_kept' => 0.7, 'opposed_hue_from_grey' => true])
+        ->and(DitherPhotoAction::settings())->toBe(config('inks.dither'));
+});
+
+it('makes a dark brown shadow calmer with fewer coloured dots in the careful tuning', function () {
+    $current = ditherPatch([45, 35, 30]);
+    $careful = ditherPatch([45, 35, 30], 'careful');
+
+    expect(colouredInkShare($careful))->toBeLessThan(colouredInkShare($current) - 0.05)
+        ->and(inkShare($careful, Ink::Black))->toBeGreaterThan(0.9);
+});
+
+it('fades colour out of shadows', function () {
+    config()->set('inks.dither_tunings.test', ['shadow_chroma' => [0.15, 0.4]]);
+
+    expect(colouredInkShare(ditherPatch([20, 25, 60], 'test')))->toBeLessThan(colouredInkShare(ditherPatch([20, 25, 60])));
+});
+
+it('passes on less error in dark areas, so fewer light dots appear in near black', function () {
+    config()->set('inks.dither_tunings.test', ['error_kept' => 0.5, 'full_error_between' => [0.55, 1.0]]);
+
+    expect(inkShare(ditherPatch([30, 30, 30]), Ink::Black))->toBeLessThan(0.98)
+        ->and(inkShare(ditherPatch([30, 30, 30], 'test'), Ink::Black))->toBeGreaterThan(0.99);
+});
+
+it('keeps the full error in mid tones, so skin keeps its colour', function () {
+    config()->set('inks.dither_tunings.test', ['error_kept' => 0.5, 'full_error_between' => [0.55, 1.0]]);
+
+    [$lightness, $a, $b] = averageColour(ditherPatch([162, 124, 107], 'test'));
+    [$plainLightness, $plainA, $plainB] = averageColour(ditherPatch([162, 124, 107]));
+
+    expect(abs($lightness - $plainLightness))->toBeLessThan(0.005)
+        ->and(abs(rad2deg(atan2($b, $a) - atan2($plainB, $plainA))))->toBeLessThan(1.0);
+});
+
+it('takes part of a warm cast out of a cream wall', function () {
+    $current = ditherPatch([214, 205, 180]);
+    $careful = ditherPatch([214, 205, 180], 'careful');
+    $stronger = ditherPatch([214, 205, 180], 'stronger');
+
+    [, $a, $b] = averageColour($careful);
+
+    expect(inkShare($careful, Ink::Yellow))->toBeLessThan(inkShare($current, Ink::Yellow) - 0.04)
+        ->and(inkShare($stronger, Ink::Yellow))->toBeLessThan(inkShare($careful, Ink::Yellow))
+        ->and(hypot($a, $b))->toBeLessThan(hypot(...array_slice(averageColour($current), 1)));
+});
+
+it('leaves skin alone in the white balance, also without faces', function () {
+    foreach ([[162, 124, 107], [227, 171, 155]] as $skin) {
+        $plain = ditherPatch($skin);
+        $stronger = ditherPatch($skin, 'stronger');
+
+        [, $a, $b] = averageColour($stronger);
+        [, $plainA, $plainB] = averageColour($plain);
+
+        expect(inkShare($stronger, Ink::Green))->toBe(0.0)
+            ->and(abs(inkShare($stronger, Ink::Red) - inkShare($plain, Ink::Red)))->toBeLessThan(0.03)
+            ->and(abs(rad2deg(atan2($b, $a) - atan2($plainB, $plainA))))->toBeLessThan(2.0);
+    }
+});
+
+it('leaves the faces out of the white balance', function () {
+    $path = writeTestPhoto(120, 80, fn (int $x) => $x < 60 ? [200, 200, 200] : [214, 205, 180]);
+    $face = new Face(0.5, 0.0, 0.5, 1.0, 0.9);
+
+    config()->set('inks.dither_tunings.test', ['white_balance' => 1.0, 'white_balance_max_shift' => 0.05]);
+
+    $action = app(DitherPhotoAction::class);
+    $withoutFaces = $action->execute($path, 120, 80, tuning: 'test')->pixels;
+    $withFace = $action->execute($path, 120, 80, faces: [$face], tuning: 'test')->pixels;
+
+    expect($withFace)->not->toBe($withoutFaces);
+});
+
+it('sharpens before the dots when a tuning asks for it', function () {
+    $path = writeTestPhoto(120, 80, fn (int $x) => $x < 60 ? [110, 110, 110] : [150, 150, 150]);
+
+    config()->set('inks.dither_tunings.test', ['sharpen' => 1.0, 'sharpen_blur_passes' => 3]);
+
+    $plain = app(DitherPhotoAction::class)->execute($path, 120, 80)->pixels;
+    $sharpened = app(DitherPhotoAction::class)->execute($path, 120, 80, tuning: 'test')->pixels;
+
+    $column = fn (string $pixels, int $x) => implode('', array_map(fn (int $y) => $pixels[$y * 120 + $x], range(0, 79)));
+
+    expect(inkShare($column($sharpened, 58), Ink::White))->toBeLessThan(inkShare($column($plain, 58), Ink::White));
 });
 
 it('fails on a file that is not an image', function () {

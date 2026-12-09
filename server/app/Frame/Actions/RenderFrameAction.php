@@ -95,11 +95,20 @@ class RenderFrameAction
 
         $photoName = $photo ?? $frame->photo;
 
-        $crop = $photoHeight === 0 ? null : $this->photoCrops->forPhoto($photoName, $interface->width, $photoHeight)->rectangle();
+        $photoCrop = $photoHeight === 0 ? null : $this->photoCrops->forPhoto($photoName, $interface->width, $photoHeight);
 
-        $photoLayer = $photoHeight === 0
+        $crop = $photoCrop?->rectangle();
+
+        $photoLayer = $photoCrop === null
             ? new InkMap($interface->width, 0, '')
-            : $this->ditherPhoto->execute(FramePhoto::pathOf($photoName), $interface->width, $photoHeight, $crop);
+            : $this->ditherPhoto->execute(
+                FramePhoto::pathOf($photoName),
+                $interface->width,
+                $photoHeight,
+                $crop,
+                $this->photoCrops->keptFaces($photoName, $photoCrop),
+                $options['photo_tuning'] ?? config('frame.ink_theme.options.photo_tuning.default'),
+            );
 
         $composed = $this->composeFrame->execute($interface, $photoLayer);
 

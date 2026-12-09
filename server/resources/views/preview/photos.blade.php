@@ -31,6 +31,18 @@
         <span><i style="border-color: #9A958C; border-style: dashed"></i>face too small to count</span>
     </p>
 
+    <p class="muted">
+        Photo tuning of the dithered crops:
+        @foreach($tunings as $choice => $label)
+            @if($choice === $tuning)
+                <strong>{{ $label }}</strong>
+            @else
+                <a href="{{ route('preview.photos.index', ['photo_tuning' => $choice]) }}">{{ $label }}</a>
+            @endif
+            @if(! $loop->last) · @endif
+        @endforeach
+    </p>
+
     @if($samples)
         <p class="note">No album photo is synced, so the frame chooses from the sample photos.</p>
     @endif

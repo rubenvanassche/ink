@@ -170,6 +170,41 @@ Three things keep rendering fast. The dithered photo layer is cached on the fram
 
 Limits of the panel that tuning cannot fix: the green ink is a grey green (Oklab chroma 0.06), so greens stay muted unless their hue moves to yellow, which we do not do. Skin is a mix of red, yellow and white dots and looks redder up close than from a distance.
 
+### Photo tunings (options, not the default yet)
+
+Two photo tunings exist next to the current dithering. They are **not the default**: the owner chooses after comparing them. The ink theme option `photo_tuning` (`config/frame.php`, default `current`) picks one for a render, the ink options page shows them on the scenario frames, and `/preview/photos?photo_tuning=careful` shows every album photo with a tuning. A tuning is a set of values in `config/inks.php` under `dither_tunings` that replace values of `dither`; every new value is off in `dither`, so the current dithering stays byte for byte the same. The cache key holds the settings of the tuning and the faces.
+
+The dithering now receives the faces the crop kept (relative boxes, turned into pixels of the dithered picture). They are only used to leave skin out of the white balance; a photo without faces works the same way.
+
+The options, in pipeline order:
+
+* **White balance** (`white_balance`, `white_balance_max_shift`, `white_balance_keeps_skin`, class `WhiteBalance`). The light, nearly grey parts of the photo outside the faces (Oklab lightness 0.5 to 0.97, chroma below 0.06, not of skin hue) are averaged. Only the warm or cold part of that average counts (hue 80 degrees and its opposite), because a green or purple tint is more often the scene (a meadow, an arcade) than the light. The cone responses are scaled (von Kries) so that this cast loses the given share, at most the given chroma. With `white_balance_keeps_skin` colours of skin hue keep their colour. Why: the mid tone lift turns a cream wall under a lamp (Oklab lightness 0.72) into lightness 0.93 with the same chroma, which reads as clearly yellow dots on white.
+* **Shadow chroma** (`shadow_chroma`): colour fades out between two Oklab lightness values of the photo. Dark clothes and shadows then become black instead of black with red, blue and green dots.
+* **Hue from the panel grey** (`opposed_hue_from_grey`): the opposed ink rule measures a colour's hue from the panel grey at its lightness instead of from Oklab neutral. The black ink is bluish (Oklab chroma 0.034), so near black every colour counted as blue or as grey and could use every ink.
+* **Sharpening** (`sharpen`, `sharpen_blur_passes`): an unsharp mask on the sRGB values before the dots.
+* **Less error in dark areas** (`error_kept`, `full_error_between`): a wanted colour darker than the first value passes on only part of its error (as Atkinson dithering does), so a lone light dot in near black that only the carried error asked for does not appear. Mid tones and skin keep the full error, because losing error there shifts the colour.
+
+`careful`: shadow chroma from 0.15 to 0.40, hue from the panel grey, 70 percent of the error below lightness 0.55, white balance 40 percent (at most 0.02). `stronger`: shadow chroma from 0.2 to 0.5, 60 percent of the error, white balance 70 percent (at most 0.03), sharpening 0.6 over three blur passes.
+
+**Measured** in December 2026 on the 12 album photos and 11 sample photos (crops of 1200 by 690, palette adapted to white, noise in Oklab times 100 after a blur that models the eye at 1 metre). On the album photos, current, careful, stronger:
+
+| measure | current | careful | stronger |
+|---|---|---|---|
+| coloured ink dots in dark areas (percent) | 14.5 | 6.2 | 5.0 |
+| lightness noise in dark areas | 1.71 | 1.41 | 1.55 |
+| colour noise in dark areas | 1.06 | 0.85 | 0.78 |
+| lightness noise, whole photo | 1.62 | 1.60 | 1.71 |
+| detail kept (1 is the source) | 0.87 | 0.90 | 0.93 |
+| skin lightness noise | 1.58 | 1.59 | 1.66 |
+| skin hue shift (degrees) | minus 3.8 | minus 4.5 | minus 4.9 |
+| colour cast of grey areas (Oklab chroma) | 0.012 | 0.008 | 0.006 |
+
+On the sample photos the dark areas improve the same way (16.2 to 6.6 percent coloured dots), skin noise rises a little (1.62 to 1.67, mostly the small face in the meadow photo). Conversion time on a Mac: about 0.1 seconds more for `careful` (5 percent) and 0.5 seconds more for `stronger` (20 percent, the sharpening).
+
+Tried and dropped: a darker toe for the shadows (more noise, more black dots in faces), exposure from the faces (phones already expose for faces; it changed faces little and added noise elsewhere), passing on less error everywhere (skin shifted 2 to 4 degrees towards red), a downscale in linear light with Lanczos instead of GD's resampling (no measurable difference), a lower saturation (slightly less noise, weaker colour).
+
+What depends on the palette and may change when it is measured on the panel: the hue rule from the panel grey (it exists because the black ink is bluish), the lightness values of `full_error_between` (relative to the black ink at 0.35) and how much colour the shadows can show at all. What does not: the white balance, the shadow chroma, the sharpening and the error share are about the photo and the noise, not about the inks.
+
 ### Text on the coarse grid
 
 Headless Chrome on Linux already draws text at whole pixel positions, because its default hinting is `full` at device scale factor 1. Keep the Chrome container on its default font flags. `--font-render-hinting=none|slight|medium` and, despite its name, `--disable-font-subpixel-positioning` switch to quarter pixel positions, so the same letter comes out differently from place to place. Fonts are not fitted to the grid horizontally in any mode: our fonts carry no hinting instructions, and FreeType ignores horizontal instructions of hinted fonts too. Of the fontconfig settings only `antialias` reaches web fonts. Aliased text is thinner than smoothed text plus the stroke rule of the snap, and it also uses quarter pixel positions, so text stays smoothed and the snap decides. The ink theme sets weights so that stems are about 1.7 pixels wide, which the stroke rule turns into 2 pixels, and draws small Fraunces numbers at optical size 9 (`frame.css`, block "Ink theme text tuning").

@@ -7,17 +7,54 @@ use App\Frame\Inks\InkGamut;
 use App\Frame\Inks\InkMap;
 use App\Frame\Inks\InkPalette;
 use App\Frame\Inks\OpposedInkRule;
+use App\Frame\Inks\WhiteBalance;
+use App\Photos\Faces\Face;
 use GdImage;
 use RuntimeException;
 
 class DitherPhotoAction
 {
-    /** @param ?array{x: int, y: int, width: int, height: int} $crop the part of the photo to show, a centred cover crop when null */
-    public function execute(string $photoPath, int $width, int $height, ?array $crop = null): InkMap
+    /**
+     * @param  ?array{x: int, y: int, width: int, height: int}  $crop  the part of the photo to show, a centred cover crop when null
+     * @param  array<int, Face>  $faces  the faces the crop kept, relative to the whole photo
+     * @param  ?string  $tuning  a photo tuning of `inks.dither_tunings`, the plain `inks.dither` when null
+     */
+    public function execute(string $photoPath, int $width, int $height, ?array $crop = null, array $faces = [], ?string $tuning = null): InkMap
     {
-        $image = $this->coverCrop($this->read($photoPath), $width, $height, $crop);
+        $settings = self::settings($tuning);
+        $source = $this->read($photoPath);
+        $rectangle = $this->cropRectangle($source, $width, $height, $crop);
+        $image = $this->resize($source, $rectangle, $width, $height);
+        $faceBoxes = $this->faceBoxes($faces, imagesx($source), imagesy($source), $rectangle, $width, $height);
 
-        return new InkMap($width, $height, $this->diffuse($image, InkPalette::measured()));
+        return new InkMap($width, $height, $this->diffuse(
+            $image,
+            InkPalette::measured(),
+            $settings,
+            WhiteBalance::measure($image, $faceBoxes, $settings),
+        ));
+    }
+
+    /**
+     * The dither settings of a photo tuning: `inks.dither` with the values the tuning changes.
+     *
+     * @return array<string, mixed>
+     */
+    public static function settings(?string $tuning = null): array
+    {
+        $settings = config('inks.dither');
+
+        if ($tuning === null || $tuning === 'current') {
+            return $settings;
+        }
+
+        return [...$settings, ...config("inks.dither_tunings.{$tuning}", [])];
+    }
+
+    /** @return array<int, string> the names of the photo tunings, `current` first */
+    public static function tunings(): array
+    {
+        return ['current', ...array_keys(config('inks.dither_tunings', []))];
     }
 
     private function read(string $photoPath): GdImage
@@ -32,8 +69,11 @@ class DitherPhotoAction
         return $image;
     }
 
-    /** @param ?array{x: int, y: int, width: int, height: int} $crop */
-    private function coverCrop(GdImage $source, int $width, int $height, ?array $crop): GdImage
+    /**
+     * @param  ?array{x: int, y: int, width: int, height: int}  $crop
+     * @return array{0: int, 1: int, 2: int, 3: int} left, top, width and height in pixels of the photo
+     */
+    private function cropRectangle(GdImage $source, int $width, int $height, ?array $crop): array
     {
         $sourceWidth = imagesx($source);
         $sourceHeight = imagesy($source);
@@ -50,6 +90,14 @@ class DitherPhotoAction
             $cropX = max(0, min($sourceWidth - $cropWidth, $crop['x']));
             $cropY = max(0, min($sourceHeight - $cropHeight, $crop['y']));
         }
+
+        return [$cropX, $cropY, $cropWidth, $cropHeight];
+    }
+
+    /** @param array{0: int, 1: int, 2: int, 3: int} $rectangle */
+    private function resize(GdImage $source, array $rectangle, int $width, int $height): GdImage
+    {
+        [$cropX, $cropY, $cropWidth, $cropHeight] = $rectangle;
 
         $cropped = imagecreatetruecolor($width, $height);
 
@@ -69,6 +117,28 @@ class DitherPhotoAction
         return $cropped;
     }
 
+    /**
+     * @param  array<int, Face>  $faces
+     * @param  array{0: int, 1: int, 2: int, 3: int}  $rectangle
+     * @return array<int, array{0: int, 1: int, 2: int, 3: int}> left, top, right and bottom in pixels of the dithered picture
+     */
+    private function faceBoxes(array $faces, int $sourceWidth, int $sourceHeight, array $rectangle, int $width, int $height): array
+    {
+        [$cropX, $cropY, $cropWidth, $cropHeight] = $rectangle;
+
+        $scaleX = $width / $cropWidth;
+        $scaleY = $height / $cropHeight;
+
+        $boxes = array_map(fn (Face $face) => [
+            max(0, (int) round(($face->x * $sourceWidth - $cropX) * $scaleX)),
+            max(0, (int) round(($face->y * $sourceHeight - $cropY) * $scaleY)),
+            min($width, (int) round((($face->x + $face->width) * $sourceWidth - $cropX) * $scaleX)),
+            min($height, (int) round((($face->y + $face->height) * $sourceHeight - $cropY) * $scaleY)),
+        ], $faces);
+
+        return array_values(array_filter($boxes, fn (array $box) => $box[2] - $box[0] >= 4 && $box[3] - $box[1] >= 4));
+    }
+
     /*
      * Error diffusion in linear RGB relative to the white ink, serpentine, with the Stucki
      * kernel. Its wide spread keeps the error small, so skin and skies stay calm and the
@@ -80,16 +150,30 @@ class DitherPhotoAction
      * error, so a flat dark green comes out as plain green ink instead of green with a share
      * of black and yellow dots, but letting the error run further puts the rare black dots
      * in rows (worms) across smooth green backgrounds, which looks much worse.
+     *
+     * Two options of a photo tuning act here. `sharpen` adds that share of the difference
+     * between the photo and a blurred copy (an unsharp mask on the sRGB values), so edges of
+     * a few pixels survive the dots. `error_kept` below 1 passes on only that share of the
+     * error (as Atkinson dithering does), so a lone dot of another ink in a dark or light area
+     * that only carried error would have asked for does not appear. `full_error_between` keeps
+     * the full error for wanted colours between two Oklab lightness values (skin, mid tones),
+     * where losing error shifts the colour.
+     *
+     * @param  array<string, mixed>  $settings
      */
-    private function diffuse(GdImage $image, InkPalette $palette): string
+    private function diffuse(GdImage $image, InkPalette $palette, array $settings, WhiteBalance $whiteBalance): string
     {
         $width = imagesx($image);
         $height = imagesy($image);
 
         $inks = $palette->adaptedToWhite();
         $linear = $inks->linear;
-        $chromaWeight = (float) config('inks.dither.chroma_weight');
-        [$table, $inkSetOfPoint, $inkSets] = $this->targetTable(new InkGamut($inks));
+        $chromaWeight = (float) $settings['chroma_weight'];
+        $errorKept = (float) ($settings['error_kept'] ?? 1.0);
+        [$fullErrorFrom, $fullErrorTo] = $settings['full_error_between'] ?? [0.0, 1.0];
+        $sharpen = (float) ($settings['sharpen'] ?? 0.0);
+        $blurred = $sharpen > 0.0 ? $this->blurred($image, (int) $settings['sharpen_blur_passes']) : null;
+        [$table, $inkSetOfPoint, $inkSets] = $this->targetTable(new InkGamut($inks), $settings, $whiteBalance);
 
         $lowest = [];
         $highest = [];
@@ -108,7 +192,13 @@ class DitherPhotoAction
             $x = $step === 1 ? 0 : $width - 1;
 
             for ($i = 0; $i < $width; $i++, $x += $step) {
-                [$red, $green, $blue, $point] = $this->lookUp($table, imagecolorat($image, $x, $y));
+                $colour = imagecolorat($image, $x, $y);
+
+                if ($blurred !== null) {
+                    $colour = $this->sharpened($colour, imagecolorat($blurred, $x, $y), $sharpen);
+                }
+
+                [$red, $green, $blue, $point] = $this->lookUp($table, $colour);
                 $e = 3 * ($x + 2);
 
                 $wanted = [
@@ -133,10 +223,12 @@ class DitherPhotoAction
 
                 $pixels[$y * $width + $x] = chr($ink);
 
+                $kept = $errorKept === 1.0 ? 1.0 : $this->errorShare($lightness, $errorKept, $fullErrorFrom, $fullErrorTo);
+
                 $error = [
-                    $wanted[0] - $linear[$ink][0],
-                    $wanted[1] - $linear[$ink][1],
-                    $wanted[2] - $linear[$ink][2],
+                    ($wanted[0] - $linear[$ink][0]) * $kept,
+                    ($wanted[1] - $linear[$ink][1]) * $kept,
+                    ($wanted[2] - $linear[$ink][2]) * $kept,
                 ];
 
                 /*
@@ -176,12 +268,52 @@ class DitherPhotoAction
         return $pixels;
     }
 
+    /*
+     * The share of the error passed on: all of it for a wanted lightness between the two
+     * values of `full_error_between`, `error_kept` from 0.1 below or above them.
+     */
+    private function errorShare(float $lightness, float $errorKept, float $from, float $to): float
+    {
+        $distance = max($from - $lightness, $lightness - $to, 0.0);
+
+        return $errorKept + (1 - $errorKept) * max(0.0, 1 - $distance / 0.1);
+    }
+
+    private function blurred(GdImage $image, int $passes): GdImage
+    {
+        $copy = imagecreatetruecolor(imagesx($image), imagesy($image));
+
+        imagecopy($copy, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
+
+        for ($pass = 0; $pass < $passes; $pass++) {
+            imagefilter($copy, IMG_FILTER_GAUSSIAN_BLUR);
+        }
+
+        return $copy;
+    }
+
+    private function sharpened(int $colour, int $blurred, float $amount): int
+    {
+        $result = 0;
+
+        foreach ([16, 8, 0] as $shift) {
+            $value = ($colour >> $shift) & 0xFF;
+            $value += $amount * ($value - (($blurred >> $shift) & 0xFF));
+
+            $result |= max(0, min(255, (int) round($value))) << $shift;
+        }
+
+        return $result;
+    }
+
     /**
      * The target of every photo colour is computed on a 33 x 33 x 33 grid of sRGB values and
      * interpolated in between. A mix of colours inside the gamut stays inside it, so the
      * interpolated targets can still be mixed from the inks. Every grid point also gets the
      * inks its target may use; a pixel takes those of the nearest grid point.
      *
+     *
+     * @param  array<string, mixed>  $settings
      * @return array{
      *     0: array<int, float>,
      *     1: array<int, int>,
@@ -189,18 +321,14 @@ class DitherPhotoAction
      * } three linear channels per grid point, the ink set per grid point, and per ink set the
      *   index and Oklab colour of each ink
      */
-    private function targetTable(InkGamut $gamut): array
+    private function targetTable(InkGamut $gamut, array $settings, WhiteBalance $whiteBalance): array
     {
-        $contrast = (float) config('inks.dither.contrast');
-        $saturation = (float) config('inks.dither.saturation');
-        $midtoneLift = (float) config('inks.dither.midtone_lift');
-        $liftFullBelow = (float) config('inks.dither.lift_full_below_cusp_share');
-        $liftNoneAbove = (float) config('inks.dither.lift_none_above_cusp_share');
         $rule = new OpposedInkRule(
             $gamut,
-            (float) config('inks.dither.opposite_hue_angle'),
-            (float) config('inks.dither.opposed_ink_minimum_chroma'),
+            (float) $settings['opposite_hue_angle'],
+            (float) $settings['opposed_ink_minimum_chroma'],
         );
+        $hueFromGrey = (bool) ($settings['opposed_hue_from_grey'] ?? false);
 
         $table = [];
         $inkSetOfPoint = [];
@@ -210,19 +338,11 @@ class DitherPhotoAction
         for ($r = 0; $r <= 32; $r++) {
             for ($g = 0; $g <= 32; $g++) {
                 for ($b = 0; $b <= 32; $b++) {
-                    $target = $this->target(
-                        $gamut,
-                        [$r * 255 / 32, $g * 255 / 32, $b * 255 / 32],
-                        $contrast,
-                        $saturation,
-                        $midtoneLift,
-                        $liftFullBelow,
-                        $liftNoneAbove,
-                    );
+                    [$target, $offset] = $this->target($gamut, [$r * 255 / 32, $g * 255 / 32, $b * 255 / 32], $settings, $whiteBalance);
 
                     array_push($table, ...$target);
 
-                    $indices = $rule->inksFor($target);
+                    $indices = $rule->inksFor($target, $hueFromGrey ? $offset : null);
                     $key = implode(',', $indices);
 
                     if (! isset($inkSetIds[$key])) {
@@ -246,40 +366,50 @@ class DitherPhotoAction
      * takes away chroma (and some lightness) at constant hue until the inks can mix it.
      *
      * The lift brings skin up to where white, red and yellow ink can mix it without dark
-     * dots. It adds `$midtoneLift` at lightness 2/3 and less towards both ends, so shadows
+     * dots. It adds `midtone_lift` at lightness 2/3 and less towards both ends, so shadows
      * keep their depth. A colour that already uses most of the chroma the inks reach at its
      * hue (a saturated red, a meadow green) is not lifted: a lighter version of it would only
      * be paler.
      *
+     * Options of a photo tuning, all off in the plain settings: the white balance
+     * (WhiteBalance) comes first. `shadow_chroma` fades the colour out below a lightness:
+     * none of it at its first value, all of it from its second value up, so dark clothes and
+     * shadows become black instead of coloured speckle.
+     *
      * @param  array{0: float, 1: float, 2: float}  $srgb  0 to 255
-     * @return array{0: float, 1: float, 2: float} linear RGB relative to the white ink
+     * @param  array<string, mixed>  $settings
+     * @return array{0: array{0: float, 1: float, 2: float}, 1: array{0: float, 1: float}} linear RGB relative to the white ink, and the colour offset from the panel grey (Oklab a and b)
      */
-    private function target(
-        InkGamut $gamut,
-        array $srgb,
-        float $contrast,
-        float $saturation,
-        float $midtoneLift,
-        float $liftFullBelow,
-        float $liftNoneAbove,
-    ): array {
-        [$lightness, $a, $b] = Colour::linearToOklab(...array_map(
-            fn (float $channel) => Colour::srgbToLinear((int) round($channel)),
-            $srgb,
-        ));
+    private function target(InkGamut $gamut, array $srgb, array $settings, WhiteBalance $whiteBalance): array
+    {
+        $linear = array_map(fn (float $channel) => Colour::srgbToLinear((int) round($channel)), $srgb);
 
-        $a *= $saturation;
-        $b *= $saturation;
+        [$lightness, $a, $b] = $whiteBalance->apply($linear);
 
-        $curve = 2 * ($contrast - 1);
+        if (($settings['shadow_chroma'] ?? null) !== null) {
+            [$from, $to] = $settings['shadow_chroma'];
+            $share = max(0.0, min(1.0, ($lightness - $from) / ($to - $from)));
+            $share = $share * $share * (3 - 2 * $share);
+
+            $a *= $share;
+            $b *= $share;
+        }
+
+        $a *= (float) $settings['saturation'];
+        $b *= (float) $settings['saturation'];
+
+        $curve = 2 * ((float) $settings['contrast'] - 1);
         $lightness = max(0.0, min(1.0, $lightness));
         $lightness = (1 - $curve) * $lightness + $curve * $lightness * $lightness * (3 - 2 * $lightness);
 
+        $liftFullBelow = (float) $settings['lift_full_below_cusp_share'];
+        $liftNoneAbove = (float) $settings['lift_none_above_cusp_share'];
+
         $cuspShare = hypot($a, $b) / $gamut->cuspAt(atan2($b, $a))[1];
         $liftShare = max(0.0, min(1.0, ($liftNoneAbove - $cuspShare) / ($liftNoneAbove - $liftFullBelow)));
-        $lightness += $liftShare * $midtoneLift * 27 / 4 * $lightness * $lightness * (1 - $lightness);
+        $lightness += $liftShare * (float) $settings['midtone_lift'] * 27 / 4 * $lightness * $lightness * (1 - $lightness);
 
-        return $gamut->fit($lightness ** 3, $a, $b);
+        return [$gamut->fit($lightness ** 3, $a, $b), [$a, $b]];
     }
 
     /**

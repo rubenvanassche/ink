@@ -34,6 +34,26 @@ it('crops with the faces stored for the current file at the height a render meas
         ->and($crop->y)->toBeGreaterThan(1000);
 });
 
+it('gives the faces the crop kept, for the dithering', function () {
+    PhotoFaces::query()->create([
+        'photo' => $this->photo,
+        'file_signature' => FramePhoto::signatureOf($this->photo),
+        'detector' => 'fake-detector-1',
+        'faces' => [
+            ['x' => 0.45, 'y' => 0.6, 'width' => 0.1, 'height' => 0.07, 'score' => 0.9],
+            ['x' => 0.1, 'y' => 0.05, 'width' => 0.01, 'height' => 0.007, 'score' => 0.6],
+        ],
+        'detected_at' => now(),
+    ]);
+
+    $crops = app(FramePhotoCrops::class);
+    $faces = $crops->keptFaces($this->photo, $crops->forPhoto($this->photo));
+
+    expect($faces)->toHaveCount(1)
+        ->and($faces[0]->x)->toBe(0.45)
+        ->and($crops->keptFaces('people/portrait-woman-close-smiling.jpg', $crops->forPhoto('people/portrait-woman-close-smiling.jpg')))->toBe([]);
+});
+
 it('ignores faces of an earlier file', function () {
     PhotoFaces::query()->create([
         'photo' => $this->photo,

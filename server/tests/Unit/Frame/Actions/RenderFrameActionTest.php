@@ -1,8 +1,10 @@
 <?php
 
+use App\Frame\Actions\DitherPhotoWithCacheAction;
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Actions\UnpackFrameAction;
 use App\Frame\Data\EventData;
+use App\Frame\Inks\InkMap;
 use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
@@ -188,4 +190,34 @@ it('crops the photo around its stored faces at the photo height it measured', fu
     expect($centred)->toBe(['x' => 0, 'y' => (int) round((2400 - 400) * 0.35), 'width' => 1600, 'height' => 400])
         ->and($crop['height'])->toBe(400)
         ->and($crop['y'])->toBeGreaterThan(1500);
+});
+
+it('dithers the photo with the photo tuning of the options and the faces the crop kept', function () {
+    $photo = 'people/portrait-woman-close-smiling.jpg';
+
+    PhotoFaces::query()->create([
+        'photo' => $photo,
+        'file_signature' => FramePhoto::signatureOf($photo),
+        'detector' => 'fake-detector-1',
+        'faces' => [['x' => 0.4, 'y' => 0.25, 'width' => 0.15, 'height' => 0.2, 'score' => 0.9]],
+        'detected_at' => now(),
+    ]);
+
+    $this->mock(DitherPhotoWithCacheAction::class)
+        ->shouldReceive('execute')
+        ->once()
+        ->withArgs(fn (string $path, int $width, int $height, ?array $crop, array $faces, ?string $tuning) => count($faces) === 1 && $tuning === 'careful')
+        ->andReturn(new InkMap(1200, 40, str_repeat("\x00", 1200 * 40)));
+
+    app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', ['photo_tuning' => 'careful'], $photo, outputs: [RenderOutput::Frame]);
+});
+
+it('dithers the photo with the default photo tuning without the option', function () {
+    $this->mock(DitherPhotoWithCacheAction::class)
+        ->shouldReceive('execute')
+        ->once()
+        ->withArgs(fn (string $path, int $width, int $height, ?array $crop, array $faces, ?string $tuning) => $tuning === 'current')
+        ->andReturn(new InkMap(1200, 40, str_repeat("\x00", 1200 * 40)));
+
+    app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', outputs: [RenderOutput::Frame]);
 });

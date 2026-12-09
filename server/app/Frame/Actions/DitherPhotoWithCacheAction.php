@@ -3,12 +3,14 @@
 namespace App\Frame\Actions;
 
 use App\Frame\Inks\InkMap;
+use App\Photos\Faces\Face;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 
 /*
  * Dithering a photo is the slowest step of a render in PHP, and its result only depends on
- * the photo, the size, the crop, the ink and dither settings and the dither code. The result
+ * the photo, the size, the crop, the faces, the ink and dither settings (of the photo tuning)
+ * and the dither code. The result
  * is kept on the frames disk under a hash of all of those, so a change to any of them misses.
  * A hit touches the file, so `prune-data-disk` can delete entries that were not used for
  * weeks.
@@ -19,14 +21,17 @@ class DitherPhotoWithCacheAction
         protected DitherPhotoAction $ditherPhoto,
     ) {}
 
-    /** @param ?array{x: int, y: int, width: int, height: int} $crop */
-    public function execute(string $photoPath, int $width, int $height, ?array $crop = null): InkMap
+    /**
+     * @param  ?array{x: int, y: int, width: int, height: int}  $crop
+     * @param  array<int, Face>  $faces
+     */
+    public function execute(string $photoPath, int $width, int $height, ?array $crop = null, array $faces = [], ?string $tuning = null): InkMap
     {
         if (! is_file($photoPath)) {
-            return $this->ditherPhoto->execute($photoPath, $width, $height, $crop);
+            return $this->ditherPhoto->execute($photoPath, $width, $height, $crop, $faces, $tuning);
         }
 
-        $path = Storage::disk('frames')->path("photo-cache/{$this->key($photoPath, $width, $height, $crop)}.bin");
+        $path = Storage::disk('frames')->path("photo-cache/{$this->key($photoPath, $width, $height, $crop, $faces, $tuning)}.bin");
 
         if (is_file($path) && filesize($path) === $width * $height) {
             touch($path);
@@ -34,7 +39,7 @@ class DitherPhotoWithCacheAction
             return new InkMap($width, $height, File::get($path));
         }
 
-        $dithered = $this->ditherPhoto->execute($photoPath, $width, $height, $crop);
+        $dithered = $this->ditherPhoto->execute($photoPath, $width, $height, $crop, $faces, $tuning);
 
         File::ensureDirectoryExists(dirname($path));
 
@@ -46,8 +51,11 @@ class DitherPhotoWithCacheAction
         return $dithered;
     }
 
-    /** @param ?array{x: int, y: int, width: int, height: int} $crop */
-    public function key(string $photoPath, int $width, int $height, ?array $crop = null): string
+    /**
+     * @param  ?array{x: int, y: int, width: int, height: int}  $crop
+     * @param  array<int, Face>  $faces
+     */
+    public function key(string $photoPath, int $width, int $height, ?array $crop = null, array $faces = [], ?string $tuning = null): string
     {
         return hash('xxh128', json_encode([
             'photo' => hash_file('xxh128', $photoPath),
@@ -55,7 +63,8 @@ class DitherPhotoWithCacheAction
             'height' => $height,
             'crop' => $crop,
             'palette' => config('inks.palette'),
-            'dither' => config('inks.dither'),
+            'dither' => DitherPhotoAction::settings($tuning),
+            'faces' => array_map(fn (Face $face) => $face->toArray(), $faces),
             'code' => $this->codeVersion(),
             'php' => PHP_VERSION,
             'gd' => GD_VERSION,

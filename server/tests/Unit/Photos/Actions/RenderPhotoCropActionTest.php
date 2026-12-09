@@ -30,3 +30,14 @@ it('renders another picture for another crop', function () {
 
     expect($second->directory)->not->toBe($first->directory);
 });
+
+it('renders another picture for another photo tuning and uses the default tuning without one', function () {
+    $crop = new PhotoCrop(0, 100, 2400, 1380);
+
+    $default = app(RenderPhotoCropAction::class)->execute($this->photo, $crop);
+    $current = app(RenderPhotoCropAction::class)->execute($this->photo, $crop, 'current');
+    $careful = app(RenderPhotoCropAction::class)->execute($this->photo, $crop, 'careful');
+
+    expect($current->directory)->toBe($default->directory)
+        ->and($careful->directory)->not->toBe($default->directory);
+});

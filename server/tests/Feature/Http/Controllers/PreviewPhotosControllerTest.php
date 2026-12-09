@@ -75,3 +75,19 @@ it('shows a hidden photo with the button to show it again', function () {
 it('is linked from the preview index', function () {
     $this->get(route('preview.index'))->assertSee(route('preview.photos.index'), false);
 });
+
+it('dithers the crops with the photo tuning of the query and links to the others', function () {
+    $this->mock(RenderPhotoCropAction::class)
+        ->shouldReceive('execute')
+        ->withArgs(fn (FramePhoto $photo, $crop, ?string $tuning) => $tuning === 'careful')
+        ->andReturnUsing(fn (FramePhoto $photo) => new RenderedFrame('photo-crops/'.md5($photo->name)));
+
+    $this->get(route('preview.photos.index', ['photo_tuning' => 'careful']))
+        ->assertOk()
+        ->assertSee('<strong>Careful: calm shadows, 40 percent white balance</strong>', false)
+        ->assertSee(route('preview.photos.index', ['photo_tuning' => 'stronger']), false);
+});
+
+it('refuses an unknown photo tuning', function () {
+    $this->get(route('preview.photos.index', ['photo_tuning' => 'nonsense']))->assertSessionHasErrors('photo_tuning');
+});
