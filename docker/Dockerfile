@@ -23,7 +23,7 @@ FROM ${NODE_IMAGE} AS node
 # Docker stops the container.
 FROM ${FRANKENPHP_IMAGE} AS php
 
-RUN install-php-extensions gd intl pcntl \
+RUN install-php-extensions calendar gd intl pcntl \
     && rm -rf /tmp/* /var/lib/apt/lists/*
 
 
