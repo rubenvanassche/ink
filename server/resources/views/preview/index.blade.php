@@ -284,6 +284,51 @@
         </table>
     @endif
 
+    <h2>Photos</h2>
+    <p class="muted">
+        The photos at the top of the frame come from the iCloud shared albums of <code>photos.albums</code> in config.yaml, mirrored to the photos folder of the data disk.
+        A device frame draws a random photo, every usable photo once before any repeats; the same picture in two albums counts once. Videos are skipped.
+        <a href="{{ route('preview.photos.index') }}">Photos</a> shows every photo with its faces, its crop, why it is skipped and the "never show" button.
+        The scheduler syncs every night at 04:30; <code>php artisan sync-photos</code> syncs now.
+    </p>
+    @if($photos === null)
+        <p class="note">The database is not ready, so the photos cannot be shown. Run <code>php artisan prepare-data-disk</code>.</p>
+    @elseif($photos === [])
+        <p class="note">No album is set in <code>photos.albums</code>, so the frame shows the sample photos.</p>
+    @else
+        <table class="status photos">
+            <tr>
+                <th>Album</th>
+                <th>Photos</th>
+                <th>Last successful sync</th>
+                <th>Last error</th>
+            </tr>
+            @foreach($photos as $album)
+                <tr>
+                    <td>{{ $album->label() }}</td>
+                    <td>{{ implode(' ', array_filter([
+                        "{$album->photos} photos.",
+                        $album->skippedVideos > 0 ? "{$album->skippedVideos} videos skipped." : null,
+                        $album->skippedUnreadable > 0 ? "{$album->skippedUnreadable} without a readable JPEG skipped." : null,
+                    ])) }}</td>
+                    @if($album->syncedAt === null)
+                        <td class="bad">Never</td>
+                    @else
+                        <td>{{ $album->syncedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $album->syncedAt->locale('en')->diffForHumans() }})@if($album->changedAt !== null), last change {{ $album->changedAt->setTimezone($timezone)->format('j M Y H:i') }}@endif</td>
+                    @endif
+                    @if($album->error === null)
+                        <td>None</td>
+                    @else
+                        <td @class(['bad' => $album->isFailing()])>{{ $album->failedAt->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $album->error }}</td>
+                    @endif
+                </tr>
+            @endforeach
+        </table>
+    @endif
+    @if($photosWaitingForCleanup > 0)
+        <p class="note">{{ $photosWaitingForCleanup }} photos of albums no longer in config.yaml are deleted by the next sync that reads every album.</p>
+    @endif
+
     <h2>Frames</h2>
     <ul>
         @foreach($slugs as $slug)
@@ -297,6 +342,7 @@
         <li><a href="{{ route('preview.options.index') }}">Ink options</a>: every choice of the ink theme, rendered through the real pipeline.</li>
         <li><a href="{{ route('preview.catalogue.show') }}">Catalogue</a>: every date card and widget, in screen colours and in inks.</li>
         <li><a href="{{ route('preview.colourChart.show') }}">Colour chart</a>: the six inks, mixes of two inks and the named mixed colours, as a full frame.</li>
+        <li><a href="{{ route('preview.photos.index') }}">Photos</a>: every photo the frame chooses from, with its faces, its crop, the cropped result, why it is skipped and the "never show" button.</li>
         <li><a href="{{ route('preview.faces.index') }}">Faces</a>: the sample photos dithered at the photo size of a frame.</li>
         <li><a href="{{ route('preview.icons.index') }}">Icons</a>: every icon in use, the redesign proposals and the weather set, in context and in inks.</li>
     </ul>

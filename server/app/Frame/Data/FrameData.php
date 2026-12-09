@@ -2,10 +2,12 @@
 
 namespace App\Frame\Data;
 
+use App\DataDisk\DataDisk;
 use App\Garbage\GarbageSchedule;
 use App\Groceries\GroceryList;
 use App\Weather\WeatherReport;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Spatie\LaravelData\Data;
 
 class FrameData extends Data
@@ -34,9 +36,26 @@ class FrameData extends Data
         public ?GarbageSchedule $garbageSchedule = null,
     ) {}
 
+    /*
+     * `photo` is a path in the sample photos (`server/resources/scenarios/photos/`), or
+     * `album/` and a path in the photos folder of the data disk for a synced album photo.
+     */
     public function photoPath(): string
     {
+        if (str_starts_with($this->photo, 'album/')) {
+            return DataDisk::fromConfig()->photosPath().'/'.Str::after($this->photo, 'album/');
+        }
+
         return resource_path("scenarios/photos/{$this->photo}");
+    }
+
+    public function photoUrl(): string
+    {
+        if (str_starts_with($this->photo, 'album/')) {
+            return route('albumPhotos.show', ['path' => Str::after($this->photo, 'album/')]);
+        }
+
+        return route('scenarioPhotos.show', ['path' => $this->photo]);
     }
 
     public function updatedLabel(): string

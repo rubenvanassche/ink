@@ -12,9 +12,10 @@ use RuntimeException;
 
 class DitherPhotoAction
 {
-    public function execute(string $photoPath, int $width, int $height): InkMap
+    /** @param ?array{x: int, y: int, width: int, height: int} $crop the part of the photo to show, a centred cover crop when null */
+    public function execute(string $photoPath, int $width, int $height, ?array $crop = null): InkMap
     {
-        $image = $this->coverCrop($this->read($photoPath), $width, $height);
+        $image = $this->coverCrop($this->read($photoPath), $width, $height, $crop);
 
         return new InkMap($width, $height, $this->diffuse($image, InkPalette::measured()));
     }
@@ -31,7 +32,8 @@ class DitherPhotoAction
         return $image;
     }
 
-    private function coverCrop(GdImage $source, int $width, int $height): GdImage
+    /** @param ?array{x: int, y: int, width: int, height: int} $crop */
+    private function coverCrop(GdImage $source, int $width, int $height, ?array $crop): GdImage
     {
         $sourceWidth = imagesx($source);
         $sourceHeight = imagesy($source);
@@ -39,6 +41,15 @@ class DitherPhotoAction
 
         $cropWidth = min($sourceWidth, (int) round($width / $scale));
         $cropHeight = min($sourceHeight, (int) round($height / $scale));
+        $cropX = intdiv($sourceWidth - $cropWidth, 2);
+        $cropY = intdiv($sourceHeight - $cropHeight, 2);
+
+        if ($crop !== null) {
+            $cropWidth = max(1, min($sourceWidth, $crop['width']));
+            $cropHeight = max(1, min($sourceHeight, $crop['height']));
+            $cropX = max(0, min($sourceWidth - $cropWidth, $crop['x']));
+            $cropY = max(0, min($sourceHeight - $cropHeight, $crop['y']));
+        }
 
         $cropped = imagecreatetruecolor($width, $height);
 
@@ -47,8 +58,8 @@ class DitherPhotoAction
             $source,
             0,
             0,
-            intdiv($sourceWidth - $cropWidth, 2),
-            intdiv($sourceHeight - $cropHeight, 2),
+            $cropX,
+            $cropY,
             $width,
             $height,
             $cropWidth,

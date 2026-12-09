@@ -8,9 +8,10 @@ use Illuminate\Support\Facades\Storage;
 
 /*
  * Dithering a photo is the slowest step of a render in PHP, and its result only depends on
- * the photo, the size, the ink and dither settings and the dither code. The result is kept
- * on the frames disk under a hash of all of those, so a change to any of them misses. A hit
- * touches the file, so `prune-data-disk` can delete entries that were not used for weeks.
+ * the photo, the size, the crop, the ink and dither settings and the dither code. The result
+ * is kept on the frames disk under a hash of all of those, so a change to any of them misses.
+ * A hit touches the file, so `prune-data-disk` can delete entries that were not used for
+ * weeks.
  */
 class DitherPhotoWithCacheAction
 {
@@ -18,13 +19,14 @@ class DitherPhotoWithCacheAction
         protected DitherPhotoAction $ditherPhoto,
     ) {}
 
-    public function execute(string $photoPath, int $width, int $height): InkMap
+    /** @param ?array{x: int, y: int, width: int, height: int} $crop */
+    public function execute(string $photoPath, int $width, int $height, ?array $crop = null): InkMap
     {
         if (! is_file($photoPath)) {
-            return $this->ditherPhoto->execute($photoPath, $width, $height);
+            return $this->ditherPhoto->execute($photoPath, $width, $height, $crop);
         }
 
-        $path = Storage::disk('frames')->path("photo-cache/{$this->key($photoPath, $width, $height)}.bin");
+        $path = Storage::disk('frames')->path("photo-cache/{$this->key($photoPath, $width, $height, $crop)}.bin");
 
         if (is_file($path) && filesize($path) === $width * $height) {
             touch($path);
@@ -32,7 +34,7 @@ class DitherPhotoWithCacheAction
             return new InkMap($width, $height, File::get($path));
         }
 
-        $dithered = $this->ditherPhoto->execute($photoPath, $width, $height);
+        $dithered = $this->ditherPhoto->execute($photoPath, $width, $height, $crop);
 
         File::ensureDirectoryExists(dirname($path));
 
@@ -44,12 +46,14 @@ class DitherPhotoWithCacheAction
         return $dithered;
     }
 
-    public function key(string $photoPath, int $width, int $height): string
+    /** @param ?array{x: int, y: int, width: int, height: int} $crop */
+    public function key(string $photoPath, int $width, int $height, ?array $crop = null): string
     {
         return hash('xxh128', json_encode([
             'photo' => hash_file('xxh128', $photoPath),
             'width' => $width,
             'height' => $height,
+            'crop' => $crop,
             'palette' => config('inks.palette'),
             'dither' => config('inks.dither'),
             'code' => $this->codeVersion(),

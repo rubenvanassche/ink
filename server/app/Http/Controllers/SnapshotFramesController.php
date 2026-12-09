@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Frame\Data\RenderSettingsData;
 use App\Frame\Rendering\RenderedFrame;
+use App\Photos\Crop\FramePhotoCrops;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -12,7 +13,7 @@ use Illuminate\View\View;
  */
 class SnapshotFramesController extends Controller
 {
-    public function show(Request $request, string $path): View
+    public function show(Request $request, FramePhotoCrops $photoCrops, string $path): View
     {
         $frame = (new RenderedFrame($path))->snapshot();
 
@@ -25,7 +26,8 @@ class SnapshotFramesController extends Controller
         return view('frame.show', [
             'frame' => $frame,
             'settings' => $settings,
-            'photoUrl' => route('scenarioPhotos.show', ['path' => $settings->photo ?? $frame->photo]),
+            'photoUrl' => $settings->photo === null ? $frame->photoUrl() : route('scenarioPhotos.show', ['path' => $settings->photo]),
+            'photoStyle' => $photoCrops->style($settings->photo ?? $frame->photo),
         ]);
     }
 }

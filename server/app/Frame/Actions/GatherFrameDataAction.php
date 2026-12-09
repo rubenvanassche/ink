@@ -3,7 +3,6 @@
 namespace App\Frame\Actions;
 
 use App\Calendar\Actions\BuildCalendarAction;
-use App\Device\Actions\ChooseFakeFrameContentAction;
 use App\Device\Battery;
 use App\Device\DeviceFrames;
 use App\Frame\Data\DateCardData;
@@ -14,28 +13,27 @@ use App\Frame\Widgets\WidgetKind;
 use App\Garbage\Actions\GatherGarbageAction;
 use App\Groceries\Actions\GatherGroceriesAction;
 use App\Models\DateCard;
+use App\Photos\Actions\ChooseFramePhotoAction;
 use App\Weather\Actions\GatherWeatherAction;
 use Carbon\CarbonImmutable;
 
 /*
- * Everything a device frame or the time travel page shows for one moment. This is the one
- * place that mixes real and fake data:
- *
- * - real: the six weeks of the calendar, the footer legend, the footer moment, the date card
- *   of the day and the band of widgets;
- * - fake: the photo, from ChooseFakeFrameContentAction, until milestone 8.
+ * Everything a device frame or the time travel page shows for one moment: the six weeks of
+ * the calendar, the footer legend, the footer moment, the date card of the day, the band of
+ * widgets and the photo (ChooseFramePhotoAction: a synced album photo, or a sample photo
+ * before the first sync).
  *
  * A device frame asks for the weather, the shopping list and the garbage collections (the
  * gather actions refresh them from Home Assistant), keeps the date card of its day with the
  * forecast of that day (KeepDateCardAction), gives the widgets of the previous device frame the
- * stability bonus and shows the battery widget from the last reported voltage. The time travel
- * page has none of these, never stores a card and shows the stored card of a day when there is
- * one; it replays a stored device frame itself.
+ * stability bonus, shows the battery widget from the last reported voltage and stores the
+ * photo it draws. The time travel page has none of these, never stores a card or a photo and
+ * shows the stored card of a day when there is one; it replays a stored device frame itself.
  */
 class GatherFrameDataAction
 {
     public function __construct(
-        protected ChooseFakeFrameContentAction $chooseFakeContent,
+        protected ChooseFramePhotoAction $choosePhoto,
         protected BuildCalendarAction $buildCalendar,
         protected KeepDateCardAction $keepDateCard,
         protected ChooseDateCardAction $chooseDateCard,
@@ -65,7 +63,7 @@ class GatherFrameDataAction
 
         return new FrameData(
             slug: "live-{$local->format('Y-m-d-Hi')}",
-            photo: $this->chooseFakeContent->execute($moment, $buttonPress)->photo,
+            photo: $this->choosePhoto->execute($moment, $buttonPress, record: $forDevice),
             photoAlt: '',
             updatedAt: $local,
             dateCard: $forDevice ? $this->keepDateCard->execute($local, $weather?->dayWeather($local)) : $this->dateCard($local),

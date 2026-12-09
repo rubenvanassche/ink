@@ -11,6 +11,7 @@ use App\Frame\Scenarios\ScenarioRepository;
 use App\Garbage\Actions\GatherGarbageAction;
 use App\Groceries\Actions\GatherGroceriesAction;
 use App\Models\Alert;
+use App\Photos\Actions\GatherPhotosStatusAction;
 use App\Weather\Actions\GatherWeatherAction;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -24,6 +25,7 @@ class PreviewsController extends Controller
         GatherCalendarStatusAction $gatherCalendarStatus,
         GatherWeatherAction $gatherWeather,
         GatherContactsStatusAction $gatherContactsStatus,
+        GatherPhotosStatusAction $gatherPhotosStatus,
         GatherGroceriesAction $gatherGroceries,
         GatherGarbageAction $gatherGarbage,
         AlertConditions $alertConditions,
@@ -35,6 +37,8 @@ class PreviewsController extends Controller
             $weather = $gatherWeather->stored();
             $weatherError = $gatherWeather->lastError();
             $contacts = $gatherContactsStatus->execute();
+            $photos = $gatherPhotosStatus->execute();
+            $photosWaitingForCleanup = $gatherPhotosStatus->waitingForCleanup();
             $groceries = $gatherGroceries->stored();
             $groceriesError = $gatherGroceries->lastError();
             $garbage = $gatherGarbage->stored();
@@ -43,6 +47,8 @@ class PreviewsController extends Controller
         } catch (QueryException) {
             $calendars = null;
             $contacts = null;
+            $photos = null;
+            $photosWaitingForCleanup = 0;
             $weather = null;
             $weatherError = null;
             $groceries = null;
@@ -61,6 +67,8 @@ class PreviewsController extends Controller
             'weather' => $weather,
             'weatherError' => $weatherError,
             'contacts' => $contacts,
+            'photos' => $photos,
+            'photosWaitingForCleanup' => $photosWaitingForCleanup,
             'groceries' => $groceries,
             'groceriesError' => $groceriesError,
             'garbage' => $garbage,

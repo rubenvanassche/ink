@@ -7,9 +7,14 @@ use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
 use App\Frame\Scenarios\ScenarioRepository;
+use App\Models\PhotoFaces;
+use App\Photos\FramePhoto;
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeChrome;
+
+uses(RefreshDatabase::class);
 
 beforeEach(function () {
     fakeFramesDisk();
@@ -161,4 +166,26 @@ it('renders live data through its snapshot and reuses the render only for the sa
 
     expect($this->chrome->urls)->toHaveCount(2)
         ->and($rendered->snapshot()->days[0]->events[0]->title)->toBe('Nieuw');
+});
+
+it('crops the photo around its stored faces at the photo height it measured', function () {
+    $photo = 'people/portrait-woman-full-length-field.jpg';
+
+    $this->chrome->photoHeight = 300;
+
+    $centred = app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', photo: $photo)->details()['photo_crop'];
+
+    PhotoFaces::query()->create([
+        'photo' => $photo,
+        'file_signature' => FramePhoto::signatureOf($photo),
+        'detector' => 'fake-detector-1',
+        'faces' => [['x' => 0.45, 'y' => 0.7, 'width' => 0.1, 'height' => 0.07, 'score' => 0.9]],
+        'detected_at' => now(),
+    ]);
+
+    $crop = app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', photo: $photo, fresh: true)->details()['photo_crop'];
+
+    expect($centred)->toBe(['x' => 0, 'y' => (int) round((2400 - 400) * 0.35), 'width' => 1600, 'height' => 400])
+        ->and($crop['height'])->toBe(400)
+        ->and($crop['y'])->toBeGreaterThan(1500);
 });

@@ -126,7 +126,7 @@ Warning: an app-specific password gives full access to that iCloud account: mail
 
 Which contacts count is set in `config.yaml` under `contacts:` (the names of two lists in Contacts). The server reads them every night at 04:00; `sudo docker compose exec ink-web php artisan sync-contacts` reads them now.
 
-Secrets go in `.env`, never in `config.yaml`. `APP_KEY`, `HOME_ASSISTANT_TOKEN` and the `ICLOUD_..._APP_PASSWORD` values are the secrets. Keep `.env` readable for you only: `chmod 600 .env`.
+Secrets go in `.env`, never in `config.yaml`. `APP_KEY`, `HOME_ASSISTANT_TOKEN` and the `ICLOUD_..._APP_PASSWORD` values are the secrets. The links of the photo albums are the one exception: they go in `config.yaml` (step 6f), so treat that file as private too. Keep `.env` readable for you only: `chmod 600 .env`.
 
 ## 5. Start
 
@@ -214,6 +214,36 @@ sudo docker compose exec ink-web php artisan send-test-notification
 ```
 
 The scheduler checks every five minutes. The Notifications block on the preview index shows what holds now and when the last notification went out. Only the NAS should set the service. Leave it out on a development machine, so a simulated device never notifies anyone.
+
+## 6f. Connect the photo albums
+
+The photos at the top of the frame come from iCloud shared albums. Until an album is set, the frame shows the sample photos.
+
+1. In the Photos app, open the shared album, tap the people icon and turn on "Public Website". Anyone with the link can then see every photo of the album, without an Apple ID.
+2. Tap "Share Link" (or "Copy Link"). The link looks like `https://photos.icloud.com/shared/album/` followed by a code.
+3. Put it in `data/config.yaml`, one line per album:
+
+```yaml
+photos:
+  albums:
+    - https://photos.icloud.com/shared/album/<code of the album>
+```
+
+4. Sync once by hand instead of waiting for the night:
+
+```sh
+sudo docker compose exec ink-web php artisan sync-photos
+```
+
+It prints a line per photo it downloads and a summary per album. After that `ink-scheduler` syncs every night at 04:30. The Photos block on the preview index shows each album by name with its photos, the last sync and the last error; it never shows the link. Photos removed from an album disappear at the next sync. To stop using an album, remove its line; its photos are deleted at the next sync that reads every other album. Keep the link out of chats, issues and repositories.
+
+After the sync it searches the faces in the new photos with the face detector in the `chrome` service, so the crop keeps the faces in view. Nothing leaves the NAS for this. To search every photo again (for example after an update that changes the detector), run:
+
+```sh
+sudo docker compose exec ink-web php artisan detect-faces --all
+```
+
+Open `/preview/photos` to see every photo with its faces, its crop, why a photo is skipped, and the "Never show this photo" button.
 
 ## 7. Run the simulator from the Mac
 

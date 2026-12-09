@@ -43,6 +43,7 @@
         <a href="{{ route('preview.options.index') }}">Ink options</a>
         <a href="{{ route('preview.catalogue.show') }}">Catalogue</a>
         <a href="{{ route('preview.colourChart.show') }}">Colour chart</a>
+        <a href="{{ route('preview.photos.index') }}">Photos</a>
         <a href="{{ route('preview.faces.index') }}">Faces</a>
         <a href="{{ route('preview.icons.index') }}">Icons</a>
         <a href="{{ route('preview.dateCards.index') }}">Date cards</a>

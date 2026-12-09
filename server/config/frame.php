@@ -164,6 +164,15 @@ return [
     ],
 
     /*
+     * The photos at the top of the frame (App\Photos). `albums` lists the public links of iCloud
+     * shared albums; `sync-photos` mirrors them to `photos/` on the data disk every night. An
+     * empty list means no sync, and the frame shows the sample photos.
+     */
+    'photos' => [
+        'albums' => [],
+    ],
+
+    /*
      * `prune-data-disk` deletes device frames, device log rows and unused dithered photos
      * older than this.
      */

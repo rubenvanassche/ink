@@ -1,12 +1,16 @@
 <?php
 
+use App\Http\Controllers\AlbumPhotosController;
 use App\Http\Controllers\BandsController;
 use App\Http\Controllers\CatalogueController;
 use App\Http\Controllers\ColourChartController;
 use App\Http\Controllers\DateCardSheetController;
 use App\Http\Controllers\DateCardYearController;
 use App\Http\Controllers\DesignImagesController;
+use App\Http\Controllers\FaceDetectionController;
+use App\Http\Controllers\FaceDetectionFilesController;
 use App\Http\Controllers\FramesController;
+use App\Http\Controllers\HiddenPhotosController;
 use App\Http\Controllers\IconSheetController;
 use App\Http\Controllers\InkOptionsController;
 use App\Http\Controllers\PreviewBandsController;
@@ -17,6 +21,7 @@ use App\Http\Controllers\PreviewDeviceRequestsController;
 use App\Http\Controllers\PreviewFacesController;
 use App\Http\Controllers\PreviewFramesController;
 use App\Http\Controllers\PreviewIconsController;
+use App\Http\Controllers\PreviewPhotosController;
 use App\Http\Controllers\PreviewsController;
 use App\Http\Controllers\PreviewTimeTravelController;
 use App\Http\Controllers\PreviewYearController;
@@ -50,6 +55,16 @@ Route::get('/scenario-photos/{path}', [ScenarioPhotosController::class, 'show'])
     ->where('path', '.*')
     ->name('scenarioPhotos.show');
 
+Route::get('/album-photos/{path}', [AlbumPhotosController::class, 'show'])
+    ->where('path', '.*')
+    ->name('albumPhotos.show');
+
+Route::get('/face-detection', [FaceDetectionController::class, 'show'])->name('faceDetection.show');
+
+Route::get('/face-detection/files/{file}', [FaceDetectionFilesController::class, 'show'])
+    ->where('file', '.*')
+    ->name('faceDetectionFiles.show');
+
 Route::prefix('preview')->name('preview.')->group(function () {
     Route::get('/', [PreviewsController::class, 'index'])->name('index');
     Route::get('/frames/{scenario}', [PreviewFramesController::class, 'show'])->name('frames.show');
@@ -57,6 +72,9 @@ Route::prefix('preview')->name('preview.')->group(function () {
     Route::get('/colour-chart', [PreviewColourChartController::class, 'show'])->name('colourChart.show');
     Route::get('/options', [InkOptionsController::class, 'index'])->name('options.index');
     Route::get('/faces', [PreviewFacesController::class, 'index'])->name('faces.index');
+    Route::get('/photos', [PreviewPhotosController::class, 'index'])->name('photos.index');
+    Route::post('/hidden-photos', [HiddenPhotosController::class, 'store'])->name('hiddenPhotos.store');
+    Route::delete('/hidden-photos', [HiddenPhotosController::class, 'destroy'])->name('hiddenPhotos.destroy');
     Route::get('/icons', [PreviewIconsController::class, 'index'])->name('icons.index');
     Route::get('/date-cards', [PreviewDateCardsController::class, 'index'])->name('dateCards.index');
     Route::get('/device-log', [PreviewDeviceRequestsController::class, 'index'])->name('deviceRequests.index');

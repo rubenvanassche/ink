@@ -135,6 +135,15 @@ notifications:
   # service: notify.mobile_app_telefoon
   silent_after_minutes: 180
 
+# The photos at the top of the frame come from iCloud shared albums. In the Photos app, turn
+# on "Public Website" for the album and copy its link (Share album, Copy link). Anyone with the
+# link can see every photo of the album, so this file is the only place for it. Every night
+# at 04:30 the server copies the photos to photos/ on the data disk; a photo removed from an
+# album is removed there too. Without albums the frame shows the sample photos.
+photos:
+  albums:
+    # - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx
+
 # The daily cleanup deletes device frames, device log rows and dithered photos that were
 # not used for this many weeks.
 storage:

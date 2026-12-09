@@ -1,11 +1,17 @@
 <?php
 
+use App\DataDisk\Actions\ApplyConfigFileAction;
+use App\DataDisk\ConfigFileStatus;
+use App\DataDisk\DataDisk;
 use App\Frame\Actions\RenderCatalogueAction;
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Actions\RenderPhotoSampleAction;
 use App\Frame\Rendering\RenderedFrame;
 use App\Models\ContactAccount;
 use App\Models\ContactBirthday;
+use App\Models\Photo;
+use App\Models\PhotoAlbum;
+use App\Photos\AlbumLink;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -107,4 +113,53 @@ function storeContactBirthday(int $account, string $fullName, string $date, bool
         'year' => count($parts) === 3 ? $parts[0] : null,
         'family' => $family,
     ]);
+}
+
+/*
+ * A config.yaml with these shared albums (invented link codes), applied as a command or a
+ * request would apply it.
+ */
+function configureAlbums(string ...$codes): void
+{
+    $links = array_map(fn (string $code) => "    - https://photos.icloud.com/shared/album/{$code}", $codes);
+
+    writeConfigFile($codes === [] ? "photos:\n  albums: []\n" : "photos:\n  albums:\n".implode("\n", $links)."\n");
+
+    app()->instance(ConfigFileStatus::class, app(ApplyConfigFileAction::class)->execute());
+}
+
+/*
+ * Synced photos of the album with this invented link code, as a sync leaves them: a row and a
+ * file per photo (`photo-1.jpg`, ...), with fingerprint `fingerprint-1`, ... The files hold no
+ * picture, unless `$picture` names a sample photo to copy. Calling it again with a higher
+ * count adds photos.
+ *
+ * @return array<int, Photo>
+ */
+function storeAlbumPhotos(string $code, int $count, int $width = 2048, int $height = 1536, ?string $picture = null): array
+{
+    $album = PhotoAlbum::query()->firstOrCreate(['key' => AlbumLink::key("https://photos.icloud.com/shared/album/{$code}")], ['name' => 'Vakantie']);
+
+    return array_map(function (int $number) use ($album, $width, $height, $picture) {
+        $file = "{$album->key}/photo-{$number}.jpg";
+        $path = DataDisk::fromConfig()->photosPath()."/{$file}";
+
+        File::ensureDirectoryExists(dirname($path));
+
+        $picture === null
+            ? File::put($path, 'jpeg')
+            : File::copy(resource_path("scenarios/photos/{$picture}"), $path);
+
+        return Photo::query()->updateOrCreate(['photo_album_id' => $album->id, 'asset_id' => "asset-{$number}"], [
+            'fingerprint' => "fingerprint-{$number}",
+            'file' => $file,
+            'rendition' => 'jpeg-medium',
+            'checksum' => "checksum-{$number}",
+            'width' => $width,
+            'height' => $height,
+            'bytes' => 4,
+            'taken_at' => now()->subDays(10 - $number),
+            'first_seen_at' => now(),
+        ]);
+    }, range(1, $count));
 }

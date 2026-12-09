@@ -9,6 +9,10 @@ use App\DataDisk\ConfigFileStatus;
 use App\Device\SlotSchedule;
 use App\HomeAssistant\HomeAssistantClient;
 use App\HomeAssistant\HomeAssistantWeather;
+use App\Photos\Faces\ChromeFaceDetector;
+use App\Photos\Faces\FaceDetector;
+use App\Photos\ICloudSharedAlbum;
+use App\Photos\SharedAlbumReader;
 use App\Weather\WeatherSource;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Support\Facades\Event;
@@ -28,6 +32,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(CardDavClient::class, fn () => CardDavClient::fromConfig());
 
         $this->app->bind(WeatherSource::class, HomeAssistantWeather::class);
+
+        $this->app->bind(SharedAlbumReader::class, fn () => ICloudSharedAlbum::fromConfig());
+
+        $this->app->bind(FaceDetector::class, ChromeFaceDetector::class);
 
         $this->app->bind(Sun::class, fn () => Sun::fromConfig());
 

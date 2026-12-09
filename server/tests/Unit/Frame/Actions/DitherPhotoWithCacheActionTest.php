@@ -63,6 +63,20 @@ it('misses the cache when an ink or dither setting changes', function (string $k
     'palette' => ['inks.palette.red', '#B02030'],
 ]);
 
+it('misses the cache for another crop', function () {
+    $this->ditherPhoto->shouldReceive('execute')->twice()->passthru();
+
+    $action = app(DitherPhotoWithCacheAction::class);
+
+    $crop = ['x' => 0, 'y' => 100, 'width' => 2400, 'height' => 1380];
+
+    $action->execute($this->photo, 120, 69);
+    $action->execute($this->photo, 120, 69, $crop);
+    $action->execute($this->photo, 120, 69, $crop);
+
+    expect($action->key($this->photo, 120, 69, $crop))->not->toBe($action->key($this->photo, 120, 69));
+});
+
 it('misses the cache when the photo changes', function () {
     $this->ditherPhoto->shouldReceive('execute')->twice()->passthru();
 

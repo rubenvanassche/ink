@@ -150,3 +150,9 @@ it('shows the given moment in the footer instead of the moment of the scenario',
         ->assertOk()
         ->assertSee('Bijgewerkt zo 7 feb · 10u');
 });
+
+it('places the photo of the screen theme by its crop', function () {
+    $this->get(route('frames.show', ['scenario' => '2027-02-07_1000_gewone-dag', 'theme' => 'screen', 'layer' => 'full', 'photo' => 'people/portrait-woman-full-length-field.jpg']))
+        ->assertOk()
+        ->assertSee('style="object-fit: fill; left: 0%; top: -56.304%; width: 100%; height: 260.87%"', false);
+});

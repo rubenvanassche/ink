@@ -9,6 +9,8 @@ use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
 use App\Frame\Scenarios\ScenarioRepository;
+use App\Photos\Crop\FramePhotoCrops;
+use App\Photos\FramePhoto;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
 
@@ -24,6 +26,7 @@ class RenderFrameAction
         protected PackFrameAction $packFrame,
         protected WriteInkPreviewAction $writeInkPreview,
         protected WriteReducedInkPreviewAction $writeReducedInkPreview,
+        protected FramePhotoCrops $photoCrops,
     ) {}
 
     /**
@@ -90,13 +93,13 @@ class RenderFrameAction
 
         $photoHeight = $this->detectPhotoHeight->execute($interface);
 
+        $photoName = $photo ?? $frame->photo;
+
+        $crop = $photoHeight === 0 ? null : $this->photoCrops->forPhoto($photoName, $interface->width, $photoHeight)->rectangle();
+
         $photoLayer = $photoHeight === 0
             ? new InkMap($interface->width, 0, '')
-            : $this->ditherPhoto->execute(
-                $photo === null ? $frame->photoPath() : resource_path("scenarios/photos/{$photo}"),
-                $interface->width,
-                $photoHeight,
-            );
+            : $this->ditherPhoto->execute(FramePhoto::pathOf($photoName), $interface->width, $photoHeight, $crop);
 
         $composed = $this->composeFrame->execute($interface, $photoLayer);
 
@@ -110,6 +113,7 @@ class RenderFrameAction
             'photo' => $photo ?? $frame->photo,
             'updated_at' => $updatedAt ?? $frame->updatedAt->toIso8601String(),
             'photo_height' => $photoHeight,
+            'photo_crop' => $crop,
             'frame_bytes' => strlen($bytes),
             'outputs' => array_map(fn (RenderOutput $output) => $output->value, $outputs),
             'chrome_ms' => intdiv($chromeDone - $started, 1_000_000),

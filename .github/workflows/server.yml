@@ -36,6 +36,10 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      # The app serves the MediaPipe face detector from node_modules; the tests check that.
+      - name: Install npm packages
+        run: npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
+
       - name: Prepare the environment
         run: |
           cp .env.example .env

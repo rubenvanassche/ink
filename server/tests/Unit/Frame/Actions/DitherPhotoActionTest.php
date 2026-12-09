@@ -161,6 +161,22 @@ it('crops the centre like object-fit cover', function () {
     expect(inkShare($map->pixels, Ink::White))->toBeGreaterThan(0.95);
 });
 
+it('shows the given crop instead of the centre', function () {
+    $path = writeTestPhoto(300, 100, fn (int $x) => $x >= 200 ? [255, 255, 255] : [0, 0, 0]);
+
+    $map = app(DitherPhotoAction::class)->execute($path, 50, 50, ['x' => 200, 'y' => 0, 'width' => 100, 'height' => 100]);
+
+    expect(inkShare($map->pixels, Ink::White))->toBeGreaterThan(0.95);
+});
+
+it('keeps a crop that reaches past the edge inside the photo', function () {
+    $path = writeTestPhoto(300, 100, fn (int $x) => $x >= 200 ? [255, 255, 255] : [0, 0, 0]);
+
+    $map = app(DitherPhotoAction::class)->execute($path, 50, 50, ['x' => 260, 'y' => 30, 'width' => 100, 'height' => 100]);
+
+    expect(inkShare($map->pixels, Ink::White))->toBeGreaterThan(0.95);
+});
+
 it('scales up a photo smaller than the requested size', function () {
     $path = writeTestPhoto(20, 10, fn () => [255, 255, 255]);
 

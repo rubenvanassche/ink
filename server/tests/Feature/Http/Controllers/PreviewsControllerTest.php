@@ -10,6 +10,8 @@ use App\Models\Calendar;
 use App\Models\CalendarEvent;
 use App\Models\ContactAccount;
 use App\Models\DeviceRequest;
+use App\Models\PhotoAlbum;
+use App\Photos\AlbumLink;
 use App\Weather\CurrentWeather;
 use App\Weather\WeatherReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -280,6 +282,47 @@ it('shows every iCloud account with its birthdays, the last successful sync and 
         ->assertDontSee('abcd-efgh')
         ->assertDontSee('Jan Peeters')
         ->assertDontSee('Lotte');
+});
+
+it('shows every album with its photos, the last successful sync and the last error, never the link', function () {
+    $this->travelTo(brussels('2026-12-10 09:00'));
+
+    writeConfigFile("photos:\n  albums:\n    - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx\n    - https://photos.icloud.com/shared/album/0ZyXwVuTsRqPoNmLkJiHgFeDc\n");
+
+    $album = PhotoAlbum::query()->create([
+        'key' => AlbumLink::key('https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx'),
+        'name' => 'Vakantie',
+        'skipped_videos' => 2,
+        'synced_at' => brussels('2026-12-10 04:30')->utc(),
+        'changed_at' => brussels('2026-12-09 04:30')->utc(),
+        'failed_at' => brussels('2026-12-08 04:30')->utc(),
+        'error' => 'iCloud answered HTTP 503 (INTERNAL_ERROR) when asked for the album.',
+    ]);
+
+    $album->photos()->create([
+        'asset_id' => 'asset-1', 'fingerprint' => 'fingerprint-1', 'file' => "{$album->key}/asset-1.jpg", 'rendition' => 'jpeg-medium',
+        'checksum' => 'checksum-1', 'width' => 2048, 'height' => 1536, 'bytes' => 1000, 'first_seen_at' => now(),
+    ]);
+
+    PhotoAlbum::query()->create([
+        'key' => AlbumLink::key('https://photos.icloud.com/shared/album/0ZyXwVuTsRqPoNmLkJiHgFeDc'),
+        'failed_at' => brussels('2026-12-10 04:30')->utc(),
+        'error' => 'iCloud does not know this album link.',
+    ]);
+
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSeeInOrder(['Contacts', 'Photos', 'Frames'])
+        ->assertSeeInOrder(['Vakantie', '1 photos. 2 videos skipped.', 'Thu 10 Dec 2026 04:30 (4 hours ago), last change 9 Dec 2026 04:30', '>Tue 8 Dec 2026 04:30: iCloud answered HTTP 503 (INTERNAL_ERROR) when asked for the album.</td>'], false)
+        ->assertSeeInOrder(['Album 2', '0 photos.', '<td class="bad">Never</td>', '<td class="bad">Thu 10 Dec 2026 04:30: iCloud does not know this album link.</td>'], false)
+        ->assertDontSee('0AbCdEfGhIjKlMnOpQrStUvWx')
+        ->assertDontSee('0ZyXwVuTsRqPoNmLkJiHgFeDc')
+        ->assertDontSee('photos.icloud.com/shared');
+});
+
+it('says when no album is set', function () {
+    $this->get(route('preview.index'))
+        ->assertSee('so the frame shows the sample photos.', false);
 });
 
 it('says when no iCloud account or no list is set', function () {

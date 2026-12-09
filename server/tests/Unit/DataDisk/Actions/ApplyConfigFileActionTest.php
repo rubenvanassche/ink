@@ -116,11 +116,11 @@ it('refuses unknown keys and suggests the key that was meant', function (string 
     ],
     'a typo at the top level' => [
         'timzone: Europe/Brussels',
-        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, groceries, garbage, notifications, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards. Did you mean timezone?',
+        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, groceries, garbage, notifications, photos, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards. Did you mean timezone?',
     ],
-    'a key of a later milestone' => [
+    'a typo in the photos group' => [
         "photos:\n  album: https://example.com",
-        'Unknown key photos. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, groceries, garbage, notifications, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards.',
+        'Unknown key photos.album. Known keys in photos: albums. Did you mean albums?',
     ],
     'the removed key for the collection day' => [
         "garbage:\n  today_until_hour: 8",
@@ -643,6 +643,46 @@ it('explains broken contact settings', function (string $yaml, string $error) {
     'one contact twice' => ["contacts:\n  labels:\n    - contact: Jan Peeters\n      label: Jan\n    - contact: jan peeters\n      label: Nonkel Jan", 'contact of item 2 in contacts.labels "jan peeters" appears twice.'],
     'a typo in an item' => ["contacts:\n  labels:\n    - contact: Jan Peeters\n      lable: Nonkel Jan", 'Unknown key lable in item 1 of contacts.labels. Known keys: contact, label. Did you mean label?'],
     'a typo in the group' => ["contacts:\n  family: Ink Gezin", 'Unknown key contacts.family. Known keys in contacts: list, family_list, labels.'],
+]);
+
+it('reads the album links of the photos', function () {
+    writeConfigFile(<<<'YAML'
+photos:
+  albums:
+    - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx
+    - https://photos.icloud.com/shared/album/0ZyXwVuTsRqPoNmLkJiHgFeDc
+YAML);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.photos.albums'))->toBe([
+            'https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx',
+            'https://photos.icloud.com/shared/album/0ZyXwVuTsRqPoNmLkJiHgFeDc',
+        ]);
+});
+
+it('keeps no albums when the key is left out or empty', function (string $yaml) {
+    writeConfigFile($yaml);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.photos.albums') ?? [])->toBe([]);
+})->with([
+    'left out' => ["timezone: Europe/Brussels\n"],
+    'commented out as in the example' => ["photos:\n  albums:\n    # - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx\n"],
+]);
+
+it('explains broken album links without repeating them', function (string $yaml, string $error) {
+    writeConfigFile($yaml);
+
+    $errors = app(ApplyConfigFileAction::class)->execute()->errors;
+
+    expect($errors)->toContain($error)
+        ->and(implode(' ', $errors))->not->toContain('0AbCdEfGhIjKlMnOpQrStUvWx');
+})->with([
+    'one link instead of a list' => ["photos:\n  albums: https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx", 'photos.albums must be a list.'],
+    'another site' => ["photos:\n  albums:\n    - https://example.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx", 'Item 1 of photos.albums is not the link of a shared album. It must look like https://photos.icloud.com/shared/album/ followed by the code of the album.'],
+    'an old style link' => ["photos:\n  albums:\n    - https://www.icloud.com/sharedalbum/#B0AbCdEfGhIjKlMnOpQrStUvWx", 'Item 1 of photos.albums is an old style shared album link (www.icloud.com/sharedalbum/). Copy the link again in the Photos app (Share album, Copy link); it starts with https://photos.icloud.com/shared/album/.'],
+    'a number' => ["photos:\n  albums:\n    - 5", 'Item 1 of photos.albums must be the link of a shared album.'],
+    'the same album twice' => ["photos:\n  albums:\n    - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx\n    - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx/", 'Item 2 of photos.albums is the same album as item 1.'],
 ]);
 
 it('reads the groceries, the garbage and the notifications', function () {

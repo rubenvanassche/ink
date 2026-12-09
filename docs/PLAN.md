@@ -154,22 +154,36 @@ The weather comes from Home Assistant, not from Open-Meteo, Buienradar and Meteo
 
 ## Milestone 8: photos
 
-The photos come from an iCloud shared album with a public link (`docs/ARCHITECTURE.md` section 9). The server keeps a local copy in `photos/` on the data disk; Ruben does not manage that folder by hand.
+The photos come from iCloud shared albums with a public link (`docs/ARCHITECTURE.md` section 9). The server keeps a local copy in `photos/` on the data disk; Ruben does not manage that folder by hand.
 
-**Build**
+**Done (first round: the album and the sync)**
 
-* First, a test of the web service behind the album's public link against Ruben's real album: listing the photos, downloading them at full size (HEIC included), and seeing a photo added and a photo removed. The service is not official, so this decides whether the plan holds before anything else is built.
-* The album link in `config.yaml`, and a daily sync that downloads new photos into `photos/` and deletes photos that left the album, with their face data. A failed sync keeps the local copy and shows the error on the preview index.
-* A test of MediaPipe in the Chrome container. If it fails, a small Python container.
-* The folder scan, HEIC support and stored face positions.
-* The crop rule, the portrait rule and the list of skipped photos.
-* Random choice without repeats and the "never show this photo" button.
+* The web service behind the album's public link, tested against Ruben's real album (7 photos): resolving the link, listing with paging, the renditions, the expiry of the download links, an unknown link. It needs no sign in. It is not official, so it can break when Apple changes it (section 9 lists every assumption).
+* The album links in `config.yaml` (`photos.albums`, one link per album), checked for their form without ever repeating a link in a message.
+* `php artisan sync-photos`, every night at 04:30: per album, new photos are downloaded, photos that left the album are deleted, a changed photo is downloaded again. A failing, empty or incomplete listing changes nothing. Photos of albums removed from `config.yaml` and files nobody owns are deleted only when `config.yaml` is valid and every album in it was read.
+* The largest upright JPEG iCloud serves is stored: 2048 pixels on the long side for iPhone photos (their originals are HEIC, which GD cannot read), the original for an upright camera JPEG. No HEIC support is needed in the image.
+* Per photo the album, its id, the fingerprint of the original (the same picture in two albums shows once), the file, the size, when it was taken and when it was first seen.
+* The device frames step through the synced photos by the hour, as they did through the sample photos; without synced photos they keep the sample photos (replaced by the random choice of the second round).
+* The Photos block on the preview index: each album by name, its photos, last sync and last error.
+
+**Done (second round: faces, crop, choice)**
+
+* MediaPipe in the Chrome container works: the full range face detector, served by the app from the npm package and a model file in the repository, run on the whole photo and on tiles. 11 of the 13 faces in the 7 real photos were found, at 0.6 to 0.9 seconds per photo on the Mac; no Python container is needed.
+* Stored face positions per photo (relative boxes, with the detector version), searched after the sync for new photos and by `php artisan detect-faces` (`--all` for every photo).
+* The crop rule and the portrait rule (`App\Photos\Crop\PhotoCropper`): the largest window of the photo area's shape, placed so every main face sits above the band with headroom; no zoom. Skipped: faces that do not fit together, a face larger than the area, a photo that would be enlarged more than 1.25 times. 6 of the 7 real photos are used.
+* Random choice without repeats, stored per slot, and the "never show this photo" button with its undo.
+* The photo page `/preview/photos`.
+
+**Still to do**
+
+* A photo added to and a photo removed from the real album, seen by the next sync (needs Ruben: add a photo to the album, remove another, run `php artisan sync-photos` and check the summary, the Photos block and the photo page).
+* Face detection on the NAS: the time per photo of the first `sync-photos` or `detect-faces` there.
 
 **You see**
 
-* A photo page with every photo, its faces and its crop.
+* A photo page with every photo, its faces and its crop (done).
 * A photo added to the album shows up on the frame after the next sync, and a removed photo is gone.
-* Your own photos on the hourly frames.
+* Your own photos on the hourly frames, with the faces in view (done).
 
 ## Milestone 9: first days with the board
 

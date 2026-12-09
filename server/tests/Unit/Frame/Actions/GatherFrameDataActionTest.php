@@ -1,6 +1,5 @@
 <?php
 
-use App\Device\Actions\ChooseFakeFrameContentAction;
 use App\Frame\Actions\GatherFrameDataAction;
 use App\Frame\Data\DateCardData;
 use App\Frame\Data\Enums\CalendarColor;
@@ -13,6 +12,8 @@ use App\Models\Calendar;
 use App\Models\CalendarEvent;
 use App\Models\DateCard;
 use App\Models\DeviceRequest;
+use App\Models\PhotoShowing;
+use App\Photos\Actions\ChooseFramePhotoAction;
 use App\Weather\CurrentWeather;
 use App\Weather\DayForecast;
 use App\Weather\FakeWeatherSource;
@@ -51,14 +52,16 @@ it('takes the calendar, the legend, the date card and the moment from real data'
         ->and($frame->days[3]->events[0]->title)->toBe('Kapper');
 });
 
-it('takes the photo from the fake content of that moment', function () {
+it('takes the photo of the slot from the photo choice and stores it only for a device frame', function () {
     $moment = brussels('2026-12-08 15:00');
 
-    $fake = app(ChooseFakeFrameContentAction::class)->execute($moment);
-    $pressed = app(ChooseFakeFrameContentAction::class)->execute($moment, buttonPress: true);
+    expect(app(GatherFrameDataAction::class)->execute($moment)->photo)->toBe(app(ChooseFramePhotoAction::class)->execute($moment))
+        ->and(PhotoShowing::query()->count())->toBe(0);
 
-    expect(app(GatherFrameDataAction::class)->execute($moment)->photo)->toBe($fake->photo)
-        ->and(app(GatherFrameDataAction::class)->execute($moment, buttonPress: true)->photo)->toBe($pressed->photo);
+    $frame = app(GatherFrameDataAction::class)->execute($moment, forDevice: true);
+
+    expect(PhotoShowing::query()->sole()->photo)->toBe($frame->photo)
+        ->and(app(GatherFrameDataAction::class)->execute($moment)->photo)->toBe($frame->photo);
 });
 
 it('shows Weer with empty values and the widgets that need no weather on the time travel page', function () {

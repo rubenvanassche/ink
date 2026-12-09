@@ -2,6 +2,7 @@
 
 namespace App\DataDisk;
 
+use App\DataDisk\Rules\AlbumLinks;
 use App\DataDisk\Rules\BirthdayDate;
 use App\DataDisk\Rules\CalendarEntities;
 use App\DataDisk\Rules\DateCardNames;
@@ -78,6 +79,7 @@ class ConfigFileSchema
             'garbage.max_age_minutes' => ['config' => 'frame.garbage.max_age_minutes', 'rules' => ['integer:strict', 'between:60,10080']],
             'notifications.service' => ['config' => 'frame.notifications.service', 'rules' => ['nullable', 'string', 'regex:/^notify\.\w+$/']],
             'notifications.silent_after_minutes' => ['config' => 'frame.notifications.silent_after_minutes', 'rules' => ['integer:strict', 'between:30,1440']],
+            'photos.albums' => ['config' => 'frame.photos.albums', 'rules' => ['nullable', 'array', 'list', new AlbumLinks]],
             'storage.keep_weeks' => ['config' => 'frame.storage.keep_weeks', 'rules' => ['integer:strict', 'between:1,52']],
             'calendars' => ['config' => 'frame.calendars', 'rules' => ['array', 'list', new UniqueCalendarEntities], 'items' => [
                 'entity' => ['bail', 'required', new CalendarEntities],
