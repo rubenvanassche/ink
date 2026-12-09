@@ -33,6 +33,7 @@
         .viewer .stage { position: relative; overflow: hidden; outline: 1px solid #B5AFA3; }
         .viewer .stage img { position: absolute; top: 0; left: 0; display: none; image-rendering: pixelated; max-width: none; object-fit: cover; }
     </style>
+    {{ $head ?? '' }}
 </head>
 <body>
     <nav class="top">

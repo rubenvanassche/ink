@@ -8,6 +8,30 @@
     $timezone = config('frame.schedule.timezone');
 @endphp
 <x-preview.layout title="Time travel">
+    <x-slot:head>
+        <script>
+            /*
+             * A step to another moment is a normal page load. When the visitor came here with a
+             * step of this page (not with back, forward, a reload or a link from elsewhere), the
+             * page stays hidden until it is scrolled to where the previous moment was.
+             */
+            (function () {
+                try {
+                    var saved = JSON.parse(sessionStorage.getItem('familieframe.timeTravelScroll') || 'null');
+                    var navigation = performance.getEntriesByType('navigation')[0];
+
+                    sessionStorage.removeItem('familieframe.timeTravelScroll');
+
+                    if (saved && saved.url === location.href && (! navigation || navigation.type === 'navigate')) {
+                        window.timeTravelScrollTo = saved.y;
+                        document.documentElement.style.visibility = 'hidden';
+                    }
+                } catch (error) {
+                    document.documentElement.style.visibility = '';
+                }
+            })();
+        </script>
+    </x-slot:head>
     <style>
         @font-face { font-family: 'Fraunces'; src: url('/fonts/Fraunces.ttf'); font-weight: 100 900; font-display: swap; }
 
@@ -311,8 +335,47 @@
                 }
 
                 event.preventDefault();
+                rememberScroll(target);
                 window.location.href = target;
             }
+
+            /*
+             * Remember where the visitor is, for the moment the page goes to (see the script in
+             * the head). Only steps inside this page count; a link opened in another tab does not.
+             */
+            function rememberScroll(url) {
+                try {
+                    sessionStorage.setItem('familieframe.timeTravelScroll', JSON.stringify({ url: url, y: window.scrollY }));
+                } catch (error) {
+                    // Without storage the next moment starts at the top.
+                }
+            }
+
+            function isMoment(url) {
+                return url.origin === location.origin && url.pathname === location.pathname;
+            }
+
+            document.addEventListener('click', function (event) {
+                var link = event.target.closest && event.target.closest('a[href]');
+
+                if (! link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) {
+                    return;
+                }
+
+                if (isMoment(new URL(link.href))) {
+                    rememberScroll(link.href);
+                }
+            });
+
+            document.querySelectorAll('form.far').forEach(function (form) {
+                form.addEventListener('submit', function () {
+                    var url = new URL(form.action);
+
+                    url.search = new URLSearchParams(new FormData(form)).toString();
+
+                    rememberScroll(url.href);
+                });
+            });
 
             document.addEventListener('keydown', onKey);
 
@@ -381,7 +444,38 @@
              * The sheets draw the frame's own widgets in a document of their own, so the
              * frame's stylesheet stays apart from this page. Each takes the height of its content.
              */
-            document.querySelectorAll('iframe.sheet').forEach(function (frame) {
+            var sheets = document.querySelectorAll('iframe.sheet');
+            var waiting = sheets.length;
+
+            /*
+             * Back at the position of the previous moment once the sheets have their height, or
+             * after a second at the latest. A shorter page ends at its bottom.
+             */
+            function restoreScroll() {
+                if (window.timeTravelScrollTo === undefined) {
+                    return;
+                }
+
+                window.scrollTo(0, Math.min(window.timeTravelScrollTo, document.documentElement.scrollHeight - window.innerHeight));
+                window.timeTravelScrollTo = undefined;
+                document.documentElement.style.visibility = '';
+            }
+
+            function sheetReady() {
+                waiting--;
+
+                if (waiting <= 0) {
+                    restoreScroll();
+                }
+            }
+
+            setTimeout(restoreScroll, 1000);
+
+            if (waiting === 0) {
+                restoreScroll();
+            }
+
+            sheets.forEach(function (frame) {
                 var connected = false;
 
                 function fit() {
@@ -399,7 +493,10 @@
 
                     fit();
                     new ResizeObserver(fit).observe(inner.body);
-                    inner.fonts.ready.then(fit);
+                    inner.fonts.ready.then(function () {
+                        fit();
+                        sheetReady();
+                    });
                     inner.addEventListener('keydown', onKey);
                 }
 
