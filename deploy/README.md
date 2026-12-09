@@ -117,8 +117,14 @@ Open `.env` (for example with `vi .env`) and set:
 * `FAMILIEFRAME_TAG`: leave `latest`, or set a commit hash to pin a build.
 * `HOME_ASSISTANT_URL`: the address of Home Assistant as the containers reach it, for example `http://192.168.1.10:8123`. The calendars come from there.
 * `HOME_ASSISTANT_TOKEN`: a long lived access token. Make it in Home Assistant on your profile page, under Security, "Long-lived access tokens". Home Assistant shows it once.
+* `ICLOUD_1_USERNAME` and `ICLOUD_1_APP_PASSWORD`: the Apple ID and an app-specific password of the iCloud account whose contacts hold the birthdays. Make the password at account.apple.com, under Sign-In and Security, "App-Specific Passwords". Leave both empty to take the birthdays from `config.yaml` only.
+* `ICLOUD_2_USERNAME` and `ICLOUD_2_APP_PASSWORD`: a second account (for example of your partner), the same way. Each account is read on its own: when one fails, the other still counts, and the preview index shows which one fails and why. For a third account, add `ICLOUD_3_USERNAME` and `ICLOUD_3_APP_PASSWORD` to `.env` and to the `environment` list in `docker-compose.yml` (up to 9).
 
-Secrets go in `.env`, never in `config.yaml`. `APP_KEY` and `HOME_ASSISTANT_TOKEN` are the secrets. Keep `.env` readable for you only: `chmod 600 .env`.
+Warning: an app-specific password gives full access to that iCloud account: mail, calendars and contacts, including changing and deleting them. Apple has no way to limit it to reading contacts. The server only reads, and only sends the password to Apple's contacts servers, but treat the password like the account password. When it leaks, revoke it at account.apple.com; the preview index then shows that iCloud refused it.
+
+Which contacts count is set in `config.yaml` under `contacts:` (the names of two lists in Contacts). The server reads them every night at 04:00; `sudo docker compose exec web php artisan sync-contacts` reads them now.
+
+Secrets go in `.env`, never in `config.yaml`. `APP_KEY`, `HOME_ASSISTANT_TOKEN` and the `ICLOUD_..._APP_PASSWORD` values are the secrets. Keep `.env` readable for you only: `chmod 600 .env`.
 
 ## 5. Start
 
@@ -158,6 +164,25 @@ sudo docker compose exec web php artisan refresh-calendars
 ```
 
 The Calendars block on the preview index shows the stored events per calendar, the last successful refresh and the last error. When Home Assistant is down, the frame keeps the events of the last good refresh. The time travel page (`/preview/time-travel`) shows the frame for any date and hour.
+
+## 6c. Connect the weather
+
+The weather comes from Home Assistant too: the KMI integration (`irm_kmi`, from HACS) for the forecast, the rain radar, the warnings and the pollen, and the Met.no integration for the UV index. List what your Home Assistant offers:
+
+```
+sudo docker compose exec web php artisan inspect-home-assistant-weather
+```
+
+It prints the location and time zone of Home Assistant, a table of the weather, warning, pollen, UV, rain, air quality, sun and moon entities with the integration that made each one, and the forecasts. It writes every raw answer to a file under `storage/app/home-assistant/` inside the container (not on the data disk), and never prints the token. Then fill in `data/config.yaml`:
+
+* `location`: the latitude and longitude of the house, for sunrise, sunset and daylight. Home Assistant shows them in Settings, System, General.
+* `weather.entity` and `weather.rain_entity`: the weather entity of `irm_kmi`.
+* `weather.warning_entity`: the warning binary sensor of `irm_kmi`.
+* `weather.uv_entity`: the weather entity of Met.no.
+* `weather.pollen`: the pollen sensors of `irm_kmi` you care about, each with its plant (`els`, `es`, `berk`, `gras`, `hazelaar`, `bijvoet`, `eik`).
+* `widgets`: when each widget appears. The example lists the defaults.
+
+The server asks Home Assistant before each device render, at most once in five minutes. The Weather block on the preview index shows the last answer, the parts that failed and the last error. When Home Assistant is down, the frame keeps the last weather for three hours, then shows dashes for the temperature. The bands page (`/preview/bands`) shows how the band chooses its widgets.
 
 Edit `data/config.yaml` to your needs. The app reads it again on every request and every command, so no restart is needed. That holds for the scheduler too: `schedule:work` starts every scheduled command as a new process, and a changed interval was picked up within a minute in the local test. When the file has an error, every preview page shows a red banner with the error, and the server keeps the last valid version (`config.last-valid.yaml` next to it).
 
@@ -254,5 +279,7 @@ The containers run in UTC, and that is correct. The app works out every slot in 
 **`pull` fails with "denied" or "unauthorized".** The token expired or lacks `read:packages`. Create a new token and log in again (step 3).
 
 **A frame shows the wrong hour, or renders an hour off.** Check the NAS clock (`date -u` over SSH must show the real UTC time) and the `timezone` in `config.yaml`. Do not set `TZ` on the containers: the app does not need it.
+
+**The frame shows dashes for the temperature.** The frame has had no weather for three hours. The Weather block on the preview index shows the last error; check `weather.entity` with `inspect-home-assistant-weather`. After an update of `irm_kmi` that renamed its entities, run the command again and copy the new names.
 
 **The preview shows a `config.yaml` error.** The server keeps the last valid version until you fix the file. The error message names the key.

@@ -11,7 +11,9 @@ use App\DataDisk\Rules\KnownDateCard;
 use App\DataDisk\Rules\RegularExpression;
 use App\DataDisk\Rules\UniqueCalendarEntities;
 use App\Frame\Data\Enums\CalendarColor;
+use App\Frame\Data\Enums\PollenLevel;
 use App\Frame\DateCards\Decoration;
+use App\Weather\Enums\Plant;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -38,6 +40,26 @@ class ConfigFileSchema
             'schedule.interval_minutes' => ['config' => 'frame.schedule.interval_minutes', 'rules' => ['integer:strict', 'between:5,1440']],
             'battery.cutoff_mv' => ['config' => 'frame.battery.cutoff_mv', 'rules' => ['integer:strict', 'between:2500,4500']],
             'battery.plausible_min_mv' => ['config' => 'frame.battery.plausible_min_mv', 'rules' => ['integer:strict', 'between:1000,4500', 'lt:battery.cutoff_mv']],
+            'battery.widget_below_mv' => ['config' => 'frame.battery.widget_below_mv', 'rules' => ['integer:strict', 'between:2500,4500']],
+            'battery.full_mv' => ['config' => 'frame.battery.full_mv', 'rules' => ['integer:strict', 'between:2500,4500', 'gt:battery.cutoff_mv']],
+            'location.latitude' => ['config' => 'frame.location.latitude', 'rules' => ['numeric:strict', 'between:-90,90']],
+            'location.longitude' => ['config' => 'frame.location.longitude', 'rules' => ['numeric:strict', 'between:-180,180']],
+            'weather.entity' => ['config' => 'frame.weather.entity', 'rules' => ['nullable', 'string', 'regex:/^weather\.\w+$/']],
+            'weather.rain_entity' => ['config' => 'frame.weather.rain_entity', 'rules' => ['nullable', 'string', 'regex:/^weather\.\w+$/']],
+            'weather.warning_entity' => ['config' => 'frame.weather.warning_entity', 'rules' => ['nullable', 'string', 'regex:/^binary_sensor\.\w+$/']],
+            'weather.uv_entity' => ['config' => 'frame.weather.uv_entity', 'rules' => ['nullable', 'string', 'regex:/^(weather|sensor)\.\w+$/']],
+            'weather.pollen' => ['config' => 'frame.weather.pollen', 'rules' => ['array', 'list'], 'items' => [
+                'plant' => ['bail', 'required', 'string', 'in:'.implode(',', array_column(Plant::cases(), 'value')), 'distinct'],
+                'entity' => ['bail', 'required', 'string', 'regex:/^sensor\.\w+$/'],
+            ]],
+            'weather.max_age_minutes' => ['config' => 'frame.weather.max_age_minutes', 'rules' => ['integer:strict', 'between:10,1440']],
+            'widgets.wind.from_beaufort' => ['config' => 'frame.widgets.wind.from_beaufort', 'rules' => ['integer:strict', 'between:1,12']],
+            'widgets.uv_index.from_index' => ['config' => 'frame.widgets.uv_index.from_index', 'rules' => ['integer:strict', 'between:1,15']],
+            'widgets.air_quality.from_index' => ['config' => 'frame.widgets.air_quality.from_index', 'rules' => ['integer:strict', 'between:1,500']],
+            'widgets.pollen.from_level' => ['config' => 'frame.widgets.pollen.from_level', 'rules' => ['string', 'in:'.implode(',', array_column(PollenLevel::cases(), 'value'))]],
+            'widgets.tomorrow.from_hour' => ['config' => 'frame.widgets.tomorrow.from_hour', 'rules' => ['integer:strict', 'between:0,23']],
+            'widgets.rain.minimum_mm_per_hour' => ['config' => 'frame.widgets.rain.minimum_mm_per_hour', 'rules' => ['numeric:strict', 'between:0.01,50']],
+            'widgets.rain.bar_minutes' => ['config' => 'frame.widgets.rain.bar_minutes', 'rules' => ['integer:strict', 'in:10,15']],
             'storage.keep_weeks' => ['config' => 'frame.storage.keep_weeks', 'rules' => ['integer:strict', 'between:1,52']],
             'calendars' => ['config' => 'frame.calendars', 'rules' => ['array', 'list', new UniqueCalendarEntities], 'items' => [
                 'entity' => ['bail', 'required', new CalendarEntities],
@@ -55,6 +77,12 @@ class ConfigFileSchema
                 'name' => ['bail', 'required', 'string', 'max:40'],
                 'date' => ['bail', 'required', new BirthdayDate],
                 'family' => ['bail', 'boolean:strict'],
+            ]],
+            'contacts.list' => ['config' => 'frame.contacts.list', 'rules' => ['nullable', 'string', 'max:100']],
+            'contacts.family_list' => ['config' => 'frame.contacts.family_list', 'rules' => ['nullable', 'string', 'max:100', 'different:contacts.list']],
+            'contacts.labels' => ['config' => 'frame.contacts.labels', 'rules' => ['array', 'list'], 'items' => [
+                'contact' => ['bail', 'required', 'string', 'max:100', 'distinct:ignore_case'],
+                'label' => ['bail', 'required', 'string', 'filled', 'max:40'],
             ]],
             'wedding_day' => ['config' => 'frame.wedding_day', 'rules' => ['nullable', new BirthdayDate]],
             'date_cards.off' => ['config' => 'frame.date_cards.off', 'rules' => ['array', 'list', new DateCardNames]],
@@ -89,7 +117,7 @@ class ConfigFileSchema
             'timezone' => ':attribute must be a timezone such as Europe/Brussels, not ":input".',
             'array' => ':attribute must be a list.',
             'list' => ':attribute must be a list.',
-            'max.string' => ':attribute must be at most :max characters.',
+            'max' => ['string' => ':attribute must be at most :max characters.'],
             'filled' => ':attribute needs a value.',
             'distinct' => ':attribute ":input" appears twice.',
             'calendars.*.label.not_regex' => ':attribute may not start with calendar., so it never looks like an entity id.',
@@ -99,7 +127,14 @@ class ConfigFileSchema
             'event_rules.*.hide.required_without_all' => 'Item :position of event_rules needs one of hide, name or icon.',
             'event_rules.*.hide.prohibits' => 'Item :position of event_rules can only do one thing: hide, name or icon.',
             'event_rules.*.name.prohibits' => 'Item :position of event_rules can only do one thing: hide, name or icon.',
+            'contacts.family_list.different' => 'contacts.family_list must be another list than contacts.list. Someone in the family list shows with the cake anyway.',
             'schedule.last_hour.gt' => 'schedule.last_hour must be later than schedule.first_hour.',
+            'weather.entity.regex' => ':attribute must be a weather entity such as weather.thuis, not ":input".',
+            'weather.rain_entity.regex' => ':attribute must be a weather entity of the irm_kmi integration, such as weather.thuis, not ":input".',
+            'weather.warning_entity.regex' => ':attribute must be a binary sensor such as binary_sensor.thuis_waarschuwing, not ":input".',
+            'weather.uv_entity.regex' => ':attribute must be a weather entity or a sensor, not ":input".',
+            'weather.pollen.*.entity.regex' => ':attribute must be a sensor such as sensor.thuis_graspollen, not ":input".',
+            'battery.full_mv.gt' => 'battery.full_mv must be higher than battery.cutoff_mv.',
             'battery.plausible_min_mv.lt' => 'battery.plausible_min_mv must be lower than battery.cutoff_mv.',
             'date_cards.weather.rain_mm.gt' => 'date_cards.weather.rain_mm must be more than date_cards.weather.light_rain_mm.',
             'date_cards.weather.heavy_rain_mm.gt' => 'date_cards.weather.heavy_rain_mm must be more than date_cards.weather.rain_mm.',
@@ -208,13 +243,21 @@ class ConfigFileSchema
         return $this->withSuggestion("Unknown key {$path}. Known keys {$where}: {$known->implode(', ')}.", Str::afterLast($path, '.'), $known);
     }
 
-    /** @return array<int, string> */
+    /**
+     * Every group that holds keys, also a group that only holds other groups (`widgets` holds
+     * `widgets.wind`).
+     *
+     * @return array<int, string>
+     */
     protected function groups(): array
     {
         return collect($this->keys())
             ->keys()
-            ->filter(fn (string $key) => str_contains($key, '.'))
-            ->map(fn (string $key) => Str::beforeLast($key, '.'))
+            ->flatMap(function (string $key) {
+                $parts = explode('.', $key);
+
+                return collect(range(1, count($parts) - 1))->map(fn (int $length) => implode('.', array_slice($parts, 0, $length)));
+            })
             ->unique()
             ->values()
             ->all();

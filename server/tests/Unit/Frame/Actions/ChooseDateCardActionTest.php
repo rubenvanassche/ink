@@ -7,6 +7,9 @@ use App\Frame\DateCards\DateCardRule;
 use App\Frame\DateCards\DateCardRuleKind;
 use App\Frame\Scenarios\ScenarioRepository;
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
 
 function cardOn(string $day, ?DayWeatherData $weather = null): string
 {
@@ -107,6 +110,16 @@ it('lets a family birthday and the wedding day beat every card but a forced one'
     expect(cardOn('2027-03-28'))->toBe('verjaardag-in-huis')
         ->and(cardOn('2027-10-31'))->toBe('trouwdag')
         ->and(cardOn('2032-03-28'))->toBe('trouwdag (forced)');
+});
+
+it('gives the members of the family list of the contacts the family birthday card', function () {
+    iCloudAccounts(1);
+
+    storeContactBirthday(1, 'Lotte Janssens', '2016-03-29', family: true);
+    storeContactBirthday(1, 'Jan Peeters', '03-30');
+
+    expect(cardOn('2027-03-29'))->toBe('verjaardag-in-huis')
+        ->and(cardOn('2027-03-30'))->not->toBe('verjaardag-in-huis');
 });
 
 it('lets one day cards win from Easter on the race days', function () {

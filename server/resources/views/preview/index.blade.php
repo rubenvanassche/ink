@@ -94,6 +94,93 @@
         </table>
     @endif
 
+    <h2>Weather</h2>
+    <p class="muted">
+        From Home Assistant, asked before every device render (at most once in five minutes). The frame uses the last answer while it is younger than {{ config('frame.weather.max_age_minutes') }} minutes.
+        <code>php artisan inspect-home-assistant-weather</code> lists the entities to put under <code>weather:</code> in config.yaml. The <a href="{{ route('preview.bands.index') }}">bands page</a> shows how the band chooses its widgets.
+    </p>
+    <table class="status weather">
+        <tr><th>Weather entity</th>
+            @if(blank(config('frame.weather.entity')))
+                <td><b class="bad-text">weather.entity is not set in config.yaml, so the frame has no weather.</b></td>
+            @else
+                <td><code>{{ config('frame.weather.entity') }}</code></td>
+            @endif
+        </tr>
+        <tr><th>Last answer</th>
+            @if($weather === null)
+                <td>None yet</td>
+            @else
+                <td>{{ $weather->fetchedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $weather->fetchedAt->locale('en')->diffForHumans() }}): {{ \App\Frame\Widgets\Text::degrees($weather->current?->temperature) }}, {{ count($weather->hours) }} hours, {{ count($weather->days) }} days, rain radar {{ $weather->rain === null ? 'unknown' : count($weather->rain->steps).' steps of '.$weather->rain->stepMinutes.' minutes' }}, warnings {{ $weather->warnings === null ? 'unknown' : count($weather->warnings) }}, pollen {{ $weather->pollen === null ? 'unknown' : count($weather->pollen).' plants' }}</td>
+            @endif
+        </tr>
+        <tr><th>Problems</th><td @class(['bad' => $weather?->problems])>{{ $weather?->problems ? implode(' ', $weather->problems) : 'None' }}</td></tr>
+        <tr><th>Last error</th>
+            @if($weatherError === null)
+                <td>None</td>
+            @else
+                <td class="bad">{{ \Carbon\CarbonImmutable::parse($weatherError['at'])->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $weatherError['message'] }}</td>
+            @endif
+        </tr>
+    </table>
+
+    <h2>Contacts</h2>
+    @php($list = config('frame.contacts.list'))
+    @php($familyList = config('frame.contacts.family_list'))
+    <p class="muted">
+        Birthdays of the iCloud contacts, read over CardDAV:
+        @if(blank($list))<b class="bad-text">contacts.list is not set in config.yaml.</b>@else the members of the list <b>{{ $list }}</b> show with the cake,@endif
+        @if(blank($familyList))<b class="bad-text">contacts.family_list is not set in config.yaml.</b>@else the members of <b>{{ $familyList }}</b> also get the "Verjaardag in huis" card.@endif
+        The {{ count(config('frame.birthdays')) }} birthdays under <code>birthdays:</code> in config.yaml show as well; the same name on the same day shows once.
+        The scheduler syncs every night at 04:00; <code>php artisan sync-contacts</code> syncs now.
+    </p>
+    @if($contacts === null)
+        <p class="note">The database is not ready, so the contacts cannot be shown. Run <code>php artisan prepare-data-disk</code>.</p>
+    @elseif($contacts === [])
+        <p class="note">No iCloud account is set, so the birthdays come from config.yaml only. Add <code>ICLOUD_1_USERNAME</code> and <code>ICLOUD_1_APP_PASSWORD</code> to the environment.</p>
+    @else
+        <table class="status contacts">
+            <tr>
+                <th>Account</th>
+                <th>Stored birthdays</th>
+                <th>Found at the last change</th>
+                <th>Last successful sync</th>
+                <th>Last error</th>
+            </tr>
+            @foreach($contacts as $account)
+                <tr>
+                    <td>Account {{ $account->number }}</td>
+                    @if($account->missingVariables !== [])
+                        <td class="bad" colspan="4">{{ implode(' and ', $account->missingVariables) }} {{ count($account->missingVariables) === 1 ? 'is' : 'are' }} not set.</td>
+                    @else
+                        <td>{{ $account->birthdays }}</td>
+                        @if($account->changedAt === null)
+                            <td>Nothing yet</td>
+                        @else
+                            <td @class(['bad' => $account->problems !== [] || $account->skippedBirthdays > 0])>{{ implode(' ', array_filter([
+                                "{$account->cardsWithBirthday} contacts with a birthday.",
+                                filled($list) ? "{$list}: {$account->listMembers} members, {$account->listBirthdays} with a birthday." : null,
+                                filled($familyList) ? "{$familyList}: {$account->familyListMembers} members, {$account->familyListBirthdays} with a birthday." : null,
+                                $account->skippedBirthdays > 0 ? "{$account->skippedBirthdays} birthdays could not be read (see the log)." : null,
+                                ...$account->problems,
+                            ])) }}</td>
+                        @endif
+                        @if($account->syncedAt === null)
+                            <td class="bad">Never</td>
+                        @else
+                            <td>{{ $account->syncedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $account->syncedAt->locale('en')->diffForHumans() }}), last change stored {{ $account->changedAt->setTimezone($timezone)->format('j M Y H:i') }}</td>
+                        @endif
+                        @if($account->error === null)
+                            <td>None</td>
+                        @else
+                            <td @class(['bad' => $account->isFailing()])>{{ $account->failedAt->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $account->error }}</td>
+                        @endif
+                    @endif
+                </tr>
+            @endforeach
+        </table>
+    @endif
+
     <h2>Frames</h2>
     <ul>
         @foreach($slugs as $slug)

@@ -4,8 +4,9 @@ namespace App\Frame\Data\Enums;
 
 /*
  * The colour of a widget icon. One colour means one severity on the whole frame: the KMI
- * warning codes, the UV index, air quality and pollen all use green, yellow, orange, red and
- * violet from mild to extreme. The ink theme defines what each accent becomes, for example
+ * warning codes, the UV index and air quality use green, yellow, orange, red and violet from
+ * mild to extreme. Pollen is the exception: it takes the colours the KMI gives its levels, one
+ * step warmer for the same word, so the frame matches the KMI site. The ink theme defines what each accent becomes, for example
  * orange as the light orange mix and violet as a mix of red and blue (frame.css).
  */
 enum WidgetAccent: string
@@ -46,13 +47,17 @@ enum WidgetAccent: string
         };
     }
 
+    /*
+     * The colours of the KMI pollen scale: laag yellow, matig orange, hoog red, zeer hoog
+     * violet (KMI purple).
+     */
     public static function fromPollenLevel(PollenLevel $level): self
     {
         return match ($level) {
-            PollenLevel::Low => self::Green,
-            PollenLevel::Moderate => self::Yellow,
-            PollenLevel::High => self::Orange,
-            PollenLevel::VeryHigh => self::Red,
+            PollenLevel::Low => self::Yellow,
+            PollenLevel::Moderate => self::Orange,
+            PollenLevel::High => self::Red,
+            PollenLevel::VeryHigh => self::Violet,
         };
     }
 

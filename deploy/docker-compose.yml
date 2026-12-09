@@ -30,6 +30,13 @@ x-app: &app
     # The calendars come from Home Assistant (deploy/README.md, step 6b).
     HOME_ASSISTANT_URL: ${HOME_ASSISTANT_URL:-}
     HOME_ASSISTANT_TOKEN: ${HOME_ASSISTANT_TOKEN:-}
+    # The birthdays of the iCloud contacts, one Apple ID and app-specific password per
+    # account (deploy/README.md, step 4). An account without values is left out. A third
+    # account needs ICLOUD_3_USERNAME and ICLOUD_3_APP_PASSWORD here and in .env.
+    ICLOUD_1_USERNAME: ${ICLOUD_1_USERNAME:-}
+    ICLOUD_1_APP_PASSWORD: ${ICLOUD_1_APP_PASSWORD:-}
+    ICLOUD_2_USERNAME: ${ICLOUD_2_USERNAME:-}
+    ICLOUD_2_APP_PASSWORD: ${ICLOUD_2_APP_PASSWORD:-}
     SESSION_DRIVER: file
     LOG_LEVEL: ${LOG_LEVEL:-info}
   logging: *logging

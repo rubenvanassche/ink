@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Calendar\Actions\GatherCalendarStatusAction;
 use App\Calendar\CalendarStatus;
+use App\Device\DeviceFrames;
 use App\Frame\Actions\GatherFrameDataAction;
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Rendering\RenderedFrame;
@@ -13,14 +14,18 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /*
- * The frame for any date and hour, from the stored events. The calendar part is real; the
- * photo and the widgets are fake, as on the device frames, until their milestones.
+ * The frame for any date and hour. For a moment in the past that a device frame covered, it
+ * replays the snapshot of that frame, so it shows exactly what the panel showed; a moment
+ * after now only replays the frame of exactly that slot, rendered ahead. Otherwise it
+ * builds the frame from the stored events, without weather (Weer shows empty values and only
+ * the widgets that need no source appear) and with the fake photo.
  */
 class PreviewTimeTravelController extends Controller
 {
     public function show(
         Request $request,
         GatherFrameDataAction $gatherFrameData,
+        DeviceFrames $deviceFrames,
         GatherCalendarStatusAction $gatherCalendarStatus,
         RenderFrameAction $renderFrame,
     ): View {
@@ -36,7 +41,13 @@ class PreviewTimeTravelController extends Controller
         $moment = CarbonImmutable::parse($validated['date'] ?? $now->format('Y-m-d'), $timezone)
             ->setTime((int) ($validated['hour'] ?? $now->hour), 0);
 
-        $frame = $gatherFrameData->execute($moment);
+        $replayed = $deviceFrames->shownAt($moment);
+
+        if ($moment->greaterThan($now) && $replayed?->directory !== RenderedFrame::forDeviceSlot($moment)->directory) {
+            $replayed = null;
+        }
+
+        $frame = $replayed?->snapshot() ?? $gatherFrameData->execute($moment);
 
         set_time_limit(0);
 
@@ -53,7 +64,9 @@ class PreviewTimeTravelController extends Controller
         return view('preview.time-travel', [
             'moment' => $moment,
             'rendered' => $rendered,
-            'notes' => $this->coverageNotes($gatherCalendarStatus->execute(), $from, $from->addWeeks(6), $now),
+            'frame' => $frame,
+            'replayed' => $replayed,
+            'notes' => $replayed === null ? $this->coverageNotes($gatherCalendarStatus->execute(), $from, $from->addWeeks(6), $now) : [],
         ]);
     }
 

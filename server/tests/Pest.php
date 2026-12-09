@@ -4,6 +4,8 @@ use App\Frame\Actions\RenderCatalogueAction;
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Actions\RenderPhotoSampleAction;
 use App\Frame\Rendering\RenderedFrame;
+use App\Models\ContactAccount;
+use App\Models\ContactBirthday;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -67,4 +69,42 @@ function writeConfigFile(string $yaml): string
     File::put($path, $yaml);
 
     return $path;
+}
+
+/*
+ * iCloud accounts with invented Apple IDs and passwords, as the environment would give them.
+ */
+function iCloudAccounts(int ...$numbers): void
+{
+    config(['services.icloud.accounts' => array_map(fn (int $number) => [
+        'number' => $number,
+        'username' => "person{$number}@example.com",
+        'app_password' => "abcd-efgh-ijkl-mno{$number}",
+    ], $numbers)]);
+}
+
+/*
+ * A stored birthday of a contact of iCloud account `$account`, as a sync leaves it. `$date` is
+ * `1950-01-20`, or `01-20` without the year.
+ */
+function storeContactBirthday(int $account, string $fullName, string $date, bool $family = false, ?string $firstName = null): ContactBirthday
+{
+    $model = ContactAccount::query()->firstOrCreate(['number' => $account], [
+        'username_hash' => hash('sha256', "person{$account}@example.com"),
+        'synced_at' => now(),
+        'changed_at' => now(),
+    ]);
+
+    $parts = array_map(intval(...), explode('-', $date));
+
+    return ContactBirthday::query()->create([
+        'contact_account_id' => $model->id,
+        'uid_hash' => hash('sha256', Str::random()),
+        'first_name' => $firstName ?? explode(' ', $fullName)[0],
+        'full_name' => $fullName,
+        'month' => $parts[count($parts) - 2],
+        'day' => $parts[count($parts) - 1],
+        'year' => count($parts) === 3 ? $parts[0] : null,
+        'family' => $family,
+    ]);
 }

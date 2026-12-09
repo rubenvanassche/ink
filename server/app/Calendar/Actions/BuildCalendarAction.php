@@ -16,7 +16,8 @@ use Spatie\Holidays\Holidays;
 /*
  * The calendar part of a frame for a moment: the stored events of the calendars in
  * config.yaml with the event rules applied, deduplicated and joined, Belgian public holidays
- * and the birthdays, laid out over the six weeks from the Monday of that moment's week.
+ * and the birthdays (of config.yaml and the contacts), laid out over the six weeks from the
+ * Monday of that moment's week.
  */
 class BuildCalendarAction
 {
@@ -24,6 +25,7 @@ class BuildCalendarAction
         protected ApplyEventRulesAction $applyEventRules,
         protected CombineCalendarEntriesAction $combineCalendarEntries,
         protected LayOutCalendarAction $layOutCalendar,
+        protected GatherBirthdaysAction $gatherBirthdays,
     ) {}
 
     public function execute(CarbonImmutable $moment): CalendarWeeks
@@ -129,7 +131,7 @@ class BuildCalendarAction
     /** @return array<string, array<int, string>> */
     protected function birthdays(CarbonImmutable $from, CarbonImmutable $until): array
     {
-        $birthdays = collect(config('frame.birthdays'))->map(Birthday::fromConfig(...));
+        $birthdays = $this->gatherBirthdays->execute();
 
         return collect(range(0, (int) round($from->diffInDays($until)) - 1))
             ->map(fn (int $offset) => $from->addDays($offset))

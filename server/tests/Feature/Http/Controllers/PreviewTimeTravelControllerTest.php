@@ -1,5 +1,6 @@
 <?php
 
+use App\Frame\Actions\GatherFrameDataAction;
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Data\FrameData;
 use App\Frame\Rendering\RenderedFrame;
@@ -134,4 +135,41 @@ it('shows the date card of that day without storing it', function () {
 
     expect($this->renders[0]['snapshot']->dateCard->decoration)->toBe('pasen')
         ->and(DateCard::query()->count())->toBe(0);
+});
+
+it('replays the device frame the panel showed at a past moment, with its weather and scores', function () {
+    $stored = app(GatherFrameDataAction::class)->execute(brussels('2026-12-08 14:00'));
+    $stored->widgets[0]->value = '4°';
+    RenderedFrame::forDeviceSlot(brussels('2026-12-08 14:00'))->writeSnapshot($stored);
+    RenderedFrame::forButtonPress(brussels('2026-12-08 14:31:12'))->writeSnapshot($stored);
+
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'hour' => 15]))
+        ->assertOk()
+        ->assertSee('This replays the device frame <code>device/2026-12-08/143112-button</code>', false)
+        ->assertSee('Zon')
+        ->assertDontSee('No calendar was refreshed yet');
+
+    expect($this->renders[0]['snapshot']->widgets[0]->value)->toBe('4°');
+});
+
+it('builds a frame without weather where no device frame covers the moment', function () {
+    RenderedFrame::forDeviceSlot(brussels('2026-12-08 14:00'))->writeSnapshot(app(GatherFrameDataAction::class)->execute(brussels('2026-12-08 14:00')));
+
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'hour' => 13]))
+        ->assertOk()
+        ->assertSee('No device frame covers this moment');
+
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'hour' => 17]))
+        ->assertOk()
+        ->assertSee('No device frame covers this moment');
+
+    expect($this->renders[0]['snapshot']->widgets[0]->value)->toBe('–')
+        ->and($this->renders[0]['snapshot']->weatherReport)->toBeNull();
+});
+
+it('replays a frame rendered ahead for exactly that slot', function () {
+    RenderedFrame::forDeviceSlot(brussels('2026-12-08 16:00'))->writeSnapshot(app(GatherFrameDataAction::class)->execute(brussels('2026-12-08 16:00')));
+
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'hour' => 16]))
+        ->assertSee('This replays the device frame <code>device/2026-12-08/1600</code>', false);
 });

@@ -6,7 +6,7 @@ use App\Frame\Data\DayWeatherData;
 use Carbon\CarbonImmutable;
 
 /*
- * A personal date from config.yaml that returns every year (`1950-01-20` or `01-20`). A date
+ * A personal date (from config.yaml, or a birthday of the contacts) that returns every year (`1950-01-20` or `01-20`). A date
  * on 29 February falls on 28 February in other years, as the birthdays in the calendar do.
  */
 class AnnualDate implements Occasion

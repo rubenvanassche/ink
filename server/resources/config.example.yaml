@@ -23,9 +23,63 @@ schedule:
 # A reading under plausible_min_mv counts as broken and is ignored. Both must equal
 # BATTERY_CUTOFF_MV and BATTERY_PLAUSIBLE_MIN_MV in firmware/include/hardware.h.
 # Both are placeholders until the battery is measured (milestone 10).
+# Below widget_below_mv the band shows the Batterij widget, with a rough percentage on a
+# straight line from cutoff_mv (0%) to full_mv (100%). Placeholders as well: milestone 10
+# replaces them with a prediction of the days left.
 battery:
   cutoff_mv: 3300
   plausible_min_mv: 2500
+  widget_below_mv: 3500
+  full_mv: 4150
+
+# The place of the house, for sunrise, sunset and daylight. The location of Home Assistant
+# is a good choice (Settings, System, General). The example is the centre of Brussels.
+location:
+  latitude: 50.8467
+  longitude: 4.3525
+
+# The weather comes from Home Assistant. `php artisan inspect-home-assistant-weather` lists
+# the entities that fit. `entity` is the weather entity with the current weather and the
+# forecast, best the one of the KMI integration (irm_kmi). `rain_entity` is a weather entity
+# of irm_kmi, for the rain radar of the next two hours. `warning_entity` is the warning binary
+# sensor of irm_kmi. `uv_entity` gives the UV index: a weather entity with a UV index in its
+# hourly forecast (KMI has none in its forecast, Met.no has), or a sensor with the UV index
+# now. `pollen` lists a pollen sensor of irm_kmi per plant: els, es, berk, gras, hazelaar,
+# bijvoet or eik. Leave a key out and its widget does not appear.
+# When Home Assistant does not answer, the frame keeps the last weather for max_age_minutes;
+# then Weer shows dashes and the other weather widgets disappear.
+weather:
+  entity: weather.thuis
+  rain_entity: weather.thuis
+  warning_entity: binary_sensor.thuis_waarschuwing
+  uv_entity: weather.forecast_thuis
+  pollen:
+    - plant: gras
+      entity: sensor.thuis_graspollen
+    - plant: berk
+      entity: sensor.thuis_berkenpollen
+  max_age_minutes: 180
+
+# When a widget appears in the band. Wind from from_beaufort, Zonkracht from a UV index of
+# from_index, Lucht from an air quality index of from_index (61 is "slecht"; Home Assistant
+# has no air quality yet), Pollen from the level from_level (laag, matig, hoog or zeer hoog),
+# Morgen from the hour from_hour. Regen appears when the radar shows at least
+# minimum_mm_per_hour in the next two hours, and draws a bar per bar_minutes (10 gives 12 bars,
+# one per step of the KMI radar; 15 gives 8 bars, as in the design).
+widgets:
+  wind:
+    from_beaufort: 5
+  uv_index:
+    from_index: 6
+  air_quality:
+    from_index: 61
+  pollen:
+    from_level: hoog
+  tomorrow:
+    from_hour: 17
+  rain:
+    minimum_mm_per_hour: 0.1
+    bar_minutes: 10
 
 # The daily cleanup deletes device frames, device log rows and dithered photos that were
 # not used for this many weeks.
@@ -88,6 +142,25 @@ birthdays:
   - name: Lotte
     date: 2016-06-12
     family: true
+
+# Birthdays from the iCloud contacts, next to the list above. The server reads the contacts of
+# every account in the environment (ICLOUD_1_USERNAME and ICLOUD_1_APP_PASSWORD, then
+# ICLOUD_2_..., see deploy/README.md) every night at 04:00, or now with
+# `php artisan sync-contacts`. Only the members of two lists (groups in Contacts) count:
+# the members of `list` show with the cake, the members of `family_list` live in the house and
+# also get the "Verjaardag in huis" date card (someone in `family_list` does not need to be
+# in `list` too). Each account uses its own lists with these names.
+# A contact shows with its first name. `labels` gives another name: `contact` is the full
+# name as Contacts shows it (two contacts with that full name both get the label).
+# When two contacts with different full names share a first name and a birthday, both show
+# with their full name. The same name on the same day shows once, also when it comes from two
+# accounts or from the list above; the birth year and the family flag are kept.
+contacts:
+  list: Ink
+  family_list: Ink Gezin
+  labels:
+    - contact: Jan Peeters
+      label: Nonkel Jan
 
 # The wedding day of the house, for the "Trouwdag" date card (2012-09-11, or 09-11).
 # Leave it out for no card.

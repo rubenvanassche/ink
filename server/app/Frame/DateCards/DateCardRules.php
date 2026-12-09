@@ -2,6 +2,8 @@
 
 namespace App\Frame\DateCards;
 
+use App\Calendar\Actions\GatherBirthdaysAction;
+use App\Calendar\Birthday;
 use App\Frame\DateCards\Rules\AnnualDate;
 use App\Frame\DateCards\Rules\AnyOf;
 use App\Frame\DateCards\Rules\ClockChange;
@@ -32,13 +34,15 @@ use Carbon\CarbonInterface;
  * several days; New Year has two single days, 31 December and 1 January), then weather, then the plain card. Among the one day cards a race beats
  * Easter Sunday, and Easter Sunday and Halloween beat "Uur verzetten".
  *
- * config.yaml adds the personal dates (`birthdays` with `family: true`, `wedding_day`), moves
- * the races and carnival Sunday in a given year (`date_cards.moved`), switches cards off
- * (`date_cards.off`), forces a card on a date (`date_cards.forced`) and sets the weather
- * thresholds (`date_cards.weather`).
+ * config.yaml adds the personal dates (the family birthdays of `birthdays` and of the
+ * contacts' `contacts.family_list`, and `wedding_day`), moves the races and carnival Sunday in
+ * a given year (`date_cards.moved`), switches cards off (`date_cards.off`), forces a card on a
+ * date (`date_cards.forced`) and sets the weather thresholds (`date_cards.weather`).
  */
 class DateCardRules
 {
+    public function __construct(protected GatherBirthdaysAction $gatherBirthdays) {}
+
     /** @return array<int, DateCardRule> highest priority first, without the cards that are off */
     public function all(): array
     {
@@ -111,9 +115,10 @@ class DateCardRules
 
     protected function familyBirthdays(): Occasion
     {
-        return new AnyOf(...collect(config('frame.birthdays'))
-            ->filter(fn (array $birthday) => ($birthday['family'] ?? false) === true)
-            ->map(fn (array $birthday) => AnnualDate::fromConfig($birthday['date'], $birthday['name']))
+        return new AnyOf(...$this->gatherBirthdays
+            ->execute()
+            ->filter(fn (Birthday $birthday) => $birthday->family)
+            ->map(fn (Birthday $birthday) => new AnnualDate($birthday->month, $birthday->day, $birthday->name))
             ->values());
     }
 

@@ -34,7 +34,7 @@ class RenderDeviceFrameAction
                 return $target;
             }
 
-            $frame = $this->gatherFrameData->execute($moment, $buttonPress, keepDateCard: true);
+            $frame = $this->gatherFrameData->execute($moment, $buttonPress, forDevice: true);
 
             try {
                 return $this->renderFrame->execute(

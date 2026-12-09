@@ -32,7 +32,7 @@ it('makes a valid file the active configuration', function () use ($valid) {
             'last_hour' => 22,
             'interval_minutes' => 30,
         ])
-        ->and(config('frame.battery'))->toBe(['cutoff_mv' => 3400, 'plausible_min_mv' => 2600])
+        ->and(config('frame.battery'))->toBe(['cutoff_mv' => 3400, 'plausible_min_mv' => 2600, 'widget_below_mv' => 3500, 'full_mv' => 4150])
         ->and(config('frame.storage.keep_weeks'))->toBe(2)
         ->and(app(SlotSchedule::class)->slotsOn(brussels('2026-12-04'))->count())->toBe(33);
 });
@@ -101,11 +101,11 @@ it('refuses unknown keys and suggests the key that was meant', function (string 
     ],
     'a typo at the top level' => [
         'timzone: Europe/Brussels',
-        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, storage, calendars, event_rules, birthdays, wedding_day, date_cards. Did you mean timezone?',
+        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards. Did you mean timezone?',
     ],
     'a key of a later milestone' => [
-        "widgets:\n  uv_from: 6",
-        'Unknown key widgets. Known keys at the top level: timezone, schedule, battery, storage, calendars, event_rules, birthdays, wedding_day, date_cards.',
+        "photos:\n  album: https://example.com",
+        'Unknown key photos. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards.',
     ],
     'a group without keys' => [
         'schedule: 7',
@@ -113,7 +113,7 @@ it('refuses unknown keys and suggests the key that was meant', function (string 
     ],
     'a group as a list' => [
         "battery:\n  - 3300",
-        'battery must hold keys: cutoff_mv, plausible_min_mv.',
+        'battery must hold keys: cutoff_mv, plausible_min_mv, widget_below_mv, full_mv.',
     ],
 ]);
 
@@ -484,4 +484,144 @@ it('explains broken date card settings', function (string $yaml, string $error) 
         "date_cards:\n  weather:\n    hot_abve_degrees: 25",
         'Unknown key date_cards.weather.hot_abve_degrees. Known keys in date_cards.weather: frost_below_degrees, light_rain_mm, rain_mm, heavy_rain_mm, hot_above_degrees, autumn_wind_beaufort. Did you mean hot_above_degrees?',
     ],
+]);
+
+it('reads the location, the weather entities and the widget thresholds', function () {
+    writeConfigFile(<<<'YAML'
+location:
+  latitude: 50.6326
+  longitude: 5.5797
+weather:
+  entity: weather.thuis
+  rain_entity: weather.thuis
+  warning_entity: binary_sensor.thuis_waarschuwing
+  uv_entity: sensor.thuis_uv_index
+  pollen:
+    - plant: gras
+      entity: sensor.thuis_graspollen
+  max_age_minutes: 120
+widgets:
+  wind:
+    from_beaufort: 6
+  uv_index:
+    from_index: 5
+  air_quality:
+    from_index: 81
+  pollen:
+    from_level: zeer hoog
+  tomorrow:
+    from_hour: 16
+  rain:
+    minimum_mm_per_hour: 0.3
+    bar_minutes: 15
+battery:
+  widget_below_mv: 3550
+YAML);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.location'))->toBe(['latitude' => 50.6326, 'longitude' => 5.5797])
+        ->and(config('frame.weather.pollen'))->toBe([['plant' => 'gras', 'entity' => 'sensor.thuis_graspollen']])
+        ->and(config('frame.weather.uv_entity'))->toBe('sensor.thuis_uv_index')
+        ->and(config('frame.widgets.pollen.from_level'))->toBe('zeer hoog')
+        ->and(config('frame.widgets.rain.bar_minutes'))->toBe(15)
+        ->and(config('frame.battery.widget_below_mv'))->toBe(3550);
+});
+
+it('keeps no weather entity and the documented thresholds by default', function () {
+    writeConfigFile('timezone: Europe/Brussels');
+
+    app(ApplyConfigFileAction::class)->execute();
+
+    expect(config('frame.weather.entity'))->toBeNull()
+        ->and(config('frame.weather.pollen'))->toBe([])
+        ->and(config('frame.widgets'))->toBe([
+            'wind' => ['from_beaufort' => 5],
+            'uv_index' => ['from_index' => 6],
+            'air_quality' => ['from_index' => 61],
+            'pollen' => ['from_level' => 'hoog'],
+            'tomorrow' => ['from_hour' => 17],
+            'rain' => ['minimum_mm_per_hour' => 0.1, 'bar_minutes' => 10],
+        ]);
+});
+
+it('refuses a plant twice', function () {
+    writeConfigFile("weather:\n  pollen:\n    - plant: gras\n      entity: sensor.a\n    - plant: gras\n      entity: sensor.b");
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([
+        'plant of item 1 in weather.pollen "gras" appears twice.',
+        'plant of item 2 in weather.pollen "gras" appears twice.',
+    ]);
+});
+
+it('explains broken weather settings', function (string $yaml, string $error) {
+    writeConfigFile($yaml);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([$error]);
+})->with([
+    'a sensor as the weather entity' => [
+        "weather:\n  entity: sensor.thuis",
+        'weather.entity must be a weather entity such as weather.thuis, not "sensor.thuis".',
+    ],
+    'a sensor as the warning entity' => [
+        "weather:\n  warning_entity: sensor.thuis_waarschuwing",
+        'weather.warning_entity must be a binary sensor such as binary_sensor.thuis_waarschuwing, not "sensor.thuis_waarschuwing".',
+    ],
+    'an unknown plant' => [
+        "weather:\n  pollen:\n    - plant: wilg\n      entity: sensor.thuis_wilgenpollen",
+        'plant of item 1 in weather.pollen must be one of els, es, berk, gras, hazelaar, bijvoet, eik, not "wilg".',
+    ],
+    'a latitude out of range' => [
+        "location:\n  latitude: 95\n  longitude: 4.35",
+        'location.latitude must be between -90 and 90, not 95.',
+    ],
+    'an unknown pollen level' => [
+        "widgets:\n  pollen:\n    from_level: high",
+        'widgets.pollen.from_level must be one of laag, matig, hoog, zeer hoog, not "high".',
+    ],
+    'a bar length the widget cannot draw' => [
+        "widgets:\n  rain:\n    bar_minutes: 5",
+        'widgets.rain.bar_minutes must be one of 10, 15, not "5".',
+    ],
+    'a full battery below the cutoff' => [
+        "battery:\n  full_mv: 3200",
+        'battery.full_mv must be higher than battery.cutoff_mv.',
+    ],
+]);
+
+it('reads the contact lists and the labels', function () {
+    writeConfigFile(<<<'YAML'
+contacts:
+  list: Ink
+  family_list: Ink Gezin
+  labels:
+    - contact: Jan Peeters
+      label: Nonkel Jan
+YAML);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.contacts.list'))->toBe('Ink')
+        ->and(config('frame.contacts.family_list'))->toBe('Ink Gezin')
+        ->and(config('frame.contacts.labels'))->toBe([['contact' => 'Jan Peeters', 'label' => 'Nonkel Jan']]);
+});
+
+it('keeps no contact lists as the default', function () {
+    writeConfigFile("timezone: Europe/Brussels\n");
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.contacts'))->toBe(['list' => null, 'family_list' => null, 'labels' => []]);
+});
+
+it('explains broken contact settings', function (string $yaml, string $error) {
+    writeConfigFile($yaml);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toContain($error);
+})->with([
+    'a list name as a number' => ["contacts:\n  list: 5", 'contacts.list must be text.'],
+    'the same list twice' => ["contacts:\n  list: Ink\n  family_list: Ink", 'contacts.family_list must be another list than contacts.list. Someone in the family list shows with the cake anyway.'],
+    'a label without a contact' => ["contacts:\n  labels:\n    - label: Nonkel Jan", 'contact of item 1 in contacts.labels needs a value.'],
+    'a label without a label' => ["contacts:\n  labels:\n    - contact: Jan Peeters", 'label of item 1 in contacts.labels needs a value.'],
+    'a label that is too long' => ["contacts:\n  labels:\n    - contact: Jan Peeters\n      label: ".str_repeat('a', 41), 'label of item 1 in contacts.labels must be at most 40 characters.'],
+    'one contact twice' => ["contacts:\n  labels:\n    - contact: Jan Peeters\n      label: Jan\n    - contact: jan peeters\n      label: Nonkel Jan", 'contact of item 2 in contacts.labels "jan peeters" appears twice.'],
+    'a typo in an item' => ["contacts:\n  labels:\n    - contact: Jan Peeters\n      lable: Nonkel Jan", 'Unknown key lable in item 1 of contacts.labels. Known keys: contact, label. Did you mean label?'],
+    'a typo in the group' => ["contacts:\n  family: Ink Gezin", 'Unknown key contacts.family. Known keys in contacts: list, family_list, labels.'],
 ]);

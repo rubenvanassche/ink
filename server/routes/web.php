@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BandsController;
 use App\Http\Controllers\CatalogueController;
 use App\Http\Controllers\ColourChartController;
 use App\Http\Controllers\DateCardSheetController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\DesignImagesController;
 use App\Http\Controllers\FramesController;
 use App\Http\Controllers\IconSheetController;
 use App\Http\Controllers\InkOptionsController;
+use App\Http\Controllers\PreviewBandsController;
 use App\Http\Controllers\PreviewCatalogueController;
 use App\Http\Controllers\PreviewColourChartController;
 use App\Http\Controllers\PreviewDateCardsController;
@@ -42,6 +44,8 @@ Route::get('/date-card-sheet', [DateCardSheetController::class, 'show'])->name('
 
 Route::get('/date-card-year', [DateCardYearController::class, 'show'])->name('dateCardYear');
 
+Route::get('/bands', [BandsController::class, 'index'])->name('bands');
+
 Route::get('/scenario-photos/{path}', [ScenarioPhotosController::class, 'show'])
     ->where('path', '.*')
     ->name('scenarioPhotos.show');
@@ -58,6 +62,7 @@ Route::prefix('preview')->name('preview.')->group(function () {
     Route::get('/device-log', [PreviewDeviceRequestsController::class, 'index'])->name('deviceRequests.index');
     Route::get('/time-travel', [PreviewTimeTravelController::class, 'show'])->name('timeTravel.show');
     Route::get('/year', [PreviewYearController::class, 'show'])->name('year.show');
+    Route::get('/bands', [PreviewBandsController::class, 'index'])->name('bands.index');
     Route::post('/renders', [RendersController::class, 'store'])->name('renders.store');
     Route::get('/files/{path}', [RenderedFilesController::class, 'show'])->where('path', '.*')->name('files.show');
     Route::get('/design/{name}', [DesignImagesController::class, 'show'])->name('design.show');

@@ -124,6 +124,14 @@ body { overflow: hidden; }
 .bars i.hi { opacity: 1; }
 
 /*
+ * Twelve bars of 10 minutes cannot fill the 172 pixels of the widget in whole pixels with the
+ * gap of 4, so they are 10 pixels wide and centred (164 pixels), and the scale below takes the
+ * same width, so its labels line up with the first and the last bar.
+ */
+.bars.twelve, .bars.twelve + .scale { width: 164px; align-self: center; }
+.bars.twelve i { flex: none; width: 10px; }
+
+/*
  * Date card. Every card is 192 pixels high, ordinary or special, so the card never changes the
  * height of the band. An ordinary day centres its text. A decorated card (.dc) draws whole
  * pixels from App\Frame\DateCards and puts its text on the left. Positions are in pixels of

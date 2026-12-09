@@ -2,6 +2,7 @@
 
 namespace App\Frame\Data;
 
+use App\Weather\WeatherReport;
 use Carbon\CarbonImmutable;
 use Spatie\LaravelData\Data;
 
@@ -11,6 +12,8 @@ class FrameData extends Data
      * @param  array<int, WidgetData>  $widgets
      * @param  array<int, DayData>  $days
      * @param  array<int, LegendItemData>  $legend
+     * @param  array<int, WidgetCandidateData>  $candidates  every widget that wanted a column, ranked (live frames only)
+     * @param  ?WeatherReport  $weatherReport  the weather the widgets and the date card read (live frames only)
      */
     public function __construct(
         public string $slug,
@@ -21,6 +24,8 @@ class FrameData extends Data
         public array $widgets,
         public array $days,
         public array $legend,
+        public array $candidates = [],
+        public ?WeatherReport $weatherReport = null,
     ) {}
 
     public function photoPath(): string

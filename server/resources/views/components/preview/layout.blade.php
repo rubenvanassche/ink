@@ -39,6 +39,7 @@
         <a href="{{ route('preview.index') }}">Index</a>
         <a href="{{ route('preview.timeTravel.show') }}">Time travel</a>
         <a href="{{ route('preview.year.show') }}">Year</a>
+        <a href="{{ route('preview.bands.index') }}">Bands</a>
         <a href="{{ route('preview.options.index') }}">Ink options</a>
         <a href="{{ route('preview.catalogue.show') }}">Catalogue</a>
         <a href="{{ route('preview.colourChart.show') }}">Colour chart</a>

@@ -48,11 +48,11 @@ it('follows the European Air Quality Index, with fair and moderate both yellow',
     [101, WidgetAccent::Violet],
 ]);
 
-it('follows the pollen level', function (PollenLevel $level, WidgetAccent $accent) {
+it('follows the pollen level in the colours of the KMI', function (PollenLevel $level, WidgetAccent $accent) {
     expect(WidgetAccent::fromPollenLevel($level))->toBe($accent);
 })->with([
-    [PollenLevel::Low, WidgetAccent::Green],
-    [PollenLevel::Moderate, WidgetAccent::Yellow],
-    [PollenLevel::High, WidgetAccent::Orange],
-    [PollenLevel::VeryHigh, WidgetAccent::Red],
+    [PollenLevel::Low, WidgetAccent::Yellow],
+    [PollenLevel::Moderate, WidgetAccent::Orange],
+    [PollenLevel::High, WidgetAccent::Red],
+    [PollenLevel::VeryHigh, WidgetAccent::Violet],
 ]);

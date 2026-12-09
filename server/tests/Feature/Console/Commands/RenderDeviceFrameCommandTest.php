@@ -2,9 +2,11 @@
 
 use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
+use App\Weather\WeatherReport;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\Support\FakeChrome;
 
 uses(RefreshDatabase::class);
@@ -105,4 +107,28 @@ it('runs every minute in the scheduler', function () {
     expect($event)->not->toBeNull()
         ->and($event->expression)->toBe('* * * * *')
         ->and($event->withoutOverlapping)->toBeTrue();
+});
+
+it('renders a device frame with the weather of an invented situation, and keeps the stored weather', function () {
+    $this->travelTo(brussels('2027-02-18 15:55'));
+
+    $kept = (new WeatherReport(brussels('2027-02-18 15:50')))->toJson();
+
+    Cache::forever('weather:report', $kept);
+
+    $this->artisan('render-device-frame', ['slot' => '2027-02-18 16:00', '--weather' => 'storm'])
+        ->expectsOutputToContain('Using the invented weather of `storm` instead of Home Assistant.')
+        ->assertSuccessful();
+
+    $snapshot = RenderedFrame::forDeviceSlot(brussels('2027-02-18 16:00'))->snapshot();
+
+    expect(collect($snapshot->widgets)->pluck('title')->all())->toBe(['Weer', 'Opgelet', 'Regen', 'Wind'])
+        ->and($snapshot->weatherReport->current->windGust)->toBe(110.0)
+        ->and(Cache::get('weather:report'))->toBe($kept);
+});
+
+it('refuses an unknown situation', function () {
+    $this->artisan('render-device-frame', ['slot' => 'next', '--weather' => 'tornado'])
+        ->expectsOutputToContain('Unknown situation `tornado`. Known: hittegolf, storm')
+        ->assertFailed();
 });

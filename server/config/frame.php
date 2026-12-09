@@ -36,6 +36,63 @@ return [
     'battery' => [
         'cutoff_mv' => 3300,
         'plausible_min_mv' => 2500,
+        'widget_below_mv' => 3500,
+        'full_mv' => 4150,
+    ],
+
+    /*
+     * The place of the house, for sunrise, sunset and daylight. The default is the centre of
+     * Brussels.
+     */
+    'location' => [
+        'latitude' => 50.8467,
+        'longitude' => 4.3525,
+    ],
+
+    /*
+     * The weather comes from Home Assistant (App\HomeAssistant\HomeAssistantWeather).
+     *
+     * - `entity`: the weather entity with the current weather and the hourly and daily forecast.
+     * - `rain_entity`: a weather entity of the irm_kmi integration, for the rain radar of the
+     *   next hours (its `irm_kmi.get_forecasts_radar` service).
+     * - `warning_entity`: the warning binary sensor of the irm_kmi integration.
+     * - `uv_entity`: a weather entity whose hourly forecast has a UV index, or a sensor with the
+     *   UV index now.
+     * - `pollen`: a pollen sensor of the irm_kmi integration per plant: `plant` and `entity`.
+     * - `max_age_minutes`: older weather counts as no weather.
+     */
+    'weather' => [
+        'entity' => null,
+        'rain_entity' => null,
+        'warning_entity' => null,
+        'uv_entity' => null,
+        'pollen' => [],
+        'max_age_minutes' => 180,
+    ],
+
+    /*
+     * When a widget appears in the band (docs/ARCHITECTURE.md section 10).
+     */
+    'widgets' => [
+        'wind' => [
+            'from_beaufort' => 5,
+        ],
+        'uv_index' => [
+            'from_index' => 6,
+        ],
+        'air_quality' => [
+            'from_index' => 61,
+        ],
+        'pollen' => [
+            'from_level' => 'hoog',
+        ],
+        'tomorrow' => [
+            'from_hour' => 17,
+        ],
+        'rain' => [
+            'minimum_mm_per_hour' => 0.1,
+            'bar_minutes' => 10,
+        ],
     ],
 
     /*
@@ -63,6 +120,21 @@ return [
      * "Verjaardag in huis" date card.
      */
     'birthdays' => [],
+
+    /*
+     * The birthdays of the iCloud contacts (App\Contacts\ICloudContacts), next to `birthdays`.
+     *
+     * - `list`: the name of the list (a group in Contacts) whose members show with the cake.
+     * - `family_list`: the name of the list of the people who live in the house: they show
+     *   with the cake and get the "Verjaardag in huis" date card.
+     * - `labels`: another name for a contact than its first name: `contact` (the full name as
+     *   Contacts shows it) and `label`.
+     */
+    'contacts' => [
+        'list' => null,
+        'family_list' => null,
+        'labels' => [],
+    ],
 
     /*
      * The wedding day of the house for the "Trouwdag" date card (`2012-09-11`, or `09-11`).

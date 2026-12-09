@@ -27,7 +27,7 @@
             @break
         @case(WidgetLayout::Rain)
             <span class="wv2" data-fit>{{ $widget->value }}</span>
-            <div class="bars">
+            <div @class(['bars', 'twelve' => count($widget->rain->bars) === 12])>
                 @foreach($widget->rain->bars as $bar)
                     <i @class(['hi' => $bar->high]) style="height: {{ $bar->height }}px"></i>
                 @endforeach

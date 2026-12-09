@@ -45,6 +45,24 @@ return [
         'timeout' => (int) env('HOME_ASSISTANT_TIMEOUT', 30),
     ],
 
+    /*
+     * The birthdays of the iCloud contacts, read over CardDAV with an Apple ID and an
+     * app-specific password per account. Account 1 is ICLOUD_1_USERNAME and
+     * ICLOUD_1_APP_PASSWORD, account 2 is ICLOUD_2_USERNAME and ICLOUD_2_APP_PASSWORD, and so on
+     * up to 9. A number without either variable is no account.
+     */
+    'icloud' => [
+        'timeout' => (int) env('ICLOUD_TIMEOUT', 30),
+        'accounts' => array_values(array_filter(
+            array_map(fn (int $number) => [
+                'number' => $number,
+                'username' => env("ICLOUD_{$number}_USERNAME"),
+                'app_password' => env("ICLOUD_{$number}_APP_PASSWORD"),
+            ], range(1, 9)),
+            fn (array $account) => filled($account['username']) || filled($account['app_password']),
+        )),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -99,26 +99,40 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 
 ## Milestone 6: weather and widgets
 
-**Build**
+The weather comes from Home Assistant, not from Open-Meteo, Buienradar and MeteoAlarm (`docs/ARCHITECTURE.md` section 2).
 
-* Tests of the Buienradar endpoint and the MeteoAlarm feed.
-* Open-Meteo forecast, air quality and pollen. Sun, moon and daylight calculations.
-* The widget interface, all widgets that need no Home Assistant, scoring, the stability bonus, fixed column order and empty values.
-* Options for the two hour rain widget.
-* The lower bounds of the "Zonkracht" widget (UV index 6 today) and the "Luchtkwaliteit" widget (bad days today) as values in `config.yaml`, and the pollen thresholds per plant. The icon colours already cover the whole scales.
-* Replay of stored snapshots in the time travel page.
-* Tests for scoring.
+**Build** (done)
+
+* `php artisan inspect-home-assistant-weather`, which lists what Home Assistant offers for the weather and writes the raw answers to `storage/`. Run against Ruben's Home Assistant: the KMI integration (`irm_kmi` 0.3.4) gives the current weather, the hourly and daily forecast, the rain radar, the warnings and the pollen; Met.no gives the UV index; nothing gives air quality.
+* The weather model (`App\Weather`), the source interface with a fake source and the Home Assistant source, which keeps every assumption about the answers in one class. The last good answer stays in use for 3 hours.
+* Sun, moon and daylight calculated on the server, checked against published values for Brussels.
+* A provider per widget, the scores, the stability bonus, the fixed column order and the empty values (`docs/ARCHITECTURE.md` section 10). Afval and Boodschappen wait for milestone 7, Vanavond stays unconnected. Batterij uses a voltage bound as a placeholder for battery step 1 until milestone 10.
+* The thresholds as values in `config.yaml` (`widgets`), with the entities (`weather`) and the location (`location`). The pollen levels per plant come from the KMI, so no thresholds per plant are needed.
+* Two options for the two hour rain widget: 12 bars of 10 minutes (the default, chosen after review) or 8 bars of 15 minutes.
+* After review: pollen takes the KMI colours (laag yellow, matig orange, hoog red, zeer hoog violet).
+* The forecast of the day for the date card of the first device render.
+* Device frames store the weather and every candidate with its score in their snapshot. The time travel page replays the stored device frame of a moment, and builds other moments without weather.
+* The bands page with invented weather situations and the scores of every candidate, and `render-device-frame --weather=<situation>`.
+* The weather status on the preview index.
+* Tests for scoring, every widget, the Home Assistant answers, the sun and the moon.
 
 **You see**
 
 * Real weather on the frame.
-* Scenarios that show each widget, and the band choosing between them.
+* The bands page: every widget, and the band choosing between them.
+* The time travel page replaying a stored device frame with its scores.
+
+**Still open**
+
+* A real KMI warning, to confirm the shape of the warnings (`docs/ARCHITECTURE.md` section 17).
+* Air quality: the "Lucht" widget stays out of real data until an air quality integration is added to Home Assistant. No Open-Meteo.
 
 ## Milestone 7: Home Assistant
 
 **Build**
 
-* A lookup of the entities for groceries and garbage. The connection with the access token exists since milestone 4 (`App\HomeAssistant\HomeAssistantClient`).
+* A lookup of the entities for groceries and garbage. The connection with the access token exists since milestone 4 (`App\HomeAssistant\HomeAssistantClient`), with service calls and templates since milestone 6. `inspect-home-assistant-weather` shows how such a lookup can list entities with the integration that made them.
+* The providers of "Afval" and "Boodschappen" for the band (`App\Frame\Widgets\Providers`); their columns already exist in the fixed order.
 * The "Boodschappen" widget with its minimum and maximum.
 * The "Afval" widgets from the collection dates.
 * Notifications for a silent device and for the battery.
@@ -217,6 +231,7 @@ The first firmware on the board is the open source Tesserae firmware, not ours (
 * The "Vanavond" widget, when the menu app exists.
 * A rule that skips photos with small faces.
 * A setup page on the device for Wi-Fi.
-* Buienradar or KMI as a second forecast source.
+* An air quality integration in Home Assistant for the "Lucht" widget.
+* A second forecast source for when Home Assistant is down.
 * A five week calendar variant.
 * The ideas from the brief that were never designed: cycling weather, solar yield, indoor temperature, photo caption, guest Wi-Fi code.

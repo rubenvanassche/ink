@@ -431,7 +431,7 @@
         "icon": "umbrella",
         "title": "Regen",
         "layout": "rain",
-        "value": "15 – 17 u",
+        "value": "15:30\u00a0\u2013\u2060\u00a016:40",
         "sub": null,
         "lines": null,
         "sun": null,
@@ -446,19 +446,35 @@
               "high": false
             },
             {
-              "height": 8,
+              "height": 5,
               "high": false
             },
             {
-              "height": 24,
+              "height": 10,
+              "high": false
+            },
+            {
+              "height": 15,
+              "high": false
+            },
+            {
+              "height": 22,
               "high": true
             },
             {
-              "height": 32,
+              "height": 25,
               "high": true
             },
             {
-              "height": 12,
+              "height": 19,
+              "high": true
+            },
+            {
+              "height": 13,
+              "high": false
+            },
+            {
+              "height": 8,
               "high": false
             },
             {
@@ -470,12 +486,12 @@
               "high": false
             }
           ],
-          "from": "11 u",
-          "to": "20 u"
+          "from": "15\u00a0u",
+          "to": "17\u00a0u"
         }
       },
       "title": "Regen",
-      "caption": "bij regen in de volgende 9 uur"
+      "caption": "bij regen in de volgende 2 uur"
     },
     {
       "widget": {
@@ -800,7 +816,7 @@
         "pollenLevel": "laag"
       },
       "title": "Pollen, laag",
-      "caption": "groen"
+      "caption": "geel, zoals het KMI"
     },
     {
       "widget": {
@@ -815,7 +831,7 @@
         "pollenLevel": "matig"
       },
       "title": "Pollen, matig",
-      "caption": "geel"
+      "caption": "oranje"
     },
     {
       "widget": {
@@ -830,7 +846,7 @@
         "pollenLevel": "hoog"
       },
       "title": "Pollen, hoog",
-      "caption": "oranje; in het seizoen, alleen bij hoog"
+      "caption": "rood; in het seizoen, alleen bij hoog"
     },
     {
       "widget": {
@@ -845,7 +861,7 @@
         "pollenLevel": "zeer hoog"
       },
       "title": "Pollen, zeer hoog",
-      "caption": "rood"
+      "caption": "violet"
     },
     {
       "widget": {

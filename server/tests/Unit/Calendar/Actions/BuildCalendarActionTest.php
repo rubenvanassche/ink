@@ -194,6 +194,20 @@ it('shows the birthdays of config.yaml, with and without a birth year', function
         ->and($days['2027-01-21']->birthday)->toBeNull();
 });
 
+it('shows the birthdays of the contacts next to those of config.yaml, the same person once', function () {
+    iCloudAccounts(1);
+
+    config(['frame.birthdays' => [['name' => 'Oma', 'date' => '1950-01-20']]]);
+
+    storeContactBirthday(1, 'Maria Claes', '1950-01-20', firstName: 'Oma');
+    storeContactBirthday(1, 'Geert Wouters', '01-24');
+
+    $days = buildDays('2027-01-14 07:00');
+
+    expect($days['2027-01-20']->birthday)->toBe('Oma')
+        ->and($days['2027-01-24']->birthday)->toBe('Geert');
+});
+
 it('shows a birthday on 29 February on 28 February in other years', function () {
     config(['frame.birthdays' => [['name' => 'Schrikkel', 'date' => '2004-02-29']]]);
 

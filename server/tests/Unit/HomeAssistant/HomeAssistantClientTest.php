@@ -92,3 +92,40 @@ it('tries a request once', function () {
 
     Http::assertSentCount(1);
 });
+
+it('calls a service that returns data with return_response', function () {
+    Http::fake(['ha.test:8123/api/services/weather/get_forecasts*' => Http::response(['changed_states' => [], 'service_response' => ['weather.thuis' => ['forecast' => []]]])]);
+
+    $answer = homeAssistant()->callService('weather', 'get_forecasts', ['entity_id' => 'weather.thuis', 'type' => 'hourly'], returnResponse: true);
+
+    expect($answer['service_response'])->toBe(['weather.thuis' => ['forecast' => []]]);
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+        && $request->url() === 'http://ha.test:8123/api/services/weather/get_forecasts?return_response'
+        && $request->body() === '{"entity_id":"weather.thuis","type":"hourly"}'
+        && $request->hasHeader('Authorization', 'Bearer secret-token'));
+});
+
+it('calls a service without data with an empty JSON object', function () {
+    Http::fake(['*' => Http::response([])]);
+
+    homeAssistant()->callService('homeassistant', 'check_config');
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'http://ha.test:8123/api/services/homeassistant/check_config'
+        && $request->body() === '{}');
+});
+
+it('renders a template and returns its text', function () {
+    Http::fake(['ha.test:8123/api/template' => Http::response('{"weather.thuis": "irm_kmi"}')]);
+
+    expect(homeAssistant()->callTemplate("{{ integration_entities('irm_kmi') }}"))->toBe('{"weather.thuis": "irm_kmi"}');
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request['template'] === "{{ integration_entities('irm_kmi') }}");
+});
+
+it('reports a failed service call with its status, without the token', function () {
+    Http::fake(['*' => Http::response('', 400)]);
+
+    expect(fn () => homeAssistant()->callService('weather', 'get_forecasts', ['entity_id' => 'weather.thuis']))
+        ->toThrow(HomeAssistantException::class, 'Home Assistant answered HTTP 400 for /api/services/weather/get_forecasts.');
+});

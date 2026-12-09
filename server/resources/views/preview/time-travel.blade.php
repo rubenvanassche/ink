@@ -2,9 +2,12 @@
     <h1>Time travel</h1>
     <p class="muted">
         The frame for {{ $moment->format('l j F Y, H:00') }} ({{ $moment->timezone->getName() }}).
-        The calendar comes from the stored events, the public holidays and the birthdays of config.yaml.
-        The date card is the card a device frame stored for that day, or else the card the rules give (without weather until milestone 6); this page never stores one.
-        The photo and the widgets are still fake.
+        @if($replayed)
+            This replays the device frame <code>{{ $replayed->directory }}</code>, the one the panel showed at that moment, from its stored snapshot: calendar, date card, weather and widgets exactly as they were.
+        @else
+            No device frame covers this moment, so the page builds it: the calendar from the stored events, the public holidays and the birthdays of config.yaml, the date card a device frame stored for that day or else the card the rules give without weather (this page never stores one), and no weather, so Weer shows empty values and only the widgets that need no weather appear.
+            The photo is still fake.
+        @endif
     </p>
 
     <form class="inline" method="get" action="{{ route('preview.timeTravel.show') }}" style="margin-bottom: 16px;">
@@ -24,6 +27,9 @@
     @foreach($notes as $note)
         <p class="note">{{ $note }}</p>
     @endforeach
+
+    <h2>The band</h2>
+    <x-preview.candidates :candidates="$frame->candidates" :weather="$frame->weatherReport" />
 
     <h2>1:1 viewer</h2>
     <x-preview.viewer

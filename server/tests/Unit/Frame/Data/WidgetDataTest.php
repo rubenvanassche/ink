@@ -24,7 +24,7 @@ it('colours the icon by the pollen level', function () {
     $widget = WidgetData::from(['icon' => 'pollen', 'title' => 'Pollen', 'layout' => 'text', 'value' => 'Gras: zeer hoog', 'pollenLevel' => 'zeer hoog']);
 
     expect($widget->pollenLevel)->toBe(PollenLevel::VeryHigh)
-        ->and($widget->accent)->toBe(WidgetAccent::Red);
+        ->and($widget->accent)->toBe(WidgetAccent::Violet);
 });
 
 it('leaves widgets without a UV index alone', function () {

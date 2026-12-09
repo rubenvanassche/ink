@@ -3,8 +3,12 @@
 use App\Frame\Scenarios\ScenarioRepository;
 use App\Models\Calendar;
 use App\Models\CalendarEvent;
+use App\Models\ContactAccount;
 use App\Models\DeviceRequest;
+use App\Weather\CurrentWeather;
+use App\Weather\WeatherReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -199,4 +203,95 @@ YAML);
     $this->get(route('preview.index'))
         ->assertSeeInOrder(['Kind', '(green)', 'calendar.kind', '<td class="bad">Never</td>', 'None'], false)
         ->assertSeeInOrder(['Kind', '(green)', 'calendar.sportclub', '<td class="bad">Never</td>', '<td class="bad">'], false);
+});
+
+it('shows the last weather answer, its problems and the last error', function () {
+    config(['frame.weather.entity' => 'weather.thuis']);
+
+    Cache::forever('weather:report', (new WeatherReport(
+        now()->toImmutable(),
+        new CurrentWeather(7.4),
+        problems: ['Rain radar: Home Assistant answered HTTP 500.'],
+    ))->toJson());
+    Cache::forever('weather:error', ['message' => 'Home Assistant at http://ha.test cannot be reached: timeout', 'at' => now()->toIso8601String()]);
+
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSee('weather.thuis')
+        ->assertSee('7°, 0 hours, 0 days, rain radar unknown, warnings unknown, pollen unknown')
+        ->assertSee('Rain radar: Home Assistant answered HTTP 500.')
+        ->assertSee('Home Assistant at http://ha.test cannot be reached: timeout');
+});
+
+it('says when no weather entity is set', function () {
+    $this->get(route('preview.index'))
+        ->assertSee('weather.entity is not set in config.yaml, so the frame has no weather.')
+        ->assertSee('None yet');
+});
+
+it('shows every iCloud account with its birthdays, the last successful sync and the last error', function () {
+    $this->travelTo(brussels('2026-12-10 09:00'));
+
+    writeConfigFile("contacts:\n  list: Ink\n  family_list: Ink Gezin\nbirthdays:\n  - name: Oma\n    date: 01-20\n");
+
+    config(['services.icloud.accounts' => [
+        ['number' => 1, 'username' => 'person1@example.com', 'app_password' => 'abcd-efgh-ijkl-mno1'],
+        ['number' => 2, 'username' => 'person2@example.com', 'app_password' => 'abcd-efgh-ijkl-mno2'],
+        ['number' => 3, 'username' => 'person3@example.com', 'app_password' => null],
+    ]]);
+
+    storeContactBirthday(1, 'Jan Peeters', '02-18');
+    storeContactBirthday(1, 'Lotte Janssens', '2016-06-12', family: true);
+
+    ContactAccount::query()->where('number', 1)->update([
+        'cards_with_birthday' => 81,
+        'list_members' => 48,
+        'list_birthdays' => 37,
+        'family_list_members' => 2,
+        'family_list_birthdays' => 2,
+        'synced_at' => brussels('2026-12-10 04:00')->utc(),
+        'changed_at' => brussels('2026-12-09 04:00')->utc(),
+        'failed_at' => brussels('2026-12-08 04:00')->utc(),
+        'error' => 'iCloud answered HTTP 503 when asked for the cards with a birthday.',
+    ]);
+
+    ContactAccount::query()->create([
+        'number' => 2,
+        'username_hash' => 'x',
+        'failed_at' => brussels('2026-12-10 04:00')->utc(),
+        'error' => 'iCloud refused the app-specific password (HTTP 401). It may have been revoked, or the Apple ID is wrong. Make a new app-specific password at account.apple.com and set ICLOUD_2_APP_PASSWORD.',
+    ]);
+
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSeeInOrder(['Weather', 'Contacts', 'Frames'])
+        ->assertSee('the members of the list <b>Ink</b> show with the cake', false)
+        ->assertSee('The 1 birthdays under <code>birthdays:</code> in config.yaml show as well', false)
+        ->assertSeeInOrder(['Account 1', '<td>2</td>', '81 contacts with a birthday. Ink: 48 members, 37 with a birthday. Ink Gezin: 2 members, 2 with a birthday.', 'Thu 10 Dec 2026 04:00 (5 hours ago), last change stored 9 Dec 2026 04:00', '>Tue 8 Dec 2026 04:00: iCloud answered HTTP 503 when asked for the cards with a birthday.</td>'], false)
+        ->assertDontSee('<td class="bad">Tue 8 Dec 2026', false)
+        ->assertSeeInOrder(['Account 2', '<td>0</td>', 'Nothing yet', '<td class="bad">Never</td>', '<td class="bad">Thu 10 Dec 2026 04:00: iCloud refused the app-specific password (HTTP 401). It may have been revoked'], false)
+        ->assertSeeInOrder(['Account 3', '<td class="bad" colspan="4">ICLOUD_3_APP_PASSWORD is not set.</td>'], false)
+        ->assertDontSee('person1@example.com')
+        ->assertDontSee('abcd-efgh')
+        ->assertDontSee('Jan Peeters')
+        ->assertDontSee('Lotte');
+});
+
+it('says when no iCloud account or no list is set', function () {
+    writeConfigFile('');
+
+    $this->get(route('preview.index'))
+        ->assertSee('No iCloud account is set, so the birthdays come from config.yaml only.')
+        ->assertSee('contacts.list is not set in config.yaml.')
+        ->assertSee('contacts.family_list is not set in config.yaml.');
+});
+
+it('says when the contact tables are missing instead of failing', function () {
+    iCloudAccounts(1);
+
+    DB::statement('drop table contact_birthdays');
+
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSee('The database is not ready, so the contacts cannot be shown.');
 });
