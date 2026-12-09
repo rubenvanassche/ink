@@ -55,14 +55,34 @@ return [
     ],
 
     /*
-     * Photo dithering. "contrast" is the slope of the lightness S curve in the mid tones
-     * (1 is none); it rolls off softly at both ends, so highlights never clip. "saturation"
-     * scales Oklab chroma before colours outside the inks' gamut lose chroma at constant hue.
-     * "chroma_weight" above 1 makes the ink choice care more about colour than lightness.
+     * Photo dithering, see docs/ARCHITECTURE.md section 6.
+     *
+     * "contrast" is the slope of the lightness S curve in the mid tones (1 is none); it rolls
+     * off softly at both ends, so highlights never clip. "saturation" scales Oklab chroma
+     * before colours outside the inks' gamut lose chroma at constant hue.
+     *
+     * "midtone_lift" is the Oklab lightness added at lightness 2/3, less towards black and
+     * white. It brings skin up to where white, red and yellow ink mix it without dark dots.
+     * Colours that already use a large share of the chroma the inks reach at their hue (their
+     * "cusp") are not lifted, because a lighter red or green is only a paler one: the full lift
+     * below "lift_full_below_cusp_share", none above "lift_none_above_cusp_share".
+     *
+     * A coloured ink whose hue lies more than "opposite_hue_angle" degrees from the hue of the
+     * target is left out of its mix when the other inks can mix it (no green dots in skin, no
+     * red dots in a meadow). Targets with less chroma than "opposed_ink_minimum_chroma" have no
+     * reliable hue and may use every ink.
+     *
+     * "chroma_weight" above 1 makes the ink choice per pixel care more about colour than
+     * lightness.
      */
     'dither' => [
         'contrast' => 1.15,
         'saturation' => 1.15,
+        'midtone_lift' => 0.2,
+        'lift_full_below_cusp_share' => 0.6,
+        'lift_none_above_cusp_share' => 1.2,
+        'opposite_hue_angle' => 90,
+        'opposed_ink_minimum_chroma' => 0.02,
         'chroma_weight' => 2.0,
     ],
 

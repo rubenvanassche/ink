@@ -34,3 +34,12 @@ it('keeps the exact linear value of an ink that is brighter than the white ink i
     expect($adapted->srgb[Ink::Yellow->index()][0])->toBe(255)
         ->and($adapted->linear[Ink::Yellow->index()][0])->toBeGreaterThan(1.1);
 });
+
+it('keeps only the chosen inks under their own index', function () {
+    $palette = InkPalette::measured()->adaptedToWhite();
+
+    $only = $palette->only([Ink::White->index(), Ink::Red->index()]);
+
+    expect(array_keys($only->linear))->toBe([Ink::White->index(), Ink::Red->index()])
+        ->and($only->linear[Ink::Red->index()])->toBe($palette->linear[Ink::Red->index()]);
+});

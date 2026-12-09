@@ -77,11 +77,37 @@ it('dithers pure black to black ink', function () {
     expect(inkShare($map->pixels, Ink::Black))->toBeGreaterThan(0.98);
 });
 
-it('mixes a mid grey that looks neutral', function () {
+it('mixes a mid grey that looks neutral and lifts it', function () {
     [$lightness, $a, $b] = averageColour(ditherPatch([128, 128, 128]));
 
-    expect($lightness)->toBeBetween(0.55, 0.75)
+    expect($lightness)->toBeBetween(0.7, 0.85)
         ->and(hypot($a, $b))->toBeLessThan(0.01);
+});
+
+it('mixes medium skin from white, red and yellow without green or blue dots', function () {
+    $pixels = ditherPatch([162, 124, 107]);
+    [$lightness, $a, $b] = averageColour($pixels);
+
+    expect(inkShare($pixels, Ink::Green))->toBe(0.0)
+        ->and(inkShare($pixels, Ink::Blue))->toBe(0.0)
+        ->and(inkShare($pixels, Ink::Black))->toBeLessThan(0.05)
+        ->and($lightness)->toBeGreaterThan(0.75)
+        ->and(rad2deg(atan2($b, $a)))->toBeBetween(35.0, 50.0);
+});
+
+it('keeps a meadow green green and free of red dots', function () {
+    $pixels = ditherPatch([116, 142, 94]);
+    [, $a, $b] = averageColour($pixels);
+
+    expect(inkShare($pixels, Ink::Red))->toBe(0.0)
+        ->and(hypot($a, $b))->toBeGreaterThan(0.05)
+        ->and(rad2deg(atan2($b, $a)))->toBeBetween(120.0, 145.0);
+});
+
+it('keeps shadows dark', function () {
+    [$lightness] = averageColour(ditherPatch([40, 40, 40]));
+
+    expect($lightness)->toBeLessThan(0.5);
 });
 
 it('keeps a saturated red red instead of mixing in blue', function () {

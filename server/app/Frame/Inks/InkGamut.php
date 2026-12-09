@@ -11,6 +11,9 @@ final class InkGamut
     /** @var array<int, array{0: float, 1: float, 2: float, 3: float}> outward normal and offset per face */
     private array $faces = [];
 
+    /** @var array<int, array{0: float, 1: float}> cusp per degree of hue */
+    private array $cusps = [];
+
     public function __construct(public readonly InkPalette $inks)
     {
         $points = array_values($inks->linear);
@@ -56,25 +59,24 @@ final class InkGamut
 
     /**
      * Adds a colour offset (Oklab a and b) to the panel grey and, when the inks cannot mix the
-     * result, moves it in a straight line towards a grey until they can. That keeps the hue.
-     * The grey lies halfway between the colour's own lightness and the lightness of the inks
-     * at that hue, so a colour gives up some lightness to keep more of its chroma.
+     * result, moves it in a straight line towards a grey at the lightness of the cusp (the
+     * most colourful mix the inks reach at that hue) until they can. That keeps the hue, and
+     * a colour gives up lightness rather than chroma.
      *
      * @return array{0: float, 1: float, 2: float} linear RGB
      */
     public function fit(float $whiteShare, float $a, float $b): array
     {
         [$lightness, $greyA, $greyB] = $this->neutral($whiteShare);
-        $wanted = [$lightness, $greyA + $a, $greyB + $b];
 
+        $wanted = [$lightness, $greyA + $a, $greyB + $b];
         $linear = Colour::oklabToLinear(...$wanted);
 
         if ($this->contains($linear)) {
             return $linear;
         }
 
-        $inkShare = $this->whiteShareOfInksAt(atan2($b, $a));
-        $anchor = $this->neutral(($whiteShare + $inkShare) / 2);
+        $anchor = [$this->cuspAt(atan2($b, $a))[0], $greyA, $greyB];
 
         $inside = 0.0;
         $outside = 1.0;
@@ -90,43 +92,67 @@ final class InkGamut
         return $this->between($anchor, $wanted, $inside);
     }
 
-    /*
-     * The coloured inks ordered by hue form the rim of the gamut. Between two neighbours the
-     * lightness of the rim is interpolated by hue angle, and expressed as a share of white ink.
+    /**
+     * The most colourful mix of the inks at a hue, found once per degree and interpolated in
+     * between. The cusp is not where the hue lies between two inks: mixes of the yellow and the
+     * green ink are much darker and greyer than both, so the cusp of yellow green lies near the
+     * lightness of the green ink.
+     *
+     * @return array{0: float, 1: float} Oklab lightness and chroma
      */
-    private function whiteShareOfInksAt(float $hue): float
+    public function cuspAt(float $hue): array
     {
-        $rim = [];
-
-        foreach ([Ink::Red, Ink::Yellow, Ink::Green, Ink::Blue] as $ink) {
-            [$lightness, $a, $b] = $this->inks->oklab[$ink->index()];
-
-            $rim[] = [atan2($b, $a), $lightness];
-        }
-
-        usort($rim, fn (array $first, array $second) => $first[0] <=> $second[0]);
-
-        $rim[] = [$rim[0][0] + 2 * M_PI, $rim[0][1]];
-
-        if ($hue < $rim[0][0]) {
-            $hue += 2 * M_PI;
-        }
-
-        $lightness = $rim[0][1];
-
-        for ($i = 1; $i < count($rim); $i++) {
-            if ($hue <= $rim[$i][0]) {
-                [$fromHue, $fromLightness] = $rim[$i - 1];
-                $lightness = $fromLightness + ($rim[$i][1] - $fromLightness) * ($hue - $fromHue) / ($rim[$i][0] - $fromHue);
-
-                break;
+        if ($this->cusps === []) {
+            for ($degree = 0; $degree <= 360; $degree++) {
+                $this->cusps[$degree] = $this->findCusp(deg2rad($degree));
             }
         }
 
-        $black = $this->inks->oklab[Ink::Black->index()][0] ** 3;
-        $white = $this->inks->oklab[Ink::White->index()][0] ** 3;
+        $degree = fmod(rad2deg($hue) + 360, 360);
+        $low = (int) floor($degree);
+        $share = $degree - $low;
 
-        return max(0.0, min(1.0, ($lightness ** 3 - $black) / ($white - $black)));
+        return [
+            $this->cusps[$low][0] + $share * ($this->cusps[$low + 1][0] - $this->cusps[$low][0]),
+            $this->cusps[$low][1] + $share * ($this->cusps[$low + 1][1] - $this->cusps[$low][1]),
+        ];
+    }
+
+    /** @return array{0: float, 1: float} */
+    private function findCusp(float $hue): array
+    {
+        $low = $this->inks->oklab[Ink::Black->index()][0];
+        $high = $this->inks->oklab[Ink::White->index()][0];
+        $ratio = (sqrt(5) - 1) / 2;
+
+        for ($step = 0; $step < 24; $step++) {
+            $first = $high - $ratio * ($high - $low);
+            $second = $low + $ratio * ($high - $low);
+
+            $this->chromaAt($first, $hue) < $this->chromaAt($second, $hue)
+                ? $low = $first
+                : $high = $second;
+        }
+
+        $lightness = ($low + $high) / 2;
+
+        return [$lightness, $this->chromaAt($lightness, $hue)];
+    }
+
+    private function chromaAt(float $lightness, float $hue): float
+    {
+        $inside = 0.0;
+        $outside = 0.4;
+
+        for ($step = 0; $step < 14; $step++) {
+            $chroma = ($inside + $outside) / 2;
+
+            $this->contains(Colour::oklabToLinear($lightness, $chroma * cos($hue), $chroma * sin($hue)))
+                ? $inside = $chroma
+                : $outside = $chroma;
+        }
+
+        return $inside;
     }
 
     /**

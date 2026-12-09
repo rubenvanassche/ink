@@ -63,6 +63,14 @@ final class InkPalette
         return new self($srgb, $linear);
     }
 
+    /** @param array<int, int> $indices */
+    public function only(array $indices): self
+    {
+        $keep = array_flip($indices);
+
+        return new self(array_intersect_key($this->srgb, $keep), array_intersect_key($this->linear, $keep));
+    }
+
     public function nearest(float $lightness, float $a, float $b, float $chromaWeight = 1.0): int
     {
         $nearest = 0;

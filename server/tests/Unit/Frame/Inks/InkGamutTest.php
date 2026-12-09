@@ -59,3 +59,33 @@ it('takes chroma from a colour the inks cannot mix but keeps its hue', function 
         ->and(hypot($fittedA - $greyA, $fittedB - $greyB))->toBeGreaterThan(0.02)->toBeLessThan(0.3)
         ->and(rad2deg(atan2($fittedB - $greyB, $fittedA - $greyA)))->toEqualWithDelta($hue, 4.0);
 })->with([20.0, 60.0, 100.0, 140.0, -100.0]);
+
+it('gives up lightness rather than chroma for a light green', function () {
+    $gamut = measuredGamut();
+    $hue = deg2rad(130.0);
+
+    [$lightness, $a, $b] = Colour::linearToOklab(...$gamut->fit(0.6, 0.1 * cos($hue), 0.1 * sin($hue)));
+
+    expect($lightness)->toBeLessThan($gamut->neutral(0.6)[0])
+        ->and(hypot($a, $b))->toBeGreaterThan(0.5 * $gamut->cuspAt($hue)[1]);
+});
+
+it('finds the most colourful mix at the hue of an ink in that ink', function (Ink $ink) {
+    $gamut = measuredGamut();
+    [$lightness, $a, $b] = $gamut->inks->oklab[$ink->index()];
+
+    [$cuspLightness, $cuspChroma] = $gamut->cuspAt(atan2($b, $a));
+
+    expect($cuspLightness)->toEqualWithDelta($lightness, 0.03)
+        ->and($cuspChroma)->toEqualWithDelta(hypot($a, $b), 0.02);
+})->with([Ink::Red, Ink::Blue, Ink::Green]);
+
+it('puts the cusp of yellow green near the green ink and not halfway to yellow', function () {
+    $gamut = measuredGamut();
+    $yellow = $gamut->inks->oklab[Ink::Yellow->index()];
+    $green = $gamut->inks->oklab[Ink::Green->index()];
+
+    [$lightness] = $gamut->cuspAt(deg2rad(130.0));
+
+    expect($lightness)->toBeLessThan(($yellow[0] + $green[0]) / 2 - 0.05);
+});
