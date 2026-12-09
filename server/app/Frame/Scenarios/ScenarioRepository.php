@@ -2,7 +2,6 @@
 
 namespace App\Frame\Scenarios;
 
-use App\Frame\Data\CatalogueData;
 use App\Frame\Data\DayWeatherData;
 use App\Frame\Data\FrameData;
 use Illuminate\Support\Facades\File;
@@ -20,29 +19,10 @@ class ScenarioRepository
             ->all();
     }
 
-    /**
-     * Samples are extra scenarios that only the ink options page uses, for elements that the
-     * six design scenarios do not show. They are not listed in slugs().
-     *
-     * @return array<int, string>
-     */
-    public function sampleSlugs(): array
-    {
-        return collect(File::glob(resource_path('scenarios/samples/*.json')))
-            ->map(fn (string $path) => pathinfo($path, PATHINFO_FILENAME))
-            ->sort()
-            ->values()
-            ->all();
-    }
-
     public function find(string $slug): FrameData
     {
         if (in_array($slug, $this->slugs(), true)) {
             return FrameData::from($this->read(resource_path("scenarios/{$slug}.json")));
-        }
-
-        if (in_array($slug, $this->sampleSlugs(), true)) {
-            return FrameData::from($this->read(resource_path("scenarios/samples/{$slug}.json")));
         }
 
         throw new NotFoundHttpException("Scenario `{$slug}` does not exist.");
@@ -61,11 +41,6 @@ class ScenarioRepository
         $weather = $this->read(resource_path("scenarios/{$slug}.json"))['weather'] ?? null;
 
         return $weather === null ? null : DayWeatherData::from($weather);
-    }
-
-    public function catalogue(): CatalogueData
-    {
-        return CatalogueData::from($this->read(resource_path('scenarios/catalogue/catalogue.json')));
     }
 
     /** @return array<string, mixed> */

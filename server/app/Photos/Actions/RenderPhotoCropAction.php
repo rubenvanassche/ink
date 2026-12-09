@@ -13,8 +13,7 @@ use App\Photos\FramePhoto;
 /*
  * The crop of a photo as it goes to the frame, dithered at the nominal photo area of 1200 by
  * 690 pixels, for the photo page. The picture is named after the dither cache key, so a new
- * crop, new faces, new dither settings or another photo tuning give a new picture and an
- * unchanged one is reused.
+ * crop, new faces or new dither settings give a new picture and an unchanged one is reused.
  */
 class RenderPhotoCropAction
 {
@@ -24,12 +23,11 @@ class RenderPhotoCropAction
         protected FramePhotoCrops $photoCrops,
     ) {}
 
-    public function execute(FramePhoto $photo, PhotoCrop $crop, ?string $tuning = null): RenderedFrame
+    public function execute(FramePhoto $photo, PhotoCrop $crop): RenderedFrame
     {
-        $tuning ??= config('frame.ink_theme.options.photo_tuning.default');
         $faces = $this->photoCrops->keptFaces($photo->name, $crop);
 
-        $key = $this->ditherPhoto->key($photo->path(), 1200, 690, $crop->rectangle(), $faces, $tuning);
+        $key = $this->ditherPhoto->key($photo->path(), 1200, 690, $crop->rectangle(), $faces);
 
         $rendered = new RenderedFrame("photo-crops/{$key}");
 
@@ -39,7 +37,7 @@ class RenderPhotoCropAction
 
         $rendered->prepare();
 
-        $dithered = $this->ditherPhoto->execute($photo->path(), 1200, 690, $crop->rectangle(), $faces, $tuning);
+        $dithered = $this->ditherPhoto->execute($photo->path(), 1200, 690, $crop->rectangle(), $faces);
 
         $this->writeInkPreview->execute($dithered, $rendered->path('ink-adapted.png'), InkPalette::measured()->adaptedToWhite());
 

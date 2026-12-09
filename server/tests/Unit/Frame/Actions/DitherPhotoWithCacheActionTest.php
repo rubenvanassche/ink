@@ -78,27 +78,28 @@ it('misses the cache for another crop', function () {
     expect($action->key($this->photo, 120, 69, $crop))->not->toBe($action->key($this->photo, 120, 69));
 });
 
-it('misses the cache for another photo tuning or other faces', function () {
+it('misses the cache for other dither settings or other faces', function () {
     $action = app(DitherPhotoWithCacheAction::class);
     $face = new Face(0.4, 0.3, 0.1, 0.1, 0.9);
 
     $keys = [
-        $action->key($this->photo, 120, 69, tuning: 'plain'),
         $action->key($this->photo, 120, 69),
-        $action->key($this->photo, 120, 69, tuning: 'stronger'),
         $action->key($this->photo, 120, 69, faces: [$face]),
     ];
 
-    expect(array_unique($keys))->toHaveCount(4)
-        ->and($action->key($this->photo, 120, 69, tuning: 'careful'))->toBe($keys[1]);
+    config()->set('inks.dither.error_kept', 0.5);
+
+    $keys[] = $action->key($this->photo, 120, 69);
+
+    expect(array_unique($keys))->toHaveCount(3);
 });
 
-it('passes the faces and the tuning to the dithering', function () {
+it('passes the faces to the dithering', function () {
     $face = new Face(0.4, 0.3, 0.1, 0.1, 0.9);
 
-    $this->ditherPhoto->shouldReceive('execute')->once()->with($this->photo, 120, 69, null, [$face], 'careful')->passthru();
+    $this->ditherPhoto->shouldReceive('execute')->once()->with($this->photo, 120, 69, null, [$face])->passthru();
 
-    app(DitherPhotoWithCacheAction::class)->execute($this->photo, 120, 69, null, [$face], 'careful');
+    app(DitherPhotoWithCacheAction::class)->execute($this->photo, 120, 69, null, [$face]);
 });
 
 it('misses the cache when the photo changes', function () {

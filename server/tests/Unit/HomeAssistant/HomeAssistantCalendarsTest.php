@@ -21,15 +21,6 @@ function fetchEvents(HomeAssistantCalendars $calendars, array $answer): array
     return $calendars->events('calendar.thuis', brussels('2027-01-04'), brussels('2027-07-05'));
 }
 
-it('lists the calendar entities by entity id', function () {
-    Http::fake(['ha.test:8123/api/calendars' => Http::response([
-        ['entity_id' => 'calendar.thuis', 'name' => 'Thuis'],
-        ['entity_id' => 'calendar.papa', 'name' => 'Papa'],
-    ])]);
-
-    expect($this->calendars->all())->toBe(['calendar.thuis' => 'Thuis', 'calendar.papa' => 'Papa']);
-});
-
 it('asks for the events of a calendar in a range, in UTC', function () {
     fetchEvents($this->calendars, []);
 

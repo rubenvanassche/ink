@@ -3,9 +3,6 @@
 use App\DataDisk\Actions\ApplyConfigFileAction;
 use App\DataDisk\ConfigFileStatus;
 use App\DataDisk\DataDisk;
-use App\Frame\Actions\RenderCatalogueAction;
-use App\Frame\Actions\RenderFrameAction;
-use App\Frame\Actions\RenderPhotoSampleAction;
 use App\Frame\Rendering\RenderedFrame;
 use App\Models\ContactAccount;
 use App\Models\ContactBirthday;
@@ -19,21 +16,6 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->in('Feature', 'Unit');
-
-function fakeRenders(): void
-{
-    test()->mock(RenderFrameAction::class)
-        ->shouldReceive('execute')
-        ->andReturnUsing(fn (string $slug) => new RenderedFrame("{$slug}/default"));
-
-    test()->mock(RenderCatalogueAction::class)
-        ->shouldReceive('execute')
-        ->andReturn(new RenderedFrame('catalogue/default'));
-
-    test()->mock(RenderPhotoSampleAction::class)
-        ->shouldReceive('execute')
-        ->andReturnUsing(fn (string $photo) => new RenderedFrame("photos/{$photo}"));
-}
 
 function fakeFramesDisk(): void
 {

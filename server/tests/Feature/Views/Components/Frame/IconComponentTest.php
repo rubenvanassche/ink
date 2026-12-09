@@ -1,8 +1,5 @@
 <?php
 
-use App\Frame\Icons\IconSheet;
-use App\Frame\Icons\IconSheetGroup;
-use App\Frame\Icons\IconSheetTile;
 use App\Frame\Icons\WeatherCondition;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
@@ -11,8 +8,6 @@ function usedIconNames(): array
 {
     $files = [
         ...File::glob(resource_path('scenarios/*.json')),
-        ...File::glob(resource_path('scenarios/samples/*.json')),
-        resource_path('scenarios/catalogue/catalogue.json'),
     ];
 
     $names = [];
@@ -30,10 +25,16 @@ function usedIconNames(): array
         );
     }
 
+    foreach (File::allFiles(app_path()) as $file) {
+        preg_match_all("/icon: '([a-z-]+)'/", $file->getContents(), $matches);
+
+        array_push($names, ...$matches[1]);
+    }
+
     return array_values(array_unique($names));
 }
 
-it('has every icon that the scenarios and the catalogue use', function () {
+it('has every icon that the scenarios and the widget providers use', function () {
     $names = usedIconNames();
 
     expect($names)->toContain('weather-snow', 'sunrise', 'daylight', 'cake', 'cutlery');
@@ -46,18 +47,6 @@ it('has every icon that the scenarios and the catalogue use', function () {
 it('has an icon for every weather condition', function () {
     foreach (WeatherCondition::cases() as $condition) {
         expect(Blade::render('<x-frame.icon :name="$name" />', ['name' => $condition->icon()]))->toContain('<svg');
-    }
-});
-
-it('has every icon that the icon sheet shows', function () {
-    $names = collect(app(IconSheet::class)->groups())
-        ->flatMap(fn (IconSheetGroup $group) => $group->tiles)
-        ->flatMap(fn (IconSheetTile $tile) => [$tile->dayIcon, ...array_map(fn ($widget) => $widget->icon, $tile->widgets)])
-        ->filter()
-        ->unique();
-
-    foreach ($names as $name) {
-        expect(Blade::render('<x-frame.icon :name="$name" />', ['name' => $name]))->toContain('<svg');
     }
 });
 

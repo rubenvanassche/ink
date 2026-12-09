@@ -10,28 +10,11 @@ class RenderedFrame
 {
     public function __construct(public string $directory) {}
 
-    /** @param array<string, string> $options */
-    public static function for(string $name, array $options = [], ?string $photo = null): self
+    public static function for(string $name, ?string $photo = null): self
     {
-        $defaults = collect(config('frame.ink_theme.options'))
-            ->map(fn (array $definition) => $definition['default'])
-            ->all();
-
-        $options = [...$defaults, ...$options];
-
-        ksort($defaults);
-        ksort($options);
-
-        $variant = $options === $defaults && $photo === null
-            ? 'default'
-            : substr(md5(json_encode([$options, $photo])), 0, 12);
+        $variant = $photo === null ? 'default' : substr(md5($photo), 0, 12);
 
         return new self("{$name}/{$variant}");
-    }
-
-    public static function forPhoto(string $photo, int $width = 1200, int $height = 690): self
-    {
-        return new self('photos/'.str_replace(['/', '.'], '-', $photo)."-{$width}x{$height}");
     }
 
     /*
@@ -67,23 +50,6 @@ class RenderedFrame
     public function hasOutputs(array $outputs): bool
     {
         return collect($outputs)->every(fn (RenderOutput $output) => $this->has($output->value));
-    }
-
-    /**
-     * The width and height of a rendered picture, or the fallback when it is not there yet.
-     *
-     * @param  array{int, int}  $fallback
-     * @return array{int, int}
-     */
-    public function size(string $file, array $fallback): array
-    {
-        if (! $this->has($file)) {
-            return $fallback;
-        }
-
-        [$width, $height] = getimagesize($this->path($file));
-
-        return [$width, $height];
     }
 
     public function url(string $file): string
@@ -142,15 +108,6 @@ class RenderedFrame
     public function writeDetails(array $details): void
     {
         Storage::disk('frames')->put("{$this->directory}/render.json", json_encode($details, JSON_PRETTY_PRINT));
-    }
-
-    /*
-     * Whether the photo of this render was dithered with the photo tuning. Renders from before
-     * the tunings recorded none and used the plain dithering, so a new default renders them again.
-     */
-    public function matchesPhotoTuning(string $tuning): bool
-    {
-        return ($this->details()['photo_tuning'] ?? 'plain') === $tuning;
     }
 
     /** @return array<string, mixed> */

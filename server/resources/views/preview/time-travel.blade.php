@@ -390,8 +390,7 @@
 
             /*
              * Side by side the frame is scaled to fit the window under the moment bar, next to
-             * its explanation. "Real size 1:1" (or the real size mode of the page) switches to
-             * one column with the 1:1 viewer.
+             * its explanation. "Real size 1:1" switches to one column with the 1:1 viewer.
              */
             var page = document.getElementById('time-travel-page');
             var column = page.querySelector('.frame-column');
@@ -429,15 +428,7 @@
                 });
             });
 
-            document.querySelectorAll('[data-size-mode]').forEach(function (button) {
-                button.addEventListener('click', function () {
-                    if (button.dataset.sizeMode === 'real') {
-                        setLayout('full', false);
-                    }
-                });
-            });
-
-            setLayout(localStorage.getItem('familieframe.sizeMode') === 'real' ? 'full' : (localStorage.getItem('familieframe.timeTravelLayout') || 'side'), false);
+            setLayout(localStorage.getItem('familieframe.timeTravelLayout') || 'side', false);
             window.addEventListener('resize', fitFrame);
 
             /*

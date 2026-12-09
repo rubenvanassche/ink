@@ -19,27 +19,6 @@ enum WeatherCondition: string
     case Wind = 'wind';
 
     /*
-     * The WMO weather codes that Open-Meteo returns. Wind has no code of its own, the weather
-     * widget picks it from the wind speed.
-     */
-    public static function fromWmoCode(int $code, bool $isDay = true): ?self
-    {
-        return match ($code) {
-            0 => $isDay ? self::Sunny : self::ClearNight,
-            1, 2 => $isDay ? self::PartlyCloudy : self::PartlyCloudyNight,
-            3 => self::Cloudy,
-            45, 48 => self::Fog,
-            51, 53, 55 => self::Drizzle,
-            56, 57, 66, 67 => self::Sleet,
-            61, 63, 65 => self::Rain,
-            71, 73, 75, 77, 85, 86 => self::Snow,
-            80, 81, 82 => $isDay ? self::Showers : self::Rain,
-            95, 96, 99 => self::Thunderstorm,
-            default => null,
-        };
-    }
-
-    /*
      * The conditions of a Home Assistant weather entity. Home Assistant has no drizzle and no
      * showers; hail becomes sleet and "exceptional" has no icon.
      */
@@ -62,7 +41,7 @@ enum WeatherCondition: string
 
     /*
      * The same weather while the sun is down: the sun gives way to the moon, and showers are
-     * drawn as rain, as fromWmoCode() does.
+     * drawn as rain.
      */
     public function atNight(): self
     {

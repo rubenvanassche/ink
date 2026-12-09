@@ -25,20 +25,17 @@ class RenderFrameAction
         protected ComposeFrameAction $composeFrame,
         protected PackFrameAction $packFrame,
         protected WriteInkPreviewAction $writeInkPreview,
-        protected WriteReducedInkPreviewAction $writeReducedInkPreview,
         protected FramePhotoCrops $photoCrops,
     ) {}
 
     /**
-     * @param  array<string, string>  $options
      * @param  ?array<int, RenderOutput>  $outputs  the files the caller needs, every file when null
      * @param  ?CarbonImmutable  $updatedAt  the moment in the footer, the moment of the scenario when null
-     * @param  ?RenderedFrame  $into  the folder to render into, a folder per scenario, options and photo when null
+     * @param  ?RenderedFrame  $into  the folder to render into, a folder per scenario and photo when null
      * @param  ?FrameData  $snapshot  the data to render instead of the scenario `$slug`, stored next to the render
      */
     public function execute(
         string $slug,
-        array $options = [],
         ?string $photo = null,
         bool $fresh = false,
         ?array $outputs = null,
@@ -52,13 +49,11 @@ class RenderFrameAction
 
         $photo = $photo === $frame->photo ? null : $photo;
 
-        $rendered = $into ?? RenderedFrame::for($slug, $options, $photo);
+        $rendered = $into ?? RenderedFrame::for($slug, $photo);
 
         $updatedAt = $updatedAt?->toIso8601String();
 
-        $photoTuning = $options['photo_tuning'] ?? config('frame.ink_theme.options.photo_tuning.default');
-
-        if (! $fresh && $rendered->hasOutputs($outputs) && $rendered->matchesSnapshot($snapshot) && $rendered->matchesPhotoTuning($photoTuning)) {
+        if (! $fresh && $rendered->hasOutputs($outputs) && $rendered->matchesSnapshot($snapshot)) {
             return $rendered;
         }
 
@@ -75,7 +70,7 @@ class RenderFrameAction
         if (in_array(RenderOutput::Screen, $outputs, true)) {
             $this->chrome->screenshot(
                 $rendered->path('screen.png'),
-                $page(['theme' => 'screen', 'layer' => 'full', 'options' => $options, 'photo' => $photo, 'updated_at' => $updatedAt]),
+                $page(['theme' => 'screen', 'layer' => 'full', 'photo' => $photo, 'updated_at' => $updatedAt]),
                 1200,
                 1600,
             );
@@ -83,7 +78,7 @@ class RenderFrameAction
 
         $this->chrome->screenshot(
             $rendered->path('interface.png'),
-            $page(['theme' => 'ink', 'layer' => 'interface', 'options' => $options, 'updated_at' => $updatedAt]),
+            $page(['theme' => 'ink', 'layer' => 'interface', 'updated_at' => $updatedAt]),
             1200,
             1600,
             transparent: true,
@@ -109,7 +104,6 @@ class RenderFrameAction
                 $photoHeight,
                 $crop,
                 $this->photoCrops->keptFaces($photoName, $photoCrop),
-                $photoTuning,
             );
 
         $composed = $this->composeFrame->execute($interface, $photoLayer);
@@ -120,12 +114,10 @@ class RenderFrameAction
 
         $rendered->writeDetails([
             'scenario' => $slug,
-            'options' => $options,
             'photo' => $photo ?? $frame->photo,
             'updated_at' => $updatedAt ?? $frame->updatedAt->toIso8601String(),
             'photo_height' => $photoHeight,
             'photo_crop' => $crop,
-            'photo_tuning' => $photoTuning,
             'frame_bytes' => strlen($bytes),
             'outputs' => array_map(fn (RenderOutput $output) => $output->value, $outputs),
             'chrome_ms' => intdiv($chromeDone - $started, 1_000_000),
@@ -151,10 +143,6 @@ class RenderFrameAction
 
         if (in_array(RenderOutput::InkAdapted, $outputs, true)) {
             $this->writeInkPreview->execute($composed, $rendered->path('ink-adapted.png'), $adapted);
-        }
-
-        if (in_array(RenderOutput::InkAdaptedReduced, $outputs, true)) {
-            $this->writeReducedInkPreview->execute($composed, $rendered->path('ink-adapted-reduced.png'), 3, $adapted);
         }
     }
 }

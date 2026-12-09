@@ -46,9 +46,46 @@ function averageColour(string $pixels): array
     return Colour::linearToOklab(...$sum);
 }
 
-function ditherPatch(array $colour, ?string $tuning = null): string
+/**
+ * A flat patch of one colour, dithered with the dither settings changed by `$settings`.
+ *
+ * @param  array<int, int>  $colour
+ * @param  array<string, mixed>  $settings
+ */
+function ditherPatch(array $colour, array $settings = []): string
 {
-    return app(DitherPhotoAction::class)->execute(writeTestPhoto(120, 80, fn () => $colour), 120, 80, tuning: $tuning)->pixels;
+    return withDitherSettings($settings, fn () => app(DitherPhotoAction::class)->execute(writeTestPhoto(120, 80, fn () => $colour), 120, 80)->pixels);
+}
+
+/**
+ * The dither settings with the shadow, error and white balance options off.
+ *
+ * @return array<string, mixed>
+ */
+function plainDither(): array
+{
+    return [
+        'white_balance' => 0.0,
+        'white_balance_keeps_skin' => false,
+        'shadow_chroma' => null,
+        'opposed_hue_from_grey' => false,
+        'error_kept' => 1.0,
+        'full_error_between' => [0.0, 1.0],
+    ];
+}
+
+/** @param array<string, mixed> $settings */
+function withDitherSettings(array $settings, Closure $callback): mixed
+{
+    $kept = config('inks.dither');
+
+    config()->set('inks.dither', [...$kept, ...$settings]);
+
+    try {
+        return $callback();
+    } finally {
+        config()->set('inks.dither', $kept);
+    }
 }
 
 function colouredInkShare(string $pixels): float
@@ -192,59 +229,35 @@ it('scales up a photo smaller than the requested size', function () {
         ->and(inkShare($map->pixels, Ink::White))->toBeGreaterThan(0.98);
 });
 
-it('dithers with the default photo tuning, careful, without a tuning', function () {
-    $path = writeTestPhoto(160, 90, fn (int $x, int $y) => [$x, $y * 2, 255 - $x], 'jpg');
-
-    $action = app(DitherPhotoAction::class);
-
-    expect(config('frame.ink_theme.options.photo_tuning.default'))->toBe('careful')
-        ->and($action->execute($path, 120, 80)->pixels)->toBe($action->execute($path, 120, 80, tuning: 'careful')->pixels)
-        ->and($action->execute($path, 120, 80)->pixels)->not->toBe($action->execute($path, 120, 80, tuning: 'plain')->pixels)
-        ->and(DitherPhotoAction::tunings())->toBe(['plain', 'careful', 'stronger']);
-});
-
-it('merges the values of a tuning into the plain dither settings', function () {
-    expect(DitherPhotoAction::settings('careful'))
-        ->toMatchArray(['contrast' => config('inks.dither.contrast'), 'error_kept' => 0.7, 'opposed_hue_from_grey' => true])
-        ->and(DitherPhotoAction::settings('plain'))->toBe(config('inks.dither'))
-        ->and(DitherPhotoAction::settings())->toBe(DitherPhotoAction::settings('careful'));
-});
-
-it('makes a dark brown shadow calmer with fewer coloured dots in the careful tuning', function () {
-    $current = ditherPatch([45, 35, 30], 'plain');
-    $careful = ditherPatch([45, 35, 30], 'careful');
+it('makes a dark brown shadow calmer with fewer coloured dots than the plain settings', function () {
+    $current = ditherPatch([45, 35, 30], plainDither());
+    $careful = ditherPatch([45, 35, 30]);
 
     expect(colouredInkShare($careful))->toBeLessThan(colouredInkShare($current) - 0.05)
         ->and(inkShare($careful, Ink::Black))->toBeGreaterThan(0.9);
 });
 
 it('fades colour out of shadows', function () {
-    config()->set('inks.dither_tunings.test', ['shadow_chroma' => [0.15, 0.4]]);
-
-    expect(colouredInkShare(ditherPatch([20, 25, 60], 'test')))->toBeLessThan(colouredInkShare(ditherPatch([20, 25, 60], 'plain')));
+    expect(colouredInkShare(ditherPatch([20, 25, 60], [...plainDither(), 'shadow_chroma' => [0.15, 0.4]])))->toBeLessThan(colouredInkShare(ditherPatch([20, 25, 60], plainDither())));
 });
 
 it('passes on less error in dark areas, so fewer light dots appear in near black', function () {
-    config()->set('inks.dither_tunings.test', ['error_kept' => 0.5, 'full_error_between' => [0.55, 1.0]]);
-
-    expect(inkShare(ditherPatch([30, 30, 30], 'plain'), Ink::Black))->toBeLessThan(0.98)
-        ->and(inkShare(ditherPatch([30, 30, 30], 'test'), Ink::Black))->toBeGreaterThan(0.99);
+    expect(inkShare(ditherPatch([30, 30, 30], plainDither()), Ink::Black))->toBeLessThan(0.98)
+        ->and(inkShare(ditherPatch([30, 30, 30], [...plainDither(), 'error_kept' => 0.5, 'full_error_between' => [0.55, 1.0]]), Ink::Black))->toBeGreaterThan(0.99);
 });
 
 it('keeps the full error in mid tones, so skin keeps its colour', function () {
-    config()->set('inks.dither_tunings.test', ['error_kept' => 0.5, 'full_error_between' => [0.55, 1.0]]);
-
-    [$lightness, $a, $b] = averageColour(ditherPatch([162, 124, 107], 'test'));
-    [$plainLightness, $plainA, $plainB] = averageColour(ditherPatch([162, 124, 107], 'plain'));
+    [$lightness, $a, $b] = averageColour(ditherPatch([162, 124, 107], [...plainDither(), 'error_kept' => 0.5, 'full_error_between' => [0.55, 1.0]]));
+    [$plainLightness, $plainA, $plainB] = averageColour(ditherPatch([162, 124, 107], plainDither()));
 
     expect(abs($lightness - $plainLightness))->toBeLessThan(0.005)
         ->and(abs(rad2deg(atan2($b, $a) - atan2($plainB, $plainA))))->toBeLessThan(1.0);
 });
 
 it('takes part of a warm cast out of a cream wall', function () {
-    $current = ditherPatch([214, 205, 180], 'plain');
-    $careful = ditherPatch([214, 205, 180], 'careful');
-    $stronger = ditherPatch([214, 205, 180], 'stronger');
+    $current = ditherPatch([214, 205, 180], plainDither());
+    $careful = ditherPatch([214, 205, 180]);
+    $stronger = ditherPatch([214, 205, 180], ['white_balance' => 0.7, 'white_balance_max_shift' => 0.03]);
 
     [, $a, $b] = averageColour($careful);
 
@@ -255,8 +268,8 @@ it('takes part of a warm cast out of a cream wall', function () {
 
 it('leaves skin alone in the white balance, also without faces', function () {
     foreach ([[162, 124, 107], [227, 171, 155]] as $skin) {
-        $plain = ditherPatch($skin);
-        $stronger = ditherPatch($skin, 'stronger');
+        $plain = ditherPatch($skin, ['white_balance' => 0.0]);
+        $stronger = ditherPatch($skin, ['white_balance' => 0.7, 'white_balance_max_shift' => 0.03]);
 
         [, $a, $b] = averageColour($stronger);
         [, $plainA, $plainB] = averageColour($plain);
@@ -271,26 +284,14 @@ it('leaves the faces out of the white balance', function () {
     $path = writeTestPhoto(120, 80, fn (int $x) => $x < 60 ? [200, 200, 200] : [214, 205, 180]);
     $face = new Face(0.5, 0.0, 0.5, 1.0, 0.9);
 
-    config()->set('inks.dither_tunings.test', ['white_balance' => 1.0, 'white_balance_max_shift' => 0.05]);
+    config()->set('inks.dither.white_balance', 1.0);
+    config()->set('inks.dither.white_balance_max_shift', 0.05);
 
     $action = app(DitherPhotoAction::class);
-    $withoutFaces = $action->execute($path, 120, 80, tuning: 'test')->pixels;
-    $withFace = $action->execute($path, 120, 80, faces: [$face], tuning: 'test')->pixels;
+    $withoutFaces = $action->execute($path, 120, 80)->pixels;
+    $withFace = $action->execute($path, 120, 80, faces: [$face])->pixels;
 
     expect($withFace)->not->toBe($withoutFaces);
-});
-
-it('sharpens before the dots when a tuning asks for it', function () {
-    $path = writeTestPhoto(120, 80, fn (int $x) => $x < 60 ? [110, 110, 110] : [150, 150, 150]);
-
-    config()->set('inks.dither_tunings.test', ['sharpen' => 1.0, 'sharpen_blur_passes' => 3]);
-
-    $plain = app(DitherPhotoAction::class)->execute($path, 120, 80, tuning: 'plain')->pixels;
-    $sharpened = app(DitherPhotoAction::class)->execute($path, 120, 80, tuning: 'test')->pixels;
-
-    $column = fn (string $pixels, int $x) => implode('', array_map(fn (int $y) => $pixels[$y * 120 + $x], range(0, 79)));
-
-    expect(inkShare($column($sharpened, 58), Ink::White))->toBeLessThan(inkShare($column($plain, 58), Ink::White));
 });
 
 it('fails on a file that is not an image', function () {

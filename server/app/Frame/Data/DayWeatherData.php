@@ -6,7 +6,7 @@ use Spatie\LaravelData\Data;
 
 /*
  * The forecast of one day as the date card rules read it. Real weather arrives in milestone 6;
- * until then the scenarios, the year page and the tests supply it.
+ * until then the scenarios and the tests supply it.
  */
 class DayWeatherData extends Data
 {

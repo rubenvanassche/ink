@@ -57,12 +57,10 @@ it('accepts an empty file', function () {
         ->and(config('frame.schedule.first_hour'))->toBe(7);
 });
 
-it('accepts the example configuration, with notifications off', function () {
+it('accepts the example configuration', function () {
     writeConfigFile(File::get(resource_path('config.example.yaml')));
 
-    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
-        ->and(config('frame.notifications.service'))->toBeNull()
-        ->and(config('frame.notifications.silent_after_minutes'))->toBe(180);
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([]);
 });
 
 it('explains every broken rule with the key', function (string $yaml, string $error) {
@@ -97,8 +95,6 @@ it('explains every broken rule with the key', function (string $yaml, string $er
     'garbage names as a list' => ["garbage:\n  names:\n    - PMD", 'garbage.names must be a map from a waste type of Home Assistant to the name the frame shows, such as `Papier: Papier en karton`.'],
     'garbage name too long' => ["garbage:\n  names:\n    PMD: ".str_repeat('x', 41), 'garbage.names: the name for PMD must be at most 40 characters.'],
     'garbage ignore without text' => ["garbage:\n  ignore:\n    - 5", 'Item 1 of garbage.ignore must be text.'],
-    'notify service of another domain' => ["notifications:\n  service: light.keuken", 'notifications.service must be a notify service such as notify.mobile_app_telefoon, not "light.keuken". `php artisan inspect-home-assistant-household` lists them.'],
-    'silent after too short' => ["notifications:\n  silent_after_minutes: 10", 'notifications.silent_after_minutes must be between 30 and 1440, not 10.'],
     'air quality entity of another domain' => ["weather:\n  air_quality_entity: weather.thuis", 'weather.air_quality_entity must be a sensor such as sensor.thuis_luchtkwaliteitsindex, not "weather.thuis".'],
     'unknown air quality scale' => ["weather:\n  air_quality_scale: us_epa", 'weather.air_quality_scale must be one of openweathermap, european, not "us_epa".'],
     'gust entity of another domain' => ["weather:\n  gust_entity: binary_sensor.wind", 'weather.gust_entity must be a sensor such as sensor.thuis_windvlaagsnelheid, or a weather entity, not "binary_sensor.wind".'],
@@ -116,7 +112,7 @@ it('refuses unknown keys and suggests the key that was meant', function (string 
     ],
     'a typo at the top level' => [
         'timzone: Europe/Brussels',
-        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, groceries, garbage, notifications, photos, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards. Did you mean timezone?',
+        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, groceries, garbage, photos, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards. Did you mean timezone?',
     ],
     'a typo in the photos group' => [
         "photos:\n  album: https://example.com",
@@ -685,14 +681,12 @@ it('explains broken album links without repeating them', function (string $yaml,
     'the same album twice' => ["photos:\n  albums:\n    - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx\n    - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx/", 'Item 2 of photos.albums is the same album as item 1.'],
 ]);
 
-it('reads the groceries, the garbage and the notifications', function () {
-    writeConfigFile("groceries:\n  entity: todo.boodschappen\n  maximum: 10\ngarbage:\n  entity: calendar.afval\n  ignore: [GFT]\n  names:\n    Papier: Papier en karton\n    2: Twee\nnotifications:\n  service: notify.mobile_app_telefoon\n");
+it('reads the groceries and the garbage', function () {
+    writeConfigFile("groceries:\n  entity: todo.boodschappen\n  maximum: 10\ngarbage:\n  entity: calendar.afval\n  ignore: [GFT]\n  names:\n    Papier: Papier en karton\n    2: Twee\n");
 
     expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
         ->and(config('frame.groceries'))->toBe(['entity' => 'todo.boodschappen', 'minimum' => 1, 'maximum' => 10, 'max_age_minutes' => 90])
         ->and(config('frame.garbage.ignore'))->toBe(['GFT'])
         ->and(config('frame.garbage.names'))->toBe(['Papier' => 'Papier en karton', 2 => 'Twee'])
-        ->and(config('frame.garbage.default_names.pmd'))->toBe('PMD')
-        ->and(config('frame.notifications.service'))->toBe('notify.mobile_app_telefoon')
-        ->and(config('frame.notifications.silent_after_minutes'))->toBe(180);
+        ->and(config('frame.garbage.default_names.pmd'))->toBe('PMD');
 });

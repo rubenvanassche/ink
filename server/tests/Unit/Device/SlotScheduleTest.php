@@ -122,22 +122,3 @@ it('places slots at the interval', function () {
     expect($schedule->slotsOn(brussels('2026-12-04'))->map->format('H:i')->all())->toBe(['07:00', '07:45', '08:30'])
         ->and($schedule->sleepSeconds(brussels('2026-12-04 07:00')))->toBe(45 * 60);
 });
-
-it('knows the schedule\'s hours of a day', function () {
-    $schedule = new SlotSchedule('Europe/Brussels', 7, 23, 60);
-
-    expect($schedule->isWithinHours(brussels('2027-03-16 06:59')))->toBeFalse()
-        ->and($schedule->isWithinHours(brussels('2027-03-16 07:00')))->toBeTrue()
-        ->and($schedule->isWithinHours(brussels('2027-03-16 23:00')->utc()))->toBeTrue()
-        ->and($schedule->isWithinHours(brussels('2027-03-16 23:01')))->toBeFalse();
-});
-
-it('counts only the minutes within the schedule\'s hours', function () {
-    $schedule = new SlotSchedule('Europe/Brussels', 7, 23, 60);
-
-    expect($schedule->minutesWithinHoursBetween(brussels('2027-03-16 10:00'), brussels('2027-03-16 13:00')))->toBe(180)
-        ->and($schedule->minutesWithinHoursBetween(brussels('2027-03-16 22:00'), brussels('2027-03-17 08:30')))->toBe(150)
-        ->and($schedule->minutesWithinHoursBetween(brussels('2027-03-16 23:30'), brussels('2027-03-17 06:00')))->toBe(0)
-        ->and($schedule->minutesWithinHoursBetween(brussels('2027-03-16 10:00'), brussels('2027-03-18 10:00')))->toBe(2 * 16 * 60)
-        ->and($schedule->minutesWithinHoursBetween(brussels('2027-03-27 22:00'), brussels('2027-03-28 08:00')->utc()))->toBe(120);
-});

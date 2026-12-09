@@ -153,17 +153,6 @@ return [
     ],
 
     /*
-     * Notifications through Home Assistant (App\Alerts). `service` is a notify service such as
-     * notify.mobile_app_telefoon; without it nothing is ever sent, so a development machine
-     * never notifies anyone. A device that has not called in for `silent_after_minutes` of the
-     * schedule's hours, and a battery below `battery.widget_below_mv`, each notify once.
-     */
-    'notifications' => [
-        'service' => null,
-        'silent_after_minutes' => 180,
-    ],
-
-    /*
      * The photos at the top of the frame (App\Photos). `albums` lists the public links of iCloud
      * shared albums; `sync-photos` mirrors them to `photos/` on the data disk every night. An
      * empty list means no sync, and the frame shows the sample photos.
@@ -241,72 +230,4 @@ return [
         ],
     ],
 
-    'ink_theme' => [
-        'options' => [
-            'grid' => [
-                'label' => 'Calendar grid lines',
-                'default' => 'solid',
-                'choices' => [
-                    'solid' => 'Thin black line',
-                    'dotted' => 'Dotted black line',
-                    'none' => 'No line',
-                ],
-                'preview' => ['scenario' => '2027-02-07_1000_gewone-dag', 'crop' => [44, 830, 480, 260]],
-            ],
-            'weekend' => [
-                'label' => 'Weekend tint',
-                'default' => 'dots_dense',
-                'choices' => [
-                    'none' => 'No tint',
-                    'dots' => 'Sparse dot pattern, text on a white backing',
-                    'dots_dense' => 'Denser dot pattern, text on a white backing',
-                    'header' => 'Marked weekday header only',
-                ],
-                'preview' => ['scenario' => '2027-02-07_1000_gewone-dag', 'crop' => [680, 805, 476, 560]],
-            ],
-            'past' => [
-                'label' => 'Past day numbers',
-                'default' => 'pattern',
-                'choices' => [
-                    'outline' => 'Outlined numbers',
-                    'pattern' => 'Fine black and white pattern',
-                    'small' => 'Smaller black numbers',
-                ],
-                'preview' => ['scenario' => '2027-02-07_1000_gewone-dag', 'crop' => [44, 836, 794, 60]],
-            ],
-            'birthday' => [
-                'label' => 'Birthday name and cake icon',
-                'default' => 'black',
-                'choices' => [
-                    'black' => 'Black',
-                    'icon_pattern' => 'Black name, pattern for the icon only',
-                ],
-                'preview' => ['scenario' => '2027-02-07_1000_gewone-dag', 'crop' => [500, 1079, 220, 50]],
-            ],
-            'broom' => [
-                'label' => 'Cleaning icon position',
-                'default' => 'right',
-                'choices' => [
-                    'right' => 'Far right of the cell, as designed',
-                    'number' => 'Next to the day number',
-                ],
-                'preview' => ['scenario' => '2027-02-07_1000_gewone-dag', 'crop' => [362, 841, 318, 60]],
-            ],
-            'photo_tuning' => [
-                'label' => 'Photo tuning (compare all photos on /preview/photos)',
-                'default' => 'careful',
-                'choices' => [
-                    'plain' => 'Plain: the dithering before the tunings',
-                    'careful' => 'Careful: calm shadows, 40 percent white balance',
-                    'stronger' => 'Stronger: calmer shadows, 70 percent white balance, sharpened',
-                ],
-                'preview' => [
-                    'scenario' => '2027-02-07_1000_gewone-dag',
-                    'crop' => [0, 0, 1200, 580],
-                    'zoom' => 1,
-                    'frames' => ['2026-12-24_1600_kerstavond', '2027-01-14_0700_sneeuw'],
-                ],
-            ],
-        ],
-    ],
 ];

@@ -2,6 +2,8 @@
 
 The milestones run in this order. Each one ends in something Ruben can see or test, and work on the next one starts only after he has seen the result. `docs/ARCHITECTURE.md` explains the decisions behind each step.
 
+In December 2026 the design tools of milestones 1 to 7 were removed, because their decisions are made: the options page, the catalogue, the icon, date card, year and bands pages, the faces page, the colour chart, the real size mode, the photo tunings other than the chosen one, the Home Assistant inspect commands and the notifications. The preview site keeps the status page, time travel, the photo page and the device log.
+
 Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the board arrives, milestone 9 moves to the front of the queue, because it settles the largest unknowns.
 
 ## Milestone 1: the frame in the browser and in six inks
@@ -14,8 +16,8 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 * Six scenarios with fake data that match the six design frames.
 * The rendering pipeline: Chrome render, interface layer snapped to inks, photo layer dithered, combine, pack to 4 bits per pixel.
 * A starting palette from published Spectra 6 measurements.
-* The frame page: design image, screen render and ink preview side by side.
-* An options page for every element that cannot be shown as designed (grid lines, weekend tint, past days, grey text, purple, light colours on the black card, rain bars, the broom position).
+* The frame page: design image, screen render and ink preview side by side (since removed).
+* An options page for every element that cannot be shown as designed (since removed; the choices are fixed in `frame.css`).
 * Tests for frame packing.
 
 **You see**
@@ -23,7 +25,7 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 * Each of the six frames in the browser, next to its image from `design/png`.
 * The same frames in simulated ink colours.
 * Freely licensed photos of people, dithered, so we can judge faces.
-* The options page, where you choose the ink theme.
+* The options page, where you chose the ink theme.
 
 ## Milestone 2: the contract without the device
 
@@ -84,17 +86,16 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 **Build** (done)
 
 * The rule engine in `App\Frame\DateCards\DateCardRules`: one rule per card with a unique priority, every card one day except the Christmas steps and New Year (31 December and 1 January), the rule types of `docs/ARCHITECTURE.md` section 11, Easter and the solstices calculated, the clock change from the timezone.
-* Every drawing from the catalogue, in the chosen ink theme (done before this milestone; unchanged).
+* Every drawing of the design, in the chosen ink theme (done before this milestone; unchanged).
 * Personal dates in `config.yaml` (`family: true` on a birthday, `wedding_day`) and the date card changes (`date_cards.off`, `moved`, `forced`, `weather`), with checks that name the problem.
-* One card per day, stored at the first device render (`date_cards` table); the time travel page and the year page never store one.
+* One card per day, stored at the first device render (`date_cards` table); the time travel page never stores one.
 * Device frames and the time travel page show the real date card. The six design scenarios render as before.
-* The year page (`/preview/year`), with a weather for every day, one day with each weather, and the rule list.
 * Tests for precedence, including 28 March 2027, every day of 2026 to 2035 where cards meet, the Christmas steps, the Easter dates, the solstices, the overrides, a leap day and the stored card. A test checks every rule against the days and months its drawing was made for.
 
 **You see**
 
-* The year page for 2027 with a card on every day.
-* Weather cards through the year page and the snow scenario.
+* A card on every day of 2027.
+* Weather cards in the snow scenario.
 * After review: Halloween, Easter and carnival became single days (31 October, Easter Sunday, carnival Sunday), New Year 31 December and 1 January, and Halloween beats the clock change. They use real weather after milestone 6.
 
 ## Milestone 6: weather and widgets
@@ -103,7 +104,7 @@ The weather comes from Home Assistant, not from Open-Meteo, Buienradar and Meteo
 
 **Build** (done)
 
-* `php artisan inspect-home-assistant-weather`, which lists what Home Assistant offers for the weather and writes the raw answers to `storage/`. Run against Ruben's Home Assistant: the KMI integration (`irm_kmi` 0.3.4) gives the current weather, the hourly and daily forecast, the rain radar, the warnings and the pollen; Met.no gives the UV index; nothing gives air quality.
+* An inspection of what Home Assistant offers for the weather, run against Ruben's Home Assistant: the KMI integration (`irm_kmi` 0.3.4) gives the current weather, the hourly and daily forecast, the rain radar, the warnings and the pollen; Met.no gives the UV index; nothing gives air quality.
 * The weather model (`App\Weather`), the source interface with a fake source and the Home Assistant source, which keeps every assumption about the answers in one class. The last good answer stays in use for 3 hours.
 * Sun, moon and daylight calculated on the server, checked against published values for Brussels.
 * A provider per widget, the scores, the stability bonus, the fixed column order and the empty values (`docs/ARCHITECTURE.md` section 10). Afval and Boodschappen wait for milestone 7, Vanavond stays unconnected. Batterij uses a voltage bound as a placeholder for battery step 1 until milestone 10.
@@ -112,14 +113,12 @@ The weather comes from Home Assistant, not from Open-Meteo, Buienradar and Meteo
 * After review: pollen takes the KMI colours (laag yellow, matig orange, hoog red, zeer hoog violet).
 * The forecast of the day for the date card of the first device render.
 * Device frames store the weather and every candidate with its score in their snapshot. The time travel page replays the stored device frame of a moment, and builds other moments without weather.
-* The bands page with invented weather situations and the scores of every candidate, and `render-device-frame --weather=<situation>`.
 * The weather status on the preview index.
 * Tests for scoring, every widget, the Home Assistant answers, the sun and the moon.
 
 **You see**
 
 * Real weather on the frame.
-* The bands page: every widget, and the band choosing between them.
 * The time travel page replaying a stored device frame with its scores.
 
 **Still open**
@@ -131,26 +130,22 @@ The weather comes from Home Assistant, not from Open-Meteo, Buienradar and Meteo
 
 **Build** (done, waiting for review)
 
-* `php artisan inspect-home-assistant-household`, which lists the to-do lists (items counted, `-v` prints them), the garbage entities with their next collections and the notify services, and writes the raw answers to `storage/`. Run against Ruben's Home Assistant: the Bring! list is a `todo` entity, the garbage comes from the afvalbeheer integration (RecycleApp) as a calendar and four sensors, and the phones have notify services of the companion app.
+* An inspection of Ruben's Home Assistant: the Bring! list is a `todo` entity, and the garbage comes from the afvalbeheer integration (RecycleApp) as a calendar and four sensors.
 * The grocery source (`todo.get_items`) and the "Boodschappen" provider: `groceries.minimum` and `groceries.maximum` decide when it appears, the score falls from 65 at the minimum to 40 at the maximum, up to three items show by name and more as a count. Each name takes exactly one line: a long name shrinks down to 18 pixels, all names share the smallest size, and a name too wide at 18 pixels is cut with an ellipsis. The last good list stays in use for 90 minutes.
 * The garbage source (the afvalbeheer calendar, not its sensors) and the "Afval" provider: the day before a collection (80, 90 from 18:00), never on the collection day itself, both values in `config.yaml`, with short Dutch names per waste type, types to ignore, and several types on one day together. The last good answer stays in use for two days.
 * Both sources are read before each device render, kept in the cache, shown in a block on the preview index and stored in the snapshot of every device frame, so time travel replays them.
-* Notifications through Home Assistant for a device that has been silent for three hours of the schedule's hours and for a low battery (the rule of the Batterij widget, now shared in `App\Device\Battery`), each once until it clears, never outside the schedule's hours and never without `notifications.service`. `php artisan check-notifications` every five minutes, `php artisan send-test-notification` for a test. Built but not switched on: the owner does not want notifications for now, so `notifications.service` stays unset on the NAS and is commented out in both example configurations.
 * Air quality and wind gusts from the OpenWeatherMap integration (`weather.air_quality_entity`, `weather.air_quality_scale`, `weather.gust_entity`), which closes the open air quality item of milestone 6.
-* Five invented situations on the bands page (a long list, a short list, a collection tomorrow, two collections on one day, a list with a collection and rain), with examples of both widgets and the Afval score through a day.
-* Tests for both providers, both sources with the real shapes, the notification rules, the commands, the configuration and the preview pages.
+* Tests for both providers, both sources with the real shapes, the configuration and the preview pages.
 
 **Changed after the first review**
 
-* Long grocery names shrink before they are cut ("Verrassingsl…" on the real frame), still one line per item. A version that let a long name take the free lines was built and dropped for this simpler rule. The Chrome of the frame has no Dutch hyphenation, so breaking at a syllable is no option. The bands page shows the cases.
+* Long grocery names shrink before they are cut ("Verrassingsl…" on the real frame), still one line per item. A version that let a long name take the free lines was built and dropped for this simpler rule. The Chrome of the frame has no Dutch hyphenation, so breaking at a syllable is no option.
 * Afval shows only before the collection day, not on the morning itself: `garbage.today_until_hour` is gone, and a `config.yaml` that still has it gets the unknown key message.
-* Both example configurations leave `notifications.service` commented out, so a fresh install sends nothing.
 * The compose services are `ink-web`, `ink-scheduler` and `chrome`, as on the NAS, and `deploy/README.md` uses those names in every command.
 
 **You see**
 
 * Your Bring! list and the next collection on the frame.
-* No notifications: they are built but off until `notifications.service` is set.
 
 ## Milestone 8: photos
 
@@ -199,13 +194,13 @@ The first firmware on the board is the open source Tesserae firmware, not ours (
 **Check and measure**
 
 * The first frame: colours, orientation (portrait, the header at the top, left and right not swapped) and sharp text. A wrong colour means a wrong palette translation; compare with the picture of the frame on the log page.
-* Show a colour chart, photograph it and correct the palette.
+* Show the six inks on the panel (a small command puts six ink bars on it), photograph them and correct the palette.
 * The three keys: Key1 (`refresh`, GPIO2) must give a new frame about 90 seconds later (a `204`, one extra wake, then the paint). Key2 and Key3 are a guess in their board file; check that each one wakes the board and shows up as a `button` in the frame row of the log.
 * The battery: compare `battery_mv` in the status rows of the log with a multimeter on the cell. Their reading on the EE02 is marked "to verify" in their own board file.
 * The sleep: the log shows the `next_poll_s` of each status post and the time until the next frame request. Check the wake lands on the slot (plus about one paint time).
 * Measure the sleep current with the multimeter. On USB power from the Mac the firmware never sleeps and wakes every 10 seconds; use the battery or a plain USB charger for every measurement.
 * The log rows per wake: one `frame` and one `status`, and a `download` that does not appear in the log but shows as a painted frame. No other host: watch the router or a DNS log for anything but the NAS.
-* Judge the text size and the ink theme on the real panel. Adjust where needed, with options shown first.
+* Judge the text size and the ink theme on the real panel. Adjust where needed.
 
 **Fall back to our firmware** when their firmware cannot be made to work (it fails to paint, the battery reading cannot be trusted, it contacts other hosts, or a protocol change breaks it). Flash the test pattern first to settle the colour codes, the bit order, the orientation, the battery pin, the divider and the button, then our real firmware. Both flash over USB with PlatformIO, which writes our own partition table over theirs.
 

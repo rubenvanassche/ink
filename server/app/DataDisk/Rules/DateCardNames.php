@@ -7,7 +7,7 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /*
- * `date_cards.off`: names of date cards, as `php artisan` and the year page show them.
+ * `date_cards.off`: names of date cards, as docs/ARCHITECTURE.md section 11 lists them.
  */
 class DateCardNames implements ValidationRule
 {

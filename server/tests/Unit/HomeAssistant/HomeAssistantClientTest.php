@@ -40,8 +40,6 @@ it('reads the address and the token from the services config', function () {
 it('says which variable is missing', function (?string $url, ?string $token, string $variable) {
     expect(fn () => homeAssistant($url, $token)->get('/api/calendars'))
         ->toThrow(HomeAssistantException::class, "{$variable} is not set.");
-
-    expect(homeAssistant($url, $token)->isConfigured())->toBeFalse();
 })->with([
     'no address' => [null, 'secret-token', 'HOME_ASSISTANT_URL'],
     'empty address' => ['', 'secret-token', 'HOME_ASSISTANT_URL'],
@@ -113,14 +111,6 @@ it('calls a service without data with an empty JSON object', function () {
 
     Http::assertSent(fn (Request $request) => $request->url() === 'http://ha.test:8123/api/services/homeassistant/check_config'
         && $request->body() === '{}');
-});
-
-it('renders a template and returns its text', function () {
-    Http::fake(['ha.test:8123/api/template' => Http::response('{"weather.thuis": "irm_kmi"}')]);
-
-    expect(homeAssistant()->callTemplate("{{ integration_entities('irm_kmi') }}"))->toBe('{"weather.thuis": "irm_kmi"}');
-
-    Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request['template'] === "{{ integration_entities('irm_kmi') }}");
 });
 
 it('reports a failed service call with its status, without the token', function () {

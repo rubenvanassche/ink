@@ -4,18 +4,12 @@ use App\Frame\Data\BarSegmentData;
 use App\Frame\Data\DayData;
 use App\Frame\Data\Enums\BarPosition;
 use App\Frame\Data\Enums\CalendarColor;
-use App\Frame\Data\Enums\Layer;
-use App\Frame\Data\Enums\Theme;
 use App\Frame\Data\EventData;
-use App\Frame\Data\RenderSettingsData;
 use Illuminate\Support\Facades\Blade;
 
 function renderDay(DayData $day): string
 {
-    return Blade::render('<x-frame.day :day="$day" :settings="$settings" />', [
-        'day' => $day,
-        'settings' => new RenderSettingsData(Theme::Ink, Layer::Full, ['broom' => 'right', 'birthday' => 'black']),
-    ]);
+    return Blade::render('<x-frame.day :day="$day" />', ['day' => $day]);
 }
 
 it('keeps an empty first track so a bar in the second track stays on its line', function () {

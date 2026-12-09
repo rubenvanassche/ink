@@ -38,10 +38,10 @@ location:
   latitude: 50.8467
   longitude: 4.3525
 
-# The weather comes from Home Assistant. `php artisan inspect-home-assistant-weather` lists
-# the entities that fit. `entity` is the weather entity with the current weather and the
-# forecast, best the one of the KMI integration (irm_kmi). `rain_entity` is a weather entity
-# of irm_kmi, for the rain radar of the next two hours. `warning_entity` is the warning binary
+# The weather comes from Home Assistant (Settings, Devices and services, Entities lists the
+# entities). `entity` is the weather entity with the current weather and the forecast, best
+# the one of the KMI integration (irm_kmi). `rain_entity` is a weather entity of irm_kmi, for
+# the rain radar of the next two hours. `warning_entity` is the warning binary
 # sensor of irm_kmi. `uv_entity` gives the UV index: a weather entity with a UV index in its
 # hourly forecast (KMI has none in its forecast, Met.no has), or a sensor with the UV index
 # now. `pollen` lists a pollen sensor of irm_kmi per plant: els, es, berk, gras, hazelaar,
@@ -90,7 +90,7 @@ widgets:
     bar_minutes: 10
 
 # The shopping list for the Boodschappen widget: a to-do entity of Home Assistant, such as the
-# list of the Bring! integration. `php artisan inspect-home-assistant-household` lists them.
+# list of the Bring! integration.
 # Boodschappen appears from `minimum` up to `maximum` open items; completed items do not count.
 # A short list scores higher than a long one: a long list means the shopping trip is planned,
 # a short one holds what the shop did not have. Up to three items show by name, more as a
@@ -122,18 +122,6 @@ garbage:
     Papier: Papier en karton
     Kerstbomen: Kerstboom
   max_age_minutes: 2880
-
-# Notifications through Home Assistant, to a phone: when the device has not called in for
-# silent_after_minutes within the schedule's hours, and when the battery falls below
-# battery.widget_below_mv (the Batterij widget). Each sends once, and again only after it
-# cleared. Nothing is sent outside the schedule's hours. `service` is a notify service, such as
-# the one of the Home Assistant app on a phone; `php artisan inspect-home-assistant-household`
-# lists them and `php artisan send-test-notification` sends a test. Notifications are off
-# until you set `service`: remove the # in front of it and put in the notify service of your
-# phone. Without it nothing is ever sent, which is right for a development machine.
-notifications:
-  # service: notify.mobile_app_telefoon
-  silent_after_minutes: 180
 
 # The photos at the top of the frame come from iCloud shared albums. In the Photos app, turn
 # on "Public Website" for the album and copy its link (Share album, Copy link). Anyone with the
@@ -229,11 +217,11 @@ contacts:
 # Leave it out for no card.
 wedding_day: 2012-09-11
 
-# The date card. Every card has a rule and a priority (the year page lists them, and shows
-# the card of every day of a year). A device frame keeps the card of its first render of the
-# day, so a change here shows from the next day on.
+# The date card. Every card has a rule and a priority (docs/ARCHITECTURE.md section 11).
+# A device frame keeps the card of its first render of the day, so a change here shows from
+# the next day on.
 #
-# `off` lists cards that never show, by the name the year page gives them.
+# `off` lists cards that never show, by their name in docs/ARCHITECTURE.md section 11.
 # Every card is one day, except the Christmas steps (7 to 30 December) and New Year
 # (31 December and 1 January).
 # `moved` gives the real date of a race, or of carnival, in a year where the calculation is

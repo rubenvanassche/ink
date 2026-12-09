@@ -49,14 +49,13 @@ class PreviewTimeTravelController extends Controller
         $dateCardReason = $explainDateCard->execute($travel);
 
         $sheet = [
-            'settings' => new RenderSettingsData(Theme::Ink, Layer::Full, collect(config('frame.ink_theme.options'))->map(fn (array $option) => $option['default'])->all()),
+            'settings' => new RenderSettingsData(Theme::Ink, Layer::Full),
             'cut' => $explainWidgets->cut($travel->frame),
         ];
 
         $folder = $travel->renderFolder();
         $rendered = $folder->hasOutputs(TimeTravelFrame::outputs())
-            && $folder->matchesSnapshot($travel->frame)
-            && $folder->matchesPhotoTuning(config('frame.ink_theme.options.photo_tuning.default'));
+            && $folder->matchesSnapshot($travel->frame);
 
         $url = fn (string $file) => $rendered && $folder->has($file) && filemtime($folder->path($file)) >= filemtime($folder->path(TimeTravelFrame::fullFile($file)))
             ? $folder->url($file)

@@ -13,7 +13,7 @@
                     <x-frame.widget :widget="$widget" />
                 @endforeach
             </div>
-            <x-frame.calendar :days="$frame->days" :settings="$settings" />
+            <x-frame.calendar :days="$frame->days" />
             <x-frame.footer :frame="$frame" />
         </div>
     </div>

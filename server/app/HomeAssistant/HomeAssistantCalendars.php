@@ -28,25 +28,6 @@ class HomeAssistantCalendars
     public function __construct(protected HomeAssistantClient $client) {}
 
     /**
-     * @return array<string, string> the name of every calendar entity, by entity id
-     *
-     * @throws HomeAssistantException
-     */
-    public function all(): array
-    {
-        $answer = $this->client->get('/api/calendars');
-
-        if (! is_array($answer) || ! array_is_list($answer)) {
-            throw HomeAssistantException::unexpectedAnswer('/api/calendars', 'expected a list of calendars.');
-        }
-
-        return collect($answer)
-            ->filter(fn (mixed $calendar) => is_array($calendar) && is_string($calendar['entity_id'] ?? null))
-            ->mapWithKeys(fn (array $calendar) => [$calendar['entity_id'] => (string) ($calendar['name'] ?? $calendar['entity_id'])])
-            ->all();
-    }
-
-    /**
      * @return array<int, HomeAssistantEvent>
      *
      * @throws HomeAssistantException

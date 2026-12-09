@@ -1,4 +1,4 @@
-<x-preview.layout title="Index">
+<x-preview.layout title="Status">
     <style>
         table.status { border-collapse: collapse; background: #F4F2ED; max-width: 1200px; }
         table.status th, table.status td { padding: 5px 12px; border-bottom: 1px solid #D6D1C6; text-align: left; vertical-align: top; }
@@ -6,7 +6,7 @@
         table.status td.bad, .bad-text { color: #9B1C1C; font-weight: 700; }
     </style>
     <h1>Familieframe preview</h1>
-    <p class="muted">The frames with fake data, the design pages and the state of this server.</p>
+    <p class="muted">The state of this server and of every source the frame reads.</p>
 
     <h2>Status</h2>
     @php($timezone = $status->schedule->timezone)
@@ -97,7 +97,6 @@
     <h2>Weather</h2>
     <p class="muted">
         From Home Assistant, asked before every device render (at most once in five minutes). The frame uses the last answer while it is younger than {{ config('frame.weather.max_age_minutes') }} minutes.
-        <code>php artisan inspect-home-assistant-weather</code> lists the entities to put under <code>weather:</code> in config.yaml. The <a href="{{ route('preview.bands.index') }}">bands page</a> shows how the band chooses its widgets.
     </p>
     <table class="status weather">
         <tr><th>Weather entity</th>
@@ -128,7 +127,6 @@
     <p class="muted">
         The open items of a to-do list in Home Assistant, asked before every device render (at most once in five minutes). The frame uses the last answer while it is younger than {{ config('frame.groceries.max_age_minutes') }} minutes.
         Boodschappen appears from {{ config('frame.groceries.minimum') }} to {{ config('frame.groceries.maximum') }} items: up to three by name, more as a count.
-        <code>php artisan inspect-home-assistant-household</code> lists the to-do lists to put under <code>groceries:</code> in config.yaml.
     </p>
     <table class="status groceries">
         <tr><th>To-do entity</th>
@@ -188,44 +186,6 @@
             @endif
         </tr>
     </table>
-
-    <h2>Notifications</h2>
-    <p class="muted">
-        @if(blank(config('frame.notifications.service')))
-            <b>Off:</b> notifications.service is not set in config.yaml, so nothing is sent or stored.
-        @else
-            Sent through <code>{{ config('frame.notifications.service') }}</code>.
-        @endif
-        The scheduler checks every five minutes: a device that has not called in for {{ config('frame.notifications.silent_after_minutes') }} minutes of the schedule's hours, and a battery below {{ config('frame.battery.widget_below_mv') }} mV (the Batterij widget). Each notifies once, and again only after it cleared. Nothing goes out outside the schedule's hours.
-        <code>php artisan send-test-notification</code> sends a test.
-    </p>
-    @if($alerts === null)
-        <p class="note">The database is not ready, so the notifications cannot be shown. Run <code>php artisan prepare-data-disk</code>.</p>
-    @else
-        <table class="status notifications">
-            <tr>
-                <th>Condition</th>
-                <th>Now</th>
-                <th>Last time</th>
-            </tr>
-            @foreach($alerts as $alert)
-                <tr>
-                    <td>{{ $alert['condition']->label() }}</td>
-                    <td @class(['bad' => $alert['message'] !== null])>{{ $alert['message'] ?? 'Fine' }}</td>
-                    @if($alert['latest'] === null)
-                        <td>Never</td>
-                    @else
-                        @php($latest = $alert['latest'])
-                        <td @class(['bad' => $latest->error !== null && $latest->notified_at === null])>
-                            Raised {{ $latest->raised_at->setTimezone($timezone)->format('D j M Y H:i') }},
-                            {{ $latest->notified_at === null ? 'not notified' : 'notified '.$latest->notified_at->setTimezone($timezone)->format('D j M H:i') }}{{ $latest->error !== null && $latest->notified_at === null ? " ({$latest->error})" : '' }},
-                            {{ $latest->cleared_at === null ? 'still open' : 'cleared '.$latest->cleared_at->setTimezone($timezone)->format('D j M H:i') }}
-                        </td>
-                    @endif
-                </tr>
-            @endforeach
-        </table>
-    @endif
 
     <h2>Contacts</h2>
     @php($list = config('frame.contacts.list'))
@@ -328,24 +288,6 @@
     @if($photosWaitingForCleanup > 0)
         <p class="note">{{ $photosWaitingForCleanup }} photos of albums no longer in config.yaml are deleted by the next sync that reads every album.</p>
     @endif
-
-    <h2>Frames</h2>
-    <ul>
-        @foreach($slugs as $slug)
-            <li><a href="{{ route('preview.frames.show', $slug) }}">{{ $slug }}</a></li>
-        @endforeach
-    </ul>
-
-    <h2>Other pages</h2>
-    <ul>
-        <li><a href="{{ route('preview.timeTravel.show') }}">Time travel</a>: the frame for any date and hour, with the real calendar.</li>
-        <li><a href="{{ route('preview.options.index') }}">Ink options</a>: every choice of the ink theme, rendered through the real pipeline.</li>
-        <li><a href="{{ route('preview.catalogue.show') }}">Catalogue</a>: every date card and widget, in screen colours and in inks.</li>
-        <li><a href="{{ route('preview.colourChart.show') }}">Colour chart</a>: the six inks, mixes of two inks and the named mixed colours, as a full frame.</li>
-        <li><a href="{{ route('preview.photos.index') }}">Photos</a>: every photo the frame chooses from, with its faces, its crop, the cropped result, why it is skipped and the "never show" button.</li>
-        <li><a href="{{ route('preview.faces.index') }}">Faces</a>: the sample photos dithered at the photo size of a frame.</li>
-        <li><a href="{{ route('preview.icons.index') }}">Icons</a>: every icon in use, the redesign proposals and the weather set, in context and in inks.</li>
-    </ul>
 
     <h2>How to read the ink pictures</h2>
     <ul>

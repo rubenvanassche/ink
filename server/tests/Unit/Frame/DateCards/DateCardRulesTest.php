@@ -5,7 +5,6 @@ use App\Frame\DateCards\DateCardRule;
 use App\Frame\DateCards\DateCardRuleKind;
 use App\Frame\DateCards\DateCardRules;
 use App\Frame\DateCards\Decoration;
-use App\Frame\DateCards\WeatherSample;
 use Carbon\CarbonImmutable;
 
 beforeEach(function () {
@@ -62,7 +61,7 @@ function ruleFor(Decoration $decoration): DateCardRule
 
 it('only produces dates the drawing of the card was made for', function (Decoration $decoration) {
     $rule = ruleFor($decoration);
-    $weathers = [null, ...array_map(fn (WeatherSample $sample) => $sample->forecast(), WeatherSample::cases())];
+    $weathers = [null, ...weatherCardForecasts()];
 
     $day = CarbonImmutable::create(2024, 1, 1, 0, 0, 0, 'Europe/Brussels');
     $produced = 0;
@@ -112,3 +111,22 @@ it('reads the weather thresholds from config', function () {
     expect($hot->appliesOn($july, new DayWeatherData(29, 0, 0, 2)))->toBeFalse()
         ->and($hot->appliesOn($july, new DayWeatherData(31, 0, 0, 2)))->toBeTrue();
 });
+
+/**
+ * A forecast just over the threshold of each weather card in config.yaml.
+ *
+ * @return array<int, DayWeatherData>
+ */
+function weatherCardForecasts(): array
+{
+    $thresholds = config('frame.date_cards.weather');
+
+    return [
+        new DayWeatherData(maxTemperature: $thresholds['frost_below_degrees'] - 2, precipitationMm: 2, snowfallCm: 3, windBeaufort: 3),
+        new DayWeatherData(maxTemperature: 12, precipitationMm: $thresholds['light_rain_mm'], snowfallCm: 0, windBeaufort: 3),
+        new DayWeatherData(maxTemperature: 12, precipitationMm: $thresholds['rain_mm'], snowfallCm: 0, windBeaufort: 3),
+        new DayWeatherData(maxTemperature: 12, precipitationMm: $thresholds['heavy_rain_mm'], snowfallCm: 0, windBeaufort: 3),
+        new DayWeatherData(maxTemperature: 12, precipitationMm: 0, snowfallCm: 0, windBeaufort: $thresholds['autumn_wind_beaufort']),
+        new DayWeatherData(maxTemperature: $thresholds['hot_above_degrees'] + 3, precipitationMm: 0, snowfallCm: 0, windBeaufort: 2),
+    ];
+}

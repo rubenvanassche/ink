@@ -77,8 +77,6 @@ class ConfigFileSchema
             'garbage.ignore' => ['config' => 'frame.garbage.ignore', 'rules' => ['array', 'list', new Texts]],
             'garbage.names' => ['config' => 'frame.garbage.names', 'rules' => ['nullable', 'array', new GarbageNames]],
             'garbage.max_age_minutes' => ['config' => 'frame.garbage.max_age_minutes', 'rules' => ['integer:strict', 'between:60,10080']],
-            'notifications.service' => ['config' => 'frame.notifications.service', 'rules' => ['nullable', 'string', 'regex:/^notify\.\w+$/']],
-            'notifications.silent_after_minutes' => ['config' => 'frame.notifications.silent_after_minutes', 'rules' => ['integer:strict', 'between:30,1440']],
             'photos.albums' => ['config' => 'frame.photos.albums', 'rules' => ['nullable', 'array', 'list', new AlbumLinks]],
             'storage.keep_weeks' => ['config' => 'frame.storage.keep_weeks', 'rules' => ['integer:strict', 'between:1,52']],
             'calendars' => ['config' => 'frame.calendars', 'rules' => ['array', 'list', new UniqueCalendarEntities], 'items' => [
@@ -159,7 +157,6 @@ class ConfigFileSchema
             'groceries.entity.regex' => ':attribute must be a to-do entity such as todo.boodschappen, not ":input".',
             'groceries.maximum.gte' => 'groceries.maximum must be at least groceries.minimum.',
             'garbage.entity.regex' => ':attribute must be a calendar entity such as calendar.afval, not ":input".',
-            'notifications.service.regex' => ':attribute must be a notify service such as notify.mobile_app_telefoon, not ":input". `php artisan inspect-home-assistant-household` lists them.',
             'battery.full_mv.gt' => 'battery.full_mv must be higher than battery.cutoff_mv.',
             'battery.plausible_min_mv.lt' => 'battery.plausible_min_mv must be lower than battery.cutoff_mv.',
             'date_cards.weather.rain_mm.gt' => 'date_cards.weather.rain_mm must be more than date_cards.weather.light_rain_mm.',

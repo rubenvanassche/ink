@@ -86,66 +86,26 @@ return [
         'chroma_weight' => 2.0,
 
         /*
-         * Options of the photo tunings below, all off here. See docs/ARCHITECTURE.md section 6,
-         * "Photo tunings".
+         * Calm dark areas and take a cast out of grey walls (docs/ARCHITECTURE.md section 6,
+         * "Photo dithering"), measured on 12 album photos and 11 sample photos.
          *
          * "white_balance" moves the average of the light, nearly grey parts outside the faces
-         * this share of the way towards grey (0 is off), by at most "white_balance_max_shift"
-         * of Oklab chroma. With "white_balance_keeps_skin" colours of skin hue keep their colour.
-         * "shadow_chroma" fades colour out between two Oklab lightness values of the photo
-         * (null is off). "opposed_hue_from_grey" measures a colour's hue for the opposed ink
-         * rule from the panel grey instead of from Oklab neutral. "sharpen" is the share of an
-         * unsharp mask over a blur of "sharpen_blur_passes" 3 x 3 Gaussian passes (0 is off).
-         * "error_kept" is the share of the error passed on to the neighbours (1 is all of it),
-         * except for wanted colours whose Oklab lightness lies between the "full_error_between"
-         * values, which pass on all of it (the black ink has lightness 0.35, the white ink 1).
+         * this share of the way towards grey, by at most "white_balance_max_shift" of Oklab
+         * chroma; colours of skin hue keep their colour ("white_balance_keeps_skin").
+         * "shadow_chroma" fades colour out between two Oklab lightness values of the photo.
+         * "opposed_hue_from_grey" measures a colour's hue for the opposed ink rule from the
+         * panel grey instead of from Oklab neutral. "error_kept" is the share of the error
+         * passed on to the neighbours, except for wanted colours whose Oklab lightness lies
+         * between the "full_error_between" values, which pass on all of it (the black ink has
+         * lightness 0.35, the white ink 1).
          */
-        'white_balance' => 0.0,
+        'white_balance' => 0.4,
         'white_balance_max_shift' => 0.02,
-        'white_balance_keeps_skin' => false,
-        'shadow_chroma' => null,
-        'opposed_hue_from_grey' => false,
-        'sharpen' => 0.0,
-        'sharpen_blur_passes' => 2,
-        'error_kept' => 1.0,
-        'full_error_between' => [0.0, 1.0],
-    ],
-
-    /*
-     * Photo tunings: dither settings that differ from "dither" above, chosen with the ink
-     * theme option "photo_tuning" (config/frame.php). "careful" is the default since December
-     * 2026; "plain" is "dither" alone, "stronger" an option to compare. Measured on 12 album
-     * photos and 11 sample photos, see docs/ARCHITECTURE.md section 6.
-     *
-     * "careful" calms dark areas (colour fades out below lightness 0.4, the ink choice there
-     * follows the colour's own hue, dark areas pass on 70 percent of the error) and takes 40
-     * percent of a warm or cold cast out of grey walls, at most 0.02 of chroma, without
-     * touching skin.
-     *
-     * "stronger" does the same a step further (colour fades out below 0.5, 60 percent of the
-     * error, 70 percent of a cast, at most 0.03) and sharpens before the dots.
-     */
-    'dither_tunings' => [
-        'careful' => [
-            'shadow_chroma' => [0.15, 0.40],
-            'opposed_hue_from_grey' => true,
-            'error_kept' => 0.7,
-            'full_error_between' => [0.55, 1.0],
-            'white_balance' => 0.4,
-            'white_balance_max_shift' => 0.02,
-            'white_balance_keeps_skin' => true,
-        ],
-        'stronger' => [
-            'shadow_chroma' => [0.2, 0.5],
-            'opposed_hue_from_grey' => true,
-            'error_kept' => 0.6,
-            'full_error_between' => [0.55, 1.0],
-            'white_balance' => 0.7,
-            'white_balance_max_shift' => 0.03,
-            'white_balance_keeps_skin' => true,
-            'sharpen' => 0.6,
-            'sharpen_blur_passes' => 3,
-        ],
+        'white_balance_keeps_skin' => true,
+        'shadow_chroma' => [0.15, 0.40],
+        'opposed_hue_from_grey' => true,
+        'error_kept' => 0.7,
+        'full_error_between' => [0.55, 1.0],
     ],
 
 ];

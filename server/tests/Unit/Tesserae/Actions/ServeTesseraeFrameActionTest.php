@@ -97,7 +97,7 @@ it('answers 204 for a frame that does not exist yet and renders it after the ans
 it('answers 503 after a failed render instead of rendering every minute', function () {
     $this->app->instance(Chrome::class, new class extends Chrome
     {
-        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): void
+        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false): void
         {
             throw new RuntimeException('Chrome is gone.');
         }

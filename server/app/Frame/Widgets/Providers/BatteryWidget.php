@@ -11,8 +11,8 @@ use App\Frame\Widgets\WidgetKind;
 use App\Frame\Widgets\WidgetProvider;
 
 /*
- * Batterij: pinned to the last column while the battery is low (App\Device\Battery, the same
- * rule as the battery notification), with a rough percentage.
+ * Batterij: pinned to the last column while the battery is low (App\Device\Battery), with a
+ * rough percentage.
  */
 class BatteryWidget implements WidgetProvider
 {

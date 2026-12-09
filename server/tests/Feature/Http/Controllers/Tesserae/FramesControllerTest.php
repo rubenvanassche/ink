@@ -114,7 +114,7 @@ it('answers 204 at once and renders the frame after the answer', function () {
 it('answers 503 when the render after the answer failed', function () {
     $this->app->instance(Chrome::class, new class extends Chrome
     {
-        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): void
+        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false): void
         {
             throw new RuntimeException('Chrome is gone.');
         }

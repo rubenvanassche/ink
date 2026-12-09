@@ -31,7 +31,7 @@ it('renders a scenario to a packed frame, a screen render and two ink previews',
 
     expect($rendered->directory)->toBe('2027-02-07_1000_gewone-dag/default');
 
-    foreach (['screen.png', 'interface.png', 'ink.png', 'ink-adapted.png', 'ink-adapted-reduced.png', 'render.json'] as $file) {
+    foreach (['screen.png', 'interface.png', 'ink.png', 'ink-adapted.png', 'render.json'] as $file) {
         expect($rendered->has($file))->toBeTrue();
     }
 
@@ -49,7 +49,7 @@ it('renders a scenario to a packed frame, a screen render and two ink previews',
 });
 
 it('renders the screen theme in full and the ink theme as an interface layer', function () {
-    app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', ['grid' => 'dotted'], 'people/portrait-woman-close-smiling.jpg');
+    app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', 'people/portrait-woman-close-smiling.jpg');
 
     [$screen, $interface] = array_map(function (string $url) {
         parse_str(parse_url($url, PHP_URL_QUERY), $query);
@@ -57,8 +57,8 @@ it('renders the screen theme in full and the ink theme as an interface layer', f
         return $query;
     }, $this->chrome->urls);
 
-    expect($screen)->toMatchArray(['theme' => 'screen', 'layer' => 'full', 'photo' => 'people/portrait-woman-close-smiling.jpg', 'options' => ['grid' => 'dotted']])
-        ->and($interface)->toMatchArray(['theme' => 'ink', 'layer' => 'interface', 'options' => ['grid' => 'dotted']])
+    expect($screen)->toMatchArray(['theme' => 'screen', 'layer' => 'full', 'photo' => 'people/portrait-woman-close-smiling.jpg'])
+        ->and($interface)->toMatchArray(['theme' => 'ink', 'layer' => 'interface'])
         ->and($interface)->not->toHaveKey('photo');
 });
 
@@ -76,16 +76,15 @@ it('reuses a stored render unless asked to render again', function () {
     expect($this->chrome->urls)->toHaveCount(4);
 });
 
-it('stores each combination of options and photo in its own folder', function () {
+it('stores each photo in its own folder', function () {
     $action = app(RenderFrameAction::class);
 
-    $default = $action->execute('2027-02-07_1000_gewone-dag', ['grid' => config('frame.ink_theme.options.grid.default')]);
-    $dotted = $action->execute('2027-02-07_1000_gewone-dag', ['grid' => 'dotted']);
+    $default = $action->execute('2027-02-07_1000_gewone-dag');
     $otherPhoto = $action->execute('2027-02-07_1000_gewone-dag', photo: 'foto-07.jpg');
 
     expect($default->directory)->toBe('2027-02-07_1000_gewone-dag/default')
-        ->and([$default->directory, $dotted->directory, $otherPhoto->directory])->toHaveCount(3)->each->toStartWith('2027-02-07_1000_gewone-dag/')
-        ->and(array_unique([$default->directory, $dotted->directory, $otherPhoto->directory]))->toHaveCount(3);
+        ->and($otherPhoto->directory)->toStartWith('2027-02-07_1000_gewone-dag/')
+        ->and($otherPhoto->directory)->not->toBe($default->directory);
 });
 
 it('only writes the files the caller needs', function () {
@@ -96,7 +95,7 @@ it('only writes the files the caller needs', function () {
         ->and($rendered->has('frame.bin'))->toBeTrue()
         ->and(strlen(Storage::disk('frames')->get("{$rendered->directory}/frame.bin")))->toBe(960_000);
 
-    foreach (['screen.png', 'ink.png', 'ink-adapted.png', 'ink-adapted-reduced.png'] as $file) {
+    foreach (['screen.png', 'ink.png', 'ink-adapted.png'] as $file) {
         expect($rendered->has($file))->toBeFalse();
     }
 });
@@ -113,7 +112,7 @@ it('writes the same frame whatever the caller needs', function () {
 it('renders again when a stored render lacks a file the caller needs, and leaves no stale files behind', function () {
     $action = app(RenderFrameAction::class);
 
-    $action->execute('2027-02-07_1000_gewone-dag', outputs: RenderOutput::forOptions());
+    $action->execute('2027-02-07_1000_gewone-dag', outputs: [RenderOutput::InkAdapted]);
     $action->execute('2027-02-07_1000_gewone-dag', outputs: [RenderOutput::InkAdapted]);
 
     expect($this->chrome->urls)->toHaveCount(1);
@@ -192,7 +191,7 @@ it('crops the photo around its stored faces at the photo height it measured', fu
         ->and($crop['y'])->toBeGreaterThan(1500);
 });
 
-it('dithers the photo with the photo tuning of the options and the faces the crop kept', function () {
+it('dithers the photo with the faces the crop kept', function () {
     $photo = 'people/portrait-woman-close-smiling.jpg';
 
     PhotoFaces::query()->create([
@@ -206,36 +205,8 @@ it('dithers the photo with the photo tuning of the options and the faces the cro
     $this->mock(DitherPhotoWithCacheAction::class)
         ->shouldReceive('execute')
         ->once()
-        ->withArgs(fn (string $path, int $width, int $height, ?array $crop, array $faces, ?string $tuning) => count($faces) === 1 && $tuning === 'stronger')
+        ->withArgs(fn (string $path, int $width, int $height, ?array $crop, array $faces) => count($faces) === 1)
         ->andReturn(new InkMap(1200, 40, str_repeat("\x00", 1200 * 40)));
 
-    app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', ['photo_tuning' => 'stronger'], $photo, outputs: [RenderOutput::Frame]);
-});
-
-it('dithers the photo with the default photo tuning without the option', function () {
-    $this->mock(DitherPhotoWithCacheAction::class)
-        ->shouldReceive('execute')
-        ->once()
-        ->withArgs(fn (string $path, int $width, int $height, ?array $crop, array $faces, ?string $tuning) => $tuning === 'careful')
-        ->andReturn(new InkMap(1200, 40, str_repeat("\x00", 1200 * 40)));
-
-    app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', outputs: [RenderOutput::Frame]);
-});
-
-it('renders a stored render again when it used another photo tuning, such as one from before the tunings', function () {
-    $action = app(RenderFrameAction::class);
-
-    $first = $action->execute('2027-02-07_1000_gewone-dag');
-
-    expect($first->details()['photo_tuning'])->toBe('careful');
-
-    $first->writeDetails([...$first->details(), 'photo_tuning' => null]);
-    $action->execute('2027-02-07_1000_gewone-dag');
-
-    expect($this->chrome->urls)->toHaveCount(4)
-        ->and($first->details()['photo_tuning'])->toBe('careful');
-
-    $action->execute('2027-02-07_1000_gewone-dag');
-
-    expect($this->chrome->urls)->toHaveCount(4);
+    app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', $photo, outputs: [RenderOutput::Frame]);
 });

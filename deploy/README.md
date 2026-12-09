@@ -149,17 +149,11 @@ Open `http://<nas-address>:<port>/preview` in a browser on the home network. The
 * the schedule in the configured timezone,
 * the number of stored device frames and the last device request.
 
-Open a frame page from the list. It renders through the Chrome container, which proves that Chrome can reach `ink-web`.
+Open the time travel page (`/preview/time-travel`). Its picture renders through the Chrome container, which proves that Chrome can reach `ink-web`.
 
 ## 6b. Connect the calendars
 
-List the calendar entities of Home Assistant:
-
-```
-sudo docker compose exec ink-web php artisan list-home-assistant-calendars
-```
-
-Copy the entities you want into `calendars:` in `data/config.yaml`, each with the label for the legend and an ink (`black`, `blue`, `red`, `green` or `yellow`), in the order of the legend. Then refresh once by hand instead of waiting up to 15 minutes:
+Find the calendar entities in Home Assistant under Settings, Devices and services, Entities (search for `calendar.`). Copy the entities you want into `calendars:` in `data/config.yaml`, each with the label for the legend and an ink (`black`, `blue`, `red`, `green` or `yellow`), in the order of the legend. Then refresh once by hand instead of waiting up to 15 minutes:
 
 ```
 sudo docker compose exec ink-web php artisan refresh-calendars
@@ -169,13 +163,7 @@ The Calendars block on the preview index shows the stored events per calendar, t
 
 ## 6c. Connect the weather
 
-The weather comes from Home Assistant too: the KMI integration (`irm_kmi`, from HACS) for the forecast, the rain radar, the warnings and the pollen, and the Met.no integration for the UV index. List what your Home Assistant offers:
-
-```
-sudo docker compose exec ink-web php artisan inspect-home-assistant-weather
-```
-
-It prints the location and time zone of Home Assistant, a table of the weather, warning, pollen, UV, rain, air quality, sun and moon entities with the integration that made each one, and the forecasts. It writes every raw answer to a file under `storage/app/home-assistant/` inside the container (not on the data disk), and never prints the token. Then fill in `data/config.yaml`:
+The weather comes from Home Assistant too: the KMI integration (`irm_kmi`, from HACS) for the forecast, the rain radar, the warnings and the pollen, and the Met.no integration for the UV index. Find the entities in Home Assistant under Settings, Devices and services, Entities (filter on the integration). Then fill in `data/config.yaml`:
 
 * `location`: the latitude and longitude of the house, for sunrise, sunset and daylight. Home Assistant shows them in Settings, System, General.
 * `weather.entity` and `weather.rain_entity`: the weather entity of `irm_kmi`.
@@ -186,36 +174,18 @@ It prints the location and time zone of Home Assistant, a table of the weather, 
 * `weather.gust_entity`: the wind gust sensor of the OpenWeatherMap integration in mode `current`. OpenWeatherMap often reports no gust (the state is then `unknown`); the Wind widget then has no gust line.
 * `widgets`: when each widget appears. The example lists the defaults.
 
-The server asks Home Assistant before each device render, at most once in five minutes. The Weather block on the preview index shows the last answer, the parts that failed and the last error. When Home Assistant is down, the frame keeps the last weather for three hours, then shows dashes for the temperature. The bands page (`/preview/bands`) shows how the band chooses its widgets.
+The server asks Home Assistant before each device render, at most once in five minutes. The Weather block on the preview index shows the last answer, the parts that failed and the last error. When Home Assistant is down, the frame keeps the last weather for three hours, then shows dashes for the temperature. The time travel page explains for every moment why the band holds its widgets.
 
 ## 6d. Connect the shopping list and the garbage
 
-List the to-do lists, the garbage collection entities and the notify services of Home Assistant:
-
-```sh
-sudo docker compose exec ink-web php artisan inspect-home-assistant-household
-```
-
-It counts the items of every list (add `-v` to see them), shows the garbage calendars and sensors with the coming collections, and lists the notify services. It only reads, and writes the raw answers under `storage/app/home-assistant/` inside the container. Then fill in `data/config.yaml`:
+Find the to-do list of Bring! (`todo.`) and the garbage calendar (`calendar.`) in Home Assistant under Settings, Devices and services, Entities. Then fill in `data/config.yaml`:
 
 * `groceries.entity`: the to-do entity of the Bring! list. `groceries.minimum` and `groceries.maximum` set from how many to how many open items Boodschappen appears (1 and 15 by default).
 * `garbage.entity`: the garbage calendar, for example the one of the afvalbeheer integration with RecycleApp. `garbage.ignore` lists waste types that never show (such as the bins that go out every week), `garbage.names` gives a type of Home Assistant another name on the frame.
 
 Edit `data/config.yaml` to your needs. The app reads it again on every request and every command, so no restart is needed. That holds for the scheduler too: `schedule:work` starts every scheduled command as a new process, and a changed interval was picked up within a minute in the local test. When the file has an error, every preview page shows a red banner with the error, and the server keeps the last valid version (`config.last-valid.yaml` next to it).
 
-## 6e. Notifications (optional, off by default)
-
-You can skip this step. Notifications are off until `notifications.service` is set, and the example `config.yaml` leaves that line commented out. Without it the server never sends anything.
-
-When you want them, the server sends a notification through Home Assistant when the device has not called in for three hours of the schedule's hours, and when the battery falls below `battery.widget_below_mv`. Each comes again only after the problem was gone. Nothing is sent outside the schedule's hours. To switch them on, set `notifications.service` in `data/config.yaml` to the notify service of your phone, for example `notify.mobile_app_<phone>` (`inspect-home-assistant-household` lists them), and send one test:
-
-```sh
-sudo docker compose exec ink-web php artisan send-test-notification
-```
-
-The scheduler checks every five minutes. The Notifications block on the preview index shows what holds now and when the last notification went out. Only the NAS should set the service. Leave it out on a development machine, so a simulated device never notifies anyone.
-
-## 6f. Connect the photo albums
+## 6e. Connect the photo albums
 
 The photos at the top of the frame come from iCloud shared albums. Until an album is set, the frame shows the sample photos.
 
@@ -339,6 +309,6 @@ The containers run in UTC, and that is correct. The app works out every slot in 
 
 **A frame shows the wrong hour, or renders an hour off.** Check the NAS clock (`date -u` over SSH must show the real UTC time) and the `timezone` in `config.yaml`. Do not set `TZ` on the containers: the app does not need it.
 
-**The frame shows dashes for the temperature.** The frame has had no weather for three hours. The Weather block on the preview index shows the last error; check `weather.entity` with `inspect-home-assistant-weather`. After an update of `irm_kmi` that renamed its entities, run the command again and copy the new names.
+**The frame shows dashes for the temperature.** The frame has had no weather for three hours. The Weather block on the preview index shows the last error; check that `weather.entity` still exists in Home Assistant. After an update of `irm_kmi` that renamed its entities, copy the new names.
 
 **The preview shows a `config.yaml` error.** The server keeps the last valid version until you fix the file. The error message names the key.

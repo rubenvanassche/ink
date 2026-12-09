@@ -10,7 +10,7 @@
 	frankenphp {
 		# One render keeps 2 to 3 requests busy at once: the request that waits for Chrome,
 		# and Chrome loading the page and the photo from this server. 12 threads leave room
-		# for the 6 parallel renders of `render-frames` and for browsing the preview meanwhile.
+		# for a few renders at once and for browsing the preview meanwhile.
 		num_threads {$FRANKENPHP_NUM_THREADS:12}
 	}
 
@@ -18,9 +18,9 @@
 		timeouts {
 			read_header 10s
 			read_body 30s
-			# A render on request takes seconds; a first visit of the options page renders
-			# every option and can take minutes on the NAS. PHP stops a request after
-			# max_execution_time (docker/php.ini) well before this.
+			# A render on request takes seconds, a first visit of the photo page can take
+			# minutes on the NAS. PHP stops a request after max_execution_time
+			# (docker/php.ini) well before this.
 			write 10m
 			idle 2m
 		}

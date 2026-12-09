@@ -5,10 +5,10 @@ namespace App\Device;
 use App\Models\DeviceRequest;
 
 /*
- * Battery step 1 of docs/ARCHITECTURE.md section 14, the one rule the Batterij widget and the
- * battery notification share. A placeholder until milestone 10: below `battery.widget_below_mv`
- * counts as low, and the percentage is a straight line from `battery.cutoff_mv` (0%) to
- * `battery.full_mv` (100%), which a lithium cell does not follow.
+ * Battery step 1 of docs/ARCHITECTURE.md section 14, the rule of the Batterij widget. A
+ * placeholder until milestone 10: below `battery.widget_below_mv` counts as low, and the
+ * percentage is a straight line from `battery.cutoff_mv` (0%) to `battery.full_mv` (100%),
+ * which a lithium cell does not follow.
  */
 class Battery
 {
@@ -27,15 +27,6 @@ class Battery
     public function isLow(int $voltage): bool
     {
         return $voltage < config('frame.battery.widget_below_mv');
-    }
-
-    /*
-     * A resting cell recovers a little, so a reading that wavers around the bound does not count
-     * as charged: that takes 100 mV above it.
-     */
-    public function isCharged(int $voltage): bool
-    {
-        return $voltage >= config('frame.battery.widget_below_mv') + 100;
     }
 
     public function percent(int $voltage): int

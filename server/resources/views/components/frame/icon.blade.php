@@ -1,4 +1,4 @@
-@props(['name', 'mask' => false])
+@props(['name'])
 @php
     /*
      * Every icon is drawn on the pixel grid of its rendered size: widget icons on 34 by 34,
@@ -46,11 +46,4 @@
         default => '0 0 34 34',
     };
 @endphp
-@if($mask)
-    @php
-        $svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='{$viewBox}' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{$icons[$name]}</svg>";
-    @endphp
-    <span {{ $attributes }} style="--mask: url('data:image/svg+xml;base64,{{ base64_encode($svg) }}')"></span>
-@else
-    <svg {{ $attributes }} viewBox="{{ $viewBox }}" aria-hidden="true">{!! $icons[$name] !!}</svg>
-@endif
+<svg {{ $attributes }} viewBox="{{ $viewBox }}" aria-hidden="true">{!! $icons[$name] !!}</svg>

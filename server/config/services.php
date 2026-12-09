@@ -36,7 +36,7 @@ return [
     ],
 
     /*
-     * The calendars (and later groceries, garbage and notifications) come from Home Assistant's
+     * The calendars, the weather, the groceries and the garbage come from Home Assistant's
      * REST API with a long lived access token, made on the profile page of a Home Assistant user.
      */
     'home_assistant' => [

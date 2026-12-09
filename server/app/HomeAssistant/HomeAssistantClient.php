@@ -7,9 +7,8 @@ use Illuminate\Support\Facades\Http;
 
 /*
  * The connection to Home Assistant's REST API: the address, the token, the timeouts and the
- * errors. It knows nothing about calendars or weather, so groceries, garbage and notifications
- * can use it too. A request is tried once: the callers run on a schedule and try again on the
- * next run.
+ * errors. It knows nothing about calendars, weather, groceries or garbage. A request is tried
+ * once: the callers run on a schedule and try again on the next run.
  */
 class HomeAssistantClient
 {
@@ -26,15 +25,6 @@ class HomeAssistantClient
             config('services.home_assistant.token'),
             config('services.home_assistant.timeout'),
         );
-    }
-
-    public function isConfigured(): bool
-    {
-        if (blank($this->url)) {
-            return false;
-        }
-
-        return filled($this->token);
     }
 
     /**
@@ -64,21 +54,11 @@ class HomeAssistantClient
     }
 
     /**
-     * Renders a template, which answers with plain text instead of JSON.
-     *
-     * @throws HomeAssistantException
-     */
-    public function callTemplate(string $template): string
-    {
-        return $this->send('post', '/api/template', ['template' => $template], json: false);
-    }
-
-    /**
      * @param  array<string, mixed>  $data
      *
      * @throws HomeAssistantException
      */
-    protected function send(string $method, string $path, array $data, bool $json = true): mixed
+    protected function send(string $method, string $path, array $data): mixed
     {
         if (blank($this->url)) {
             throw HomeAssistantException::notConfigured('HOME_ASSISTANT_URL');
@@ -109,10 +89,6 @@ class HomeAssistantClient
 
         if (! $response->successful()) {
             throw HomeAssistantException::failed($path, $response->status());
-        }
-
-        if (! $json) {
-            return $response->body();
         }
 
         $answer = json_decode($response->body(), true);

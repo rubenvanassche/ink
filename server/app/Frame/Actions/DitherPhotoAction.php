@@ -17,11 +17,10 @@ class DitherPhotoAction
     /**
      * @param  ?array{x: int, y: int, width: int, height: int}  $crop  the part of the photo to show, a centred cover crop when null
      * @param  array<int, Face>  $faces  the faces the crop kept, relative to the whole photo
-     * @param  ?string  $tuning  `plain` for `inks.dither` alone, a photo tuning of `inks.dither_tunings`, or null for the default of the ink option `photo_tuning`
      */
-    public function execute(string $photoPath, int $width, int $height, ?array $crop = null, array $faces = [], ?string $tuning = null): InkMap
+    public function execute(string $photoPath, int $width, int $height, ?array $crop = null, array $faces = []): InkMap
     {
-        $settings = self::settings($tuning);
+        $settings = config('inks.dither');
         $source = $this->read($photoPath);
         $rectangle = $this->cropRectangle($source, $width, $height, $crop);
         $image = $this->resize($source, $rectangle, $width, $height);
@@ -33,31 +32,6 @@ class DitherPhotoAction
             $settings,
             WhiteBalance::measure($image, $faceBoxes, $settings),
         ));
-    }
-
-    /**
-     * The dither settings of a photo tuning: `inks.dither` with the values the tuning changes.
-     * Without a tuning the default of the ink option `photo_tuning` applies, so every caller
-     * follows that default.
-     *
-     * @return array<string, mixed>
-     */
-    public static function settings(?string $tuning = null): array
-    {
-        $tuning ??= config('frame.ink_theme.options.photo_tuning.default');
-        $settings = config('inks.dither');
-
-        if ($tuning === 'plain') {
-            return $settings;
-        }
-
-        return [...$settings, ...config("inks.dither_tunings.{$tuning}", [])];
-    }
-
-    /** @return array<int, string> the names of the photo tunings, `plain` first */
-    public static function tunings(): array
-    {
-        return ['plain', ...array_keys(config('inks.dither_tunings', []))];
     }
 
     private function read(string $photoPath): GdImage
@@ -154,11 +128,9 @@ class DitherPhotoAction
      * of black and yellow dots, but letting the error run further puts the rare black dots
      * in rows (worms) across smooth green backgrounds, which looks much worse.
      *
-     * Two options of a photo tuning act here. `sharpen` adds that share of the difference
-     * between the photo and a blurred copy (an unsharp mask on the sRGB values), so edges of
-     * a few pixels survive the dots. `error_kept` below 1 passes on only that share of the
-     * error (as Atkinson dithering does), so a lone dot of another ink in a dark or light area
-     * that only carried error would have asked for does not appear. `full_error_between` keeps
+     * `error_kept` below 1 passes on only that share of the error (as Atkinson dithering
+     * does), so a lone dot of another ink in a dark or light area that only carried error
+     * would have asked for does not appear. `full_error_between` keeps
      * the full error for wanted colours between two Oklab lightness values (skin, mid tones),
      * where losing error shifts the colour.
      *
@@ -174,8 +146,6 @@ class DitherPhotoAction
         $chromaWeight = (float) $settings['chroma_weight'];
         $errorKept = (float) ($settings['error_kept'] ?? 1.0);
         [$fullErrorFrom, $fullErrorTo] = $settings['full_error_between'] ?? [0.0, 1.0];
-        $sharpen = (float) ($settings['sharpen'] ?? 0.0);
-        $blurred = $sharpen > 0.0 ? $this->blurred($image, (int) $settings['sharpen_blur_passes']) : null;
         [$table, $inkSetOfPoint, $inkSets] = $this->targetTable(new InkGamut($inks), $settings, $whiteBalance);
 
         $lowest = [];
@@ -196,10 +166,6 @@ class DitherPhotoAction
 
             for ($i = 0; $i < $width; $i++, $x += $step) {
                 $colour = imagecolorat($image, $x, $y);
-
-                if ($blurred !== null) {
-                    $colour = $this->sharpened($colour, imagecolorat($blurred, $x, $y), $sharpen);
-                }
 
                 [$red, $green, $blue, $point] = $this->lookUp($table, $colour);
                 $e = 3 * ($x + 2);
@@ -282,33 +248,6 @@ class DitherPhotoAction
         return $errorKept + (1 - $errorKept) * max(0.0, 1 - $distance / 0.1);
     }
 
-    private function blurred(GdImage $image, int $passes): GdImage
-    {
-        $copy = imagecreatetruecolor(imagesx($image), imagesy($image));
-
-        imagecopy($copy, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
-
-        for ($pass = 0; $pass < $passes; $pass++) {
-            imagefilter($copy, IMG_FILTER_GAUSSIAN_BLUR);
-        }
-
-        return $copy;
-    }
-
-    private function sharpened(int $colour, int $blurred, float $amount): int
-    {
-        $result = 0;
-
-        foreach ([16, 8, 0] as $shift) {
-            $value = ($colour >> $shift) & 0xFF;
-            $value += $amount * ($value - (($blurred >> $shift) & 0xFF));
-
-            $result |= max(0, min(255, (int) round($value))) << $shift;
-        }
-
-        return $result;
-    }
-
     /**
      * The target of every photo colour is computed on a 33 x 33 x 33 grid of sRGB values and
      * interpolated in between. A mix of colours inside the gamut stays inside it, so the
@@ -374,8 +313,7 @@ class DitherPhotoAction
      * hue (a saturated red, a meadow green) is not lifted: a lighter version of it would only
      * be paler.
      *
-     * Options of a photo tuning, all off in the plain settings: the white balance
-     * (WhiteBalance) comes first. `shadow_chroma` fades the colour out below a lightness:
+     * The white balance (WhiteBalance) comes first. `shadow_chroma` fades the colour out below a lightness:
      * none of it at its first value, all of it from its second value up, so dark clothes and
      * shadows become black instead of coloured speckle.
      *

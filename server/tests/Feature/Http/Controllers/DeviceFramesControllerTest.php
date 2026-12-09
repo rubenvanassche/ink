@@ -100,7 +100,7 @@ it('renders the frame at once when the device arrives before it exists', functio
 it('answers 503 with one hour of sleep when no frame can be made', function () {
     $this->app->instance(Chrome::class, new class extends Chrome
     {
-        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): void
+        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false): void
         {
             throw new RuntimeException('Chrome is gone.');
         }
@@ -317,7 +317,7 @@ it('asks for 24 hours below the cutoff on a 304', function () {
 it('asks for 24 hours below the cutoff on a 503, and one hour above it', function () {
     $this->app->instance(Chrome::class, new class extends Chrome
     {
-        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): void
+        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false): void
         {
             throw new RuntimeException('Chrome is gone.');
         }

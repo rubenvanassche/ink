@@ -70,7 +70,7 @@ it('renders a button press into its own folder', function () {
 it('leaves no empty folder behind when a render fails', function (bool $buttonPress, string $directory) {
     $this->app->instance(Chrome::class, new class extends Chrome
     {
-        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false, bool $fullPage = false): void
+        public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false): void
         {
             throw new RuntimeException('Chrome is gone.');
         }

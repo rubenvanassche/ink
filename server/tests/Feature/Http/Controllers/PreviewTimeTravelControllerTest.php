@@ -27,7 +27,7 @@ beforeEach(function () {
 
     $this->mock(RenderFrameAction::class)
         ->shouldReceive('execute')
-        ->andReturnUsing(function (string $slug, array $options = [], ?string $photo = null, bool $fresh = false, ?array $outputs = null, $updatedAt = null, ?RenderedFrame $into = null, ?FrameData $snapshot = null) {
+        ->andReturnUsing(function (string $slug, ?string $photo = null, bool $fresh = false, ?array $outputs = null, $updatedAt = null, ?RenderedFrame $into = null, ?FrameData $snapshot = null) {
             $this->renders[] = ['into' => $into, 'snapshot' => $snapshot];
 
             return $into;
@@ -133,7 +133,6 @@ it('links the pictures directly once they are rendered for the same data', funct
 
     $folder = new RenderedFrame('time-travel/2027-01-14/0700');
     $folder->writeSnapshot($this->renders[0]['snapshot']);
-    $folder->writeDetails(['photo_tuning' => 'careful']);
 
     foreach (['screen.png', 'ink.png', 'ink-adapted.png', 'screen-half.png', 'ink-half.png', 'ink-adapted-half.png'] as $file) {
         Storage::disk('frames')->put("{$folder->directory}/{$file}", 'png');
@@ -143,7 +142,7 @@ it('links the pictures directly once they are rendered for the same data', funct
         ->assertSee('/preview/files/time-travel/2027-01-14/0700/ink-adapted.png', false)
         ->assertDontSee('/preview/time-travel/frame?', false);
 
-    $folder->writeDetails([]);
+    Storage::disk('frames')->put("{$folder->directory}/snapshot.json", '{}');
 
     $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '07:00']))
         ->assertDontSee('/preview/files/time-travel/2027-01-14/0700/ink-adapted.png', false)

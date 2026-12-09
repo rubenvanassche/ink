@@ -29,8 +29,6 @@
 
     --pattern-checker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='2' height='2' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
     --pattern-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='4' height='4' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
-    --pattern-dotted: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3' height='1' shape-rendering='crispEdges'%3E%3Crect width='3' height='1' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
-    --pattern-dots-sparse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4' shape-rendering='crispEdges'%3E%3Crect width='8' height='4' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3Crect x='4' y='2' width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
 }
 
 [data-theme=ink] {
@@ -193,8 +191,6 @@ body { overflow: hidden; }
 .bd .cl { display: block; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .p .bd { color: var(--broom-past); }
 
-[data-broom=number] .hd .bd { order: 1; margin-left: 0; }
-[data-broom=number] .hd .bw { order: 2; }
 
 .e, .br { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 1.25; }
 .e { border-left: 5px solid var(--cal-black); padding-left: 6px; border-radius: 0 8px 8px 0; }
@@ -240,7 +236,7 @@ body { overflow: hidden; }
 .sw.green { background: var(--cal-green); }
 .sw.purple { background: var(--cal-purple); }
 
-/* Ink theme options. Patterns are 1:1 pixel tiles, so they stay crisp at device scale factor 1. */
+/* Ink theme. Patterns are 1:1 pixel tiles, so they stay crisp at device scale factor 1. */
 
 /* Chrome draws a pattern tile in some cells with a subpixel offset and smooths it, which turns dots into dashes. */
 [data-theme=ink] body { image-rendering: pixelated; }
@@ -248,26 +244,19 @@ body { overflow: hidden; }
 
 [data-theme=ink] .c { border-top: 0; padding-top: 6px; position: relative; }
 [data-theme=ink] .c::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--ink); }
-[data-theme=ink][data-grid=dotted] .c::before { background: var(--pattern-dotted); }
-[data-theme=ink][data-grid=none] .c::before { display: none; }
+/* The weekend is a dot pattern; its text sits on a white backing. */
+[data-theme=ink] .we {
+    background: var(--pattern-dots) fixed;
 
-[data-theme=ink][data-weekend=dots] .we { background: var(--pattern-dots-sparse) fixed; }
-[data-theme=ink][data-weekend=dots_dense] .we { background: var(--pattern-dots) fixed; }
-[data-theme=ink]:is([data-weekend=dots], [data-weekend=dots_dense]) .we {
     .n, .bw, .bd, .e { background-color: var(--white); box-shadow: 0 0 0 3px var(--white); }
     .bw { flex: 0 1 auto; }
     .e { width: fit-content; max-width: 100%; box-sizing: border-box; }
     &.now .n { background-color: var(--ink); }
-    &.p .n { background-image: var(--past-image, none), linear-gradient(var(--white), var(--white)); -webkit-background-clip: var(--past-clip, border-box), border-box; background-clip: var(--past-clip, border-box), border-box; }
+    &.p .n { background-image: var(--pattern-checker), linear-gradient(var(--white), var(--white)); -webkit-background-clip: text, border-box; background-clip: text, border-box; }
 }
-[data-theme=ink][data-past=pattern] { --past-image: var(--pattern-checker); --past-clip: text; }
-[data-theme=ink][data-weekend=header] .wk .wke { text-decoration: underline 3px; text-underline-offset: 6px; }
 
-[data-theme=ink][data-past=outline] .p .n { color: var(--white); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
-[data-theme=ink][data-past=pattern] .p .n { background: var(--pattern-checker); -webkit-background-clip: text; background-clip: text; color: transparent; }
-[data-theme=ink][data-past=small] .p .n { color: var(--ink); font-size: 21px; line-height: 30.8px; }
-
-.ck-pattern { width: 17px; height: 17px; flex: none; background: var(--pattern-checker); -webkit-mask: var(--mask) center / contain no-repeat; mask: var(--mask) center / contain no-repeat; }
+/* Past day numbers are a fine black and white pattern. */
+[data-theme=ink] .p .n { background: var(--pattern-checker); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /*
  * There is no purple ink. Tweelingenstraat is yellow with a black edge and black text, for the
@@ -302,32 +291,6 @@ body { overflow: hidden; }
     .bars i.hi { background: var(--rain); }
     .bars i:not(.hi) { background: var(--rain-light); }
 }
-
-/* Catalogue */
-
-.catalogue {
-    width: 1840px;
-    box-sizing: border-box;
-    background: var(--paper);
-    color: var(--ink);
-    font-family: 'Nunito Sans', sans-serif;
-    font-weight: 600;
-    padding: 56px 60px 60px;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}
-.catalogue-title { font-family: 'Fraunces', serif; font-weight: 600; font-size: 72px; line-height: 1; }
-.lab { font-family: 'Fraunces', serif; font-weight: 600; font-size: 40px; line-height: 1; margin-top: 26px; }
-.lab.first { margin-top: 4px; }
-.dg { display: grid; grid-template-columns: repeat(7, 200px); gap: 30px 40px; }
-.wg { display: grid; grid-template-columns: repeat(7, 212px); gap: 30px 16px; }
-.cell { display: flex; flex-direction: column; min-width: 0; }
-.cell > .w { height: 196px; flex: none; }
-.cell > .wd { height: 192px; }
-.cap { font-size: 16px; line-height: 1.25; margin-top: 10px; text-align: center; }
-.cap b { font-weight: 800; display: block; }
-body.catalogue-page { overflow: visible; }
 
 /*
  * Ink theme text tuning. Chrome draws text at whole pixel positions but does not fit stems to the

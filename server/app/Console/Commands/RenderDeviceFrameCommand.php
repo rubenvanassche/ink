@@ -6,56 +6,22 @@ use App\Device\Actions\RenderDeviceFrameAction;
 use App\Device\SlotSchedule;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
-use App\Frame\Widgets\BandSituations;
-use App\Weather\FakeWeatherSource;
-use App\Weather\WeatherSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class RenderDeviceFrameCommand extends Command
 {
     protected $signature = 'render-device-frame
         {slot? : `next` for the next slot, or a local time such as "2026-12-04 15:00". Without it, the next slot when it starts within 5 minutes}
-        {--fresh : Render again even when the frame exists}
-        {--weather= : Use the weather of an invented situation of the band preview (such as `storm`) instead of Home Assistant, for a test}';
+        {--fresh : Render again even when the frame exists}';
 
     protected $description = 'Render the device frame of a slot ahead of time, so the endpoint serves it at once';
 
-    public function handle(SlotSchedule $schedule, BandSituations $situations): int
+    public function handle(SlotSchedule $schedule, RenderDeviceFrameAction $renderDeviceFrame): int
     {
         $now = CarbonImmutable::now($schedule->timezone);
 
-        if ($this->option('weather') !== null) {
-            $situation = $situations->find($this->option('weather'));
-
-            if ($situation === null) {
-                $this->error('Unknown situation `'.$this->option('weather').'`. Known: '.implode(', ', array_keys($situations->all())).'.');
-
-                return self::FAILURE;
-            }
-
-            $this->warn("Using the invented weather of `{$situation->slug}` instead of Home Assistant.");
-
-            app()->instance(WeatherSource::class, new FakeWeatherSource($situation->weather));
-
-            $kept = Cache::get('weather:report');
-
-            Cache::forget('weather:report');
-
-            try {
-                return $this->render($schedule, $now, app(RenderDeviceFrameAction::class));
-            } finally {
-                $kept === null ? Cache::forget('weather:report') : Cache::forever('weather:report', $kept);
-            }
-        }
-
-        return $this->render($schedule, $now, app(RenderDeviceFrameAction::class));
-    }
-
-    protected function render(SlotSchedule $schedule, CarbonImmutable $now, RenderDeviceFrameAction $renderDeviceFrame): int
-    {
         $slot = $this->slot($schedule, $now);
 
         if ($slot === null) {

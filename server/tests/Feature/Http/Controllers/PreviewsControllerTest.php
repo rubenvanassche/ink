@@ -1,11 +1,8 @@
 <?php
 
-use App\Alerts\Enums\AlertCondition;
-use App\Frame\Scenarios\ScenarioRepository;
 use App\Garbage\GarbageCollection;
 use App\Garbage\GarbageSchedule;
 use App\Groceries\GroceryList;
-use App\Models\Alert;
 use App\Models\Calendar;
 use App\Models\CalendarEvent;
 use App\Models\ContactAccount;
@@ -22,17 +19,12 @@ use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
-it('links every scenario and the other preview pages', function () {
-    $response = $this->get(route('preview.index'))->assertOk();
-
-    foreach (app(ScenarioRepository::class)->slugs() as $slug) {
-        $response->assertSee(route('preview.frames.show', $slug), false);
-    }
-
-    $response->assertSee(route('preview.options.index'), false)
-        ->assertSee(route('preview.catalogue.show'), false)
-        ->assertSee(route('preview.faces.index'), false)
-        ->assertSee(route('preview.icons.index'), false);
+it('links the other preview pages', function () {
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSee(route('preview.timeTravel.show'), false)
+        ->assertSee(route('preview.photos.index'), false)
+        ->assertSee(route('preview.deviceRequests.index'), false);
 });
 
 it('redirects the root to the preview index', function () {
@@ -271,7 +263,7 @@ it('shows every iCloud account with its birthdays, the last successful sync and 
 
     $this->get(route('preview.index'))
         ->assertOk()
-        ->assertSeeInOrder(['Weather', 'Contacts', 'Frames'])
+        ->assertSeeInOrder(['Weather', 'Contacts', 'Photos'])
         ->assertSee('the members of the list <b>Ink</b> show with the cake', false)
         ->assertSee('The 1 birthdays under <code>birthdays:</code> in config.yaml show as well', false)
         ->assertSeeInOrder(['Account 1', '<td>2</td>', '81 contacts with a birthday. Ink: 48 members, 37 with a birthday. Ink Gezin: 2 members, 2 with a birthday.', 'Thu 10 Dec 2026 04:00 (5 hours ago), last change stored 9 Dec 2026 04:00', '>Tue 8 Dec 2026 04:00: iCloud answered HTTP 503 when asked for the cards with a birthday.</td>'], false)
@@ -312,7 +304,7 @@ it('shows every album with its photos, the last successful sync and the last err
 
     $this->get(route('preview.index'))
         ->assertOk()
-        ->assertSeeInOrder(['Contacts', 'Photos', 'Frames'])
+        ->assertSeeInOrder(['Contacts', 'Photos', 'How to read the ink pictures'])
         ->assertSeeInOrder(['Vakantie', '1 photos. 2 videos skipped.', 'Thu 10 Dec 2026 04:30 (4 hours ago), last change 9 Dec 2026 04:30', '>Tue 8 Dec 2026 04:30: iCloud answered HTTP 503 (INTERNAL_ERROR) when asked for the album.</td>'], false)
         ->assertSeeInOrder(['Album 2', '0 photos.', '<td class="bad">Never</td>', '<td class="bad">Thu 10 Dec 2026 04:30: iCloud does not know this album link.</td>'], false)
         ->assertDontSee('0AbCdEfGhIjKlMnOpQrStUvWx')
@@ -380,37 +372,4 @@ it('says when the grocery and garbage entities are not set', function () {
     $this->get(route('preview.index'))
         ->assertSee('groceries.entity is not set in config.yaml, so Boodschappen does not appear.')
         ->assertSee('garbage.entity is not set in config.yaml, so Afval does not appear.');
-});
-
-it('says notifications are off without a service, and what holds now', function () {
-    $this->travelTo(brussels('2027-03-16 18:00'));
-
-    DeviceRequest::factory()->create(['requested_at' => brussels('2027-03-16 10:00')->utc(), 'battery_mv' => 3950]);
-
-    $this->get(route('preview.index'))
-        ->assertOk()
-        ->assertSee('notifications.service is not set in config.yaml, so nothing is sent or stored.')
-        ->assertSee('Het familieframe heeft zich al 3 uur niet gemeld.');
-});
-
-it('shows the last alert of each condition', function () {
-    $this->travelTo(brussels('2027-03-16 18:00'));
-
-    config(['frame.notifications.service' => 'notify.mobile_app_telefoon']);
-
-    DeviceRequest::factory()->create(['requested_at' => brussels('2027-03-16 17:30')->utc(), 'battery_mv' => 3950]);
-
-    Alert::query()->create([
-        'condition' => AlertCondition::SilentDevice,
-        'message' => 'Het familieframe heeft zich al 3 uur niet gemeld.',
-        'raised_at' => brussels('2027-03-16 14:00')->utc(),
-        'notified_at' => brussels('2027-03-16 14:00')->utc(),
-        'cleared_at' => brussels('2027-03-16 17:35')->utc(),
-    ]);
-
-    $this->get(route('preview.index'))
-        ->assertOk()
-        ->assertSee('notify.mobile_app_telefoon')
-        ->assertSeeInOrder(['Silent device', 'Fine', 'Raised Tue 16 Mar 2027 14:00', 'notified Tue 16 Mar 14:00', 'cleared Tue 16 Mar 17:35'])
-        ->assertSeeInOrder(['Low battery', 'Fine', 'Never']);
 });
