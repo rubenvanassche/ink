@@ -2,9 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\DeviceRequest;
 use App\Models\TesseraeDevice;
-use App\Tesserae\Actions\LogTesseraeRequestAction;
-use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,14 +15,12 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class AuthenticateTesseraeDevice
 {
-    public function __construct(protected LogTesseraeRequestAction $logRequest) {}
-
     public function handle(Request $request, Closure $next): Response
     {
-        $token = $request->bearerToken() ?? $request->header('X-Tesserae-Token');
+        $token = (string) ($request->bearerToken() ?? $request->header('X-Tesserae-Token'));
         $deviceId = (string) $request->route('deviceId');
 
-        $device = is_string($token) && $token !== '' ? TesseraeDevice::findByToken($token) : null;
+        $device = $token === '' ? null : TesseraeDevice::findByToken($token);
 
         if ($device === null) {
             return $this->refuse($request, $deviceId, 401, 'The token is missing or unknown.');
@@ -33,10 +30,7 @@ class AuthenticateTesseraeDevice
             return $this->refuse($request, $deviceId, 403, 'This token belongs to another device.');
         }
 
-        $device->update([
-            'token_used_at' => $device->token_used_at ?? CarbonImmutable::now()->utc(),
-            'last_seen_at' => CarbonImmutable::now()->utc(),
-        ]);
+        $device->update(['last_seen_at' => now()]);
 
         $request->attributes->set('tesseraeDevice', $device);
 
@@ -45,9 +39,7 @@ class AuthenticateTesseraeDevice
 
     protected function refuse(Request $request, string $deviceId, int $status, string $error): Response
     {
-        $this->logRequest->execute(last(explode('/', $request->path())), $deviceId, CarbonImmutable::now(), $status, [
-            'extra' => ['problem' => $error],
-        ]);
+        DeviceRequest::record(last($request->segments()), $deviceId, $status);
 
         return response()->json(['status' => $status, 'error' => $error], $status);
     }

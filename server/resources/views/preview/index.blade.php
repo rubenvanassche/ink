@@ -9,48 +9,42 @@
     <p class="muted">The state of this server and of every source the frame reads.</p>
 
     <h2>Status</h2>
-    @php($timezone = $status->schedule->timezone)
+    @php($timezone = $schedule->timezone)
     <table class="status">
         <tr>
             <th>Version</th>
-            <td>{{ $status->version }}</td>
+            <td>{{ config('frame.version') ?: 'development' }}</td>
         </tr>
         <tr>
             <th>Data folder</th>
-            <td><code>{{ $status->dataPath }}</code></td>
+            <td><code>{{ config('frame.data_path') }}</code></td>
         </tr>
         <tr>
             <th>config.yaml</th>
-            @if($status->configFile->isValid())
+            @if($configFile->isValid())
                 <td>Valid</td>
             @else
-                <td class="bad">Not valid, {{ $status->configFile->source === \App\DataDisk\Enums\ConfigFileSource::LastValidCopy ? 'the last valid version applies' : 'the built in defaults apply' }}. The errors are at the top of the page.</td>
+                <td class="bad">Not valid, {{ $configFile->lastValidAt === null ? 'the built in defaults apply' : 'the last valid version applies' }}. The errors are at the top of the page.</td>
             @endif
         </tr>
+        @if($configFile->warnings !== [])
+            <tr>
+                <th>Ignored keys</th>
+                <td>{{ implode(' ', $configFile->warnings) }}</td>
+            </tr>
+        @endif
         <tr>
             <th>Schedule</th>
-            <td>Every {{ $status->schedule->intervalMinutes }} minutes from {{ sprintf('%02d:00', $status->schedule->firstHour) }} to {{ sprintf('%02d:00', $status->schedule->lastHour) }}, {{ $timezone }} ({{ $status->schedule->slotsOn(now($timezone))->count() }} slots today)</td>
-        </tr>
-        <tr>
-            <th>Battery cutoff</th>
-            <td>{{ config('frame.battery.cutoff_mv') }} mV (readings under {{ config('frame.battery.plausible_min_mv') }} mV are ignored)</td>
-        </tr>
-        <tr>
-            <th>Stored device frames</th>
-            <td>{{ $status->deviceFrames }}, kept {{ config('frame.storage.keep_weeks') }} weeks</td>
-        </tr>
-        <tr>
-            <th>Frames folder</th>
-            <td>{{ \Illuminate\Support\Number::fileSize($status->framesBytes, precision: 1) }}</td>
+            <td>Every {{ $schedule->intervalMinutes }} minutes from {{ sprintf('%02d:00', $schedule->firstHour) }} to {{ sprintf('%02d:00', $schedule->lastHour) }}, {{ $timezone }} ({{ $schedule->slotsOn(now($timezone))->count() }} slots today). Device frames are kept {{ config('frame.keep_weeks') }} weeks.</td>
         </tr>
         <tr>
             <th>Last device request</th>
-            @if($status->databaseError !== null)
-                <td class="bad">The database is not ready. Run <code>php artisan prepare-data-disk</code>. {{ $status->databaseError }}</td>
-            @elseif($status->lastDeviceRequestAt === null)
+            @if($lastDeviceRequestAt === false)
+                <td class="bad">The database is not ready. Run <code>php artisan prepare-data-disk</code>.</td>
+            @elseif($lastDeviceRequestAt === null)
                 <td>None yet</td>
             @else
-                <td>{{ $status->lastDeviceRequestAt->setTimezone($timezone)->format('D j M Y H:i:s') }} ({{ $status->lastDeviceRequestAt->locale('en')->diffForHumans() }}), see the <a href="{{ route('preview.deviceRequests.index') }}">device log</a></td>
+                <td>{{ $lastDeviceRequestAt->setTimezone($timezone)->format('D j M Y H:i:s') }} ({{ $lastDeviceRequestAt->locale('en')->diffForHumans() }}), see the <a href="{{ route('preview.deviceRequests.index') }}">device log</a></td>
             @endif
         </tr>
     </table>

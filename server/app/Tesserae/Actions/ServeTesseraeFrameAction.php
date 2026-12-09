@@ -2,16 +2,16 @@
 
 namespace App\Tesserae\Actions;
 
-use App\Device\Actions\ReadDeviceFrameAction;
 use App\Device\Actions\RenderDeviceFrameAction;
-use App\Device\EntityTag;
 use App\Device\SlotSchedule;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
+use App\Models\DeviceRequest;
 use App\Models\TesseraeDevice;
 use App\Tesserae\Enums\FrameAnswer;
-use App\Tesserae\TesseraeFrame;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 use function Illuminate\Support\defer;
@@ -27,29 +27,33 @@ class ServeTesseraeFrameAction
     public function __construct(
         protected SlotSchedule $schedule,
         protected RenderDeviceFrameAction $renderDeviceFrame,
-        protected ReadDeviceFrameAction $readDeviceFrame,
-        protected TranslateFrameToTesseraeAction $translateFrame,
+        protected ReadTesseraeFrameAction $readFrame,
     ) {}
 
-    public function execute(TesseraeDevice $device, CarbonImmutable $moment, ?string $ifNoneMatch = null, ?string $button = null, ?int $buttonEventId = null): TesseraeFrame
+    public function execute(TesseraeDevice $device, Request $request, CarbonImmutable $moment): Response
     {
-        if ($button !== null) {
-            $this->rememberButtonPress($device, $moment, $buttonEventId);
+        if (is_string($request->query('button'))) {
+            $this->rememberButtonPress($device, $moment, $this->eventId($request));
         }
 
         $buttonFrame = $this->buttonFrame($device, $moment);
         $slot = $buttonFrame === null ? $this->schedule->slotForRequest($moment) : null;
-        $target = $buttonFrame ?? RenderedFrame::forDeviceSlot($slot);
+        $frame = $buttonFrame ?? RenderedFrame::forDeviceSlot($slot);
 
-        $served = $this->serve($device, $target, $slot, $ifNoneMatch);
+        [$answer, $response] = $this->answer($device, $frame, $slot, $request);
 
         $device->update([
-            'frame_answer' => $served->answer,
+            'frame_answer' => $answer,
             'frame_answered_at' => $moment->utc(),
-            'failed_frame' => $served->answer === FrameAnswer::Failed ? $target->directory : null,
+            'failed_frame' => $answer === FrameAnswer::Failed ? $frame->directory : null,
         ]);
 
-        return $served;
+        DeviceRequest::record('frame', $device->device_id, $response->getStatusCode(), [
+            'firmware' => $device->firmware,
+            'frame' => $frame->directory,
+        ]);
+
+        return $response;
     }
 
     /*
@@ -67,6 +71,13 @@ class ServeTesseraeFrameAction
             'button_pressed_at' => $moment->utc(),
             'last_button_event_id' => $eventId,
         ]);
+    }
+
+    protected function eventId(Request $request): ?int
+    {
+        $eventId = filter_var($request->query('button_event_id') ?? $request->query('event'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+
+        return $eventId === false ? null : $eventId;
     }
 
     /*
@@ -94,42 +105,56 @@ class ServeTesseraeFrameAction
         return new RenderedFrame($device->button_frame);
     }
 
-    protected function serve(TesseraeDevice $device, RenderedFrame $target, ?CarbonImmutable $slot, ?string $ifNoneMatch): TesseraeFrame
+    /** @return array{FrameAnswer, Response} */
+    protected function answer(TesseraeDevice $device, RenderedFrame $frame, ?CarbonImmutable $slot, Request $request): array
     {
-        $answer = $slot === null ? FrameAnswer::ButtonFrame : FrameAnswer::SlotFrame;
-
-        if (! $target->has(RenderOutput::Frame->value)) {
-            if ($device->failed_frame === $target->directory) {
-                return new TesseraeFrame(503, FrameAnswer::Failed, $target, $slot);
+        if (! $frame->has(RenderOutput::Frame->value)) {
+            if ($device->failed_frame === $frame->directory) {
+                return [FrameAnswer::Failed, response('', 503)];
             }
 
             $this->renderAfterAnswer($device, $slot ?? $device->button_pressed_at, buttonPress: $slot === null);
 
-            return new TesseraeFrame(204, FrameAnswer::Rendering, $target, $slot, renderedOnRequest: true);
+            return [FrameAnswer::Rendering, response('', 204)];
         }
 
         try {
-            $bytes = $this->translateFrame->execute($this->readDeviceFrame->execute($target));
+            $bytes = $this->readFrame->execute($frame);
         } catch (Throwable $exception) {
             report($exception);
 
-            return new TesseraeFrame(503, FrameAnswer::Failed, $target, $slot);
+            return [FrameAnswer::Failed, response('', 503)];
         }
 
         $renderId = substr(hash('sha256', $bytes), 0, 16);
 
-        return new TesseraeFrame(
-            status: EntityTag::matches($ifNoneMatch, $renderId) ? 304 : 200,
-            answer: $answer,
-            frame: $target,
-            slot: $slot,
-            renderId: $renderId,
-        );
+        $url = route('tesserae.renders.show', [
+            'deviceId' => $device->device_id,
+            'renderId' => $renderId,
+            'frame' => $frame->directory,
+        ]);
+
+        $response = response()->json([
+            'url' => $url,
+            'format' => 'bin',
+            'panel_w' => 1200,
+            'panel_h' => 1600,
+            'render_id' => $renderId,
+            'renderer_id' => "familieframe__{$device->device_id}",
+            'button_wake_s' => 0,
+        ], 200, [
+            'Content-Location' => $url,
+            'Cache-Control' => 'no-cache',
+        ])->setEtag($renderId);
+
+        $response->isNotModified($request);
+
+        return [$slot === null ? FrameAnswer::ButtonFrame : FrameAnswer::SlotFrame, $response];
     }
 
     /*
      * A failed render is remembered on the device: its next frame request gets a 503 and one
-     * hour of sleep, as in our own contract, instead of a render attempt every minute.
+     * hour of sleep, instead of a render attempt every minute.
      */
     protected function renderAfterAnswer(TesseraeDevice $device, CarbonImmutable $moment, bool $buttonPress): void
     {

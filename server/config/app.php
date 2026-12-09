@@ -67,6 +67,8 @@ return [
 
     'timezone' => 'UTC',
 
+    'schedule_timezone' => 'Europe/Brussels',
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

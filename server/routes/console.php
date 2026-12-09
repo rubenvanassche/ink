@@ -1,37 +1,19 @@
 <?php
 
-use Carbon\CarbonImmutable;
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
-
-Schedule::command('render-device-frame')->everyMinute()->withoutOverlapping();
-
-Schedule::command('refresh-calendars')->everyFifteenMinutes()->withoutOverlapping();
-
 /*
- * The scheduler container runs in UTC, and an event's timezone is fixed when this file loads,
- * before config.yaml applies. The time is checked when the scheduler decides instead, so
- * 03:30 (and 04:00 and 04:30 below) are local times in the timezone of config.yaml.
+ * The times are local times of `app.schedule_timezone`. An overlap lock expires after the
+ * given minutes, so a container restart during a run never blocks a job for long.
  */
-Schedule::command('prune-data-disk')
-    ->everyMinute()
-    ->when(fn () => CarbonImmutable::now(config('frame.schedule.timezone'))->format('H:i') === '03:30')
-    ->description('Every night at 03:30 in the timezone of config.yaml')
-    ->withoutOverlapping();
+Schedule::command('render-device-frame')->everyMinute()->withoutOverlapping(10);
 
-Schedule::command('sync-contacts')
-    ->everyMinute()
-    ->when(fn () => CarbonImmutable::now(config('frame.schedule.timezone'))->format('H:i') === '04:00')
-    ->description('Every night at 04:00 in the timezone of config.yaml')
-    ->withoutOverlapping();
+Schedule::command('refresh-calendars')->everyFifteenMinutes()->withoutOverlapping(10);
 
-Schedule::command('sync-photos')
-    ->everyMinute()
-    ->when(fn () => CarbonImmutable::now(config('frame.schedule.timezone'))->format('H:i') === '04:30')
-    ->description('Every night at 04:30 in the timezone of config.yaml')
-    ->withoutOverlapping();
+Schedule::command('prune-data-disk')->dailyAt('03:30')->withoutOverlapping(30);
+
+Schedule::command('model:prune')->dailyAt('03:30')->withoutOverlapping(30);
+
+Schedule::command('sync-contacts')->dailyAt('04:00')->withoutOverlapping(60);
+
+Schedule::command('sync-photos')->dailyAt('04:30')->withoutOverlapping(240);

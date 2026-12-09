@@ -4,7 +4,8 @@
 # so a change applies within a minute, without a restart. When the file has an error, the
 # server keeps the last valid version (config.last-valid.yaml next to this file) and shows
 # the error on every preview page. Every key is optional: a key you leave out keeps its
-# built in default. An unknown key is an error, so a typo does not go unnoticed.
+# built in default. A key the server does not know is ignored and listed on the preview
+# pages, so check them after an edit.
 #
 # Passwords and tokens never go in this file. They are environment variables in the
 # compose file.
@@ -18,19 +19,6 @@ schedule:
   first_hour: 7
   last_hour: 23
   interval_minutes: 60
-
-# Below cutoff_mv the device does not paint and the server asks it to sleep 24 hours.
-# A reading under plausible_min_mv counts as broken and is ignored. Both must equal
-# BATTERY_CUTOFF_MV and BATTERY_PLAUSIBLE_MIN_MV in firmware/include/hardware.h.
-# Both are placeholders until the battery is measured (milestone 10).
-# Below widget_below_mv the band shows the Batterij widget, with a rough percentage on a
-# straight line from cutoff_mv (0%) to full_mv (100%). Placeholders as well: milestone 10
-# replaces them with a prediction of the days left.
-battery:
-  cutoff_mv: 3300
-  plausible_min_mv: 2500
-  widget_below_mv: 3500
-  full_mv: 4150
 
 # The place of the house, for sunrise, sunset and daylight. The location of Home Assistant
 # is a good choice (Settings, System, General). The example is the centre of Brussels.
@@ -132,13 +120,8 @@ photos:
   albums:
     # - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx
 
-# The daily cleanup deletes device frames, device log rows and dithered photos that were
-# not used for this many weeks.
-storage:
-  keep_weeks: 4
-
 # The calendars on the frame, from Home Assistant. `entity` is the calendar entity id in
-# Home Assistant (`php artisan list-home-assistant-calendars` lists them), or a list of entity
+# Home Assistant (Settings, Devices and services, Entities lists them), or a list of entity
 # ids that share one legend entry. `label` is the name in the footer legend and `colour` the
 # ink: black, blue, red, green or yellow (yellow is drawn with a black edge). Two calendars
 # may share an ink. The order here is the order of the legend; when the same event is in two
@@ -229,7 +212,8 @@ wedding_day: 2012-09-11
 # follows a moved Ronde) or carnaval (carnival Sunday, 49 days before Easter). The date must
 # fit the drawing: the Ronde 1 to 7 April, Parijs-Roubaix 8 to 14 April, carnival in
 # February or March.
-# `forced` shows a card on a date whatever else applies. The date must fit the drawing too.
+# `forced` shows a card on a date whatever else applies. The date must fit the drawing too,
+# or the drawing may cover the day number.
 # `weather` sets when a weather card applies: snow forecast or a maximum below
 # frost_below_degrees (November to March), rain from light_rain_mm, rain_mm and
 # heavy_rain_mm in the day, a maximum above hot_above_degrees (May to September), wind from

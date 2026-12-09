@@ -1,5 +1,3 @@
-firmware/include/secrets.h
-firmware/.pio/
 server/vendor/
 server/node_modules/
 server/.env

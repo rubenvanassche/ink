@@ -2,40 +2,39 @@
 
 namespace App\Console\Commands;
 
-use App\DataDisk\Actions\PruneDataDiskAction;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
 
 class PruneDataDiskCommand extends Command
 {
-    protected $signature = 'prune-data-disk
-        {--dry-run : Only list what would be deleted}';
+    protected $signature = 'prune-data-disk';
 
-    protected $description = 'Delete device frames, device log rows and unused dithered photos older than storage.keep_weeks';
+    protected $description = 'Delete the device frames of old days and the dithered photos the cache did not use since then';
 
-    public function handle(PruneDataDiskAction $pruneDataDisk): int
+    public function handle(): int
     {
-        $weeks = config('frame.storage.keep_weeks');
-        $dryRun = (bool) $this->option('dry-run');
+        $disk = Storage::disk('frames');
+        $before = CarbonImmutable::now(config('frame.schedule.timezone'))->subWeeks(config('frame.keep_weeks'))->startOfDay();
 
-        $before = CarbonImmutable::now(config('frame.schedule.timezone'))->subWeeks($weeks)->startOfDay();
+        $folders = collect($disk->directories('device'))
+            ->filter(fn (string $folder) => basename($folder) < $before->toDateString());
 
-        $verb = $dryRun ? 'Would delete' : 'Deleted';
+        $folders->each(function (string $folder) use ($disk) {
+            $this->line("Deleting frames/{$folder}...");
 
-        $this->info(($dryRun ? 'Dry run: nothing is deleted. ' : '')."Pruning device data from before {$before->format('Y-m-d H:i')} ({$weeks} ".Str::plural('week', $weeks).')...');
+            $disk->deleteDirectory($folder);
+        });
 
-        $pruned = $pruneDataDisk->execute($before, $dryRun);
+        /*
+         * A cache hit touches the file, so its modification time is the last time it was used.
+         */
+        $photos = collect($disk->files('photo-cache'))
+            ->filter(fn (string $file) => $disk->lastModified($file) < $before->getTimestamp());
 
-        collect($pruned->deviceFolders)->each(fn (string $folder) => $this->line("{$verb} frames/{$folder}"));
-        collect($pruned->photoCacheFiles)->each(fn (string $file) => $this->line("{$verb} frames/{$file}"));
+        $disk->delete($photos->all());
 
-        $folders = count($pruned->deviceFolders);
-        $photos = count($pruned->photoCacheFiles);
-
-        $this->comment("{$verb} {$folders} device frame ".Str::plural('folder', $folders)
-            .", {$photos} unused dithered ".Str::plural('photo', $photos)
-            ." and {$pruned->deviceRequests} device log ".Str::plural('row', $pruned->deviceRequests).'.');
+        $this->comment("Deleted {$folders->count()} day folders of device frames and {$photos->count()} unused dithered photos from before {$before->toDateString()}.");
 
         return self::SUCCESS;
     }

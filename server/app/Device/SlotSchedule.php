@@ -4,26 +4,17 @@ namespace App\Device;
 
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Container\Attributes\Config;
 use Illuminate\Support\Collection;
 
 class SlotSchedule
 {
     public function __construct(
-        public string $timezone,
-        public int $firstHour,
-        public int $lastHour,
-        public int $intervalMinutes,
+        #[Config('frame.schedule.timezone')] public string $timezone,
+        #[Config('frame.schedule.first_hour')] public int $firstHour,
+        #[Config('frame.schedule.last_hour')] public int $lastHour,
+        #[Config('frame.schedule.interval_minutes')] public int $intervalMinutes,
     ) {}
-
-    public static function fromConfig(): self
-    {
-        return new self(
-            config('frame.schedule.timezone'),
-            config('frame.schedule.first_hour'),
-            config('frame.schedule.last_hour'),
-            config('frame.schedule.interval_minutes'),
-        );
-    }
 
     /**
      * Slots are wall clock times, so a slot stays at 07:00 when the clocks change. A wall

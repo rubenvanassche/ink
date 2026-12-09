@@ -1,6 +1,6 @@
 # The Tesserae firmware and our server
 
-This note describes how the open source Tesserae firmware talks to a server, as far as our frame needs it, and how our server answers it. It is written from reading the code, in our own words. No code of theirs is copied into this repository (theirs is AGPL 3.0).
+This note describes how the open source Tesserae firmware talks to a server, as far as our frame needs it, and how our server answers it. It is the only device protocol the server speaks. Our own contract (`GET /api/frame`) and our own firmware were removed; they live on in the git tag `before-simplification`. It is written from reading the code, in our own words. No code of theirs is copied into this repository (theirs is AGPL 3.0).
 
 **Read at:** firmware `dmellok/tesserae-device-firmware` tag `v1.71.0` (commit `460ef02`, 7 December 2026), server `dmellok/tesserae` commit `422261a` (the last commit of 7 December 2026, Australian time). References below are `file:line` in the firmware at that tag unless they start with `server/`. Their protocol document is `server/docs/dev/client-protocol.md`. Where it and the firmware disagree, the firmware is what runs on the board, so it wins.
 
@@ -43,9 +43,9 @@ All requests go to the **Server URL** typed into the setup page (`rest_config.h:
 
 Every response with a `Date` header sets the board clock (`net_rest.c:283`, `net_rest.c:429`). The firmware has no NTP on a plain HTTP server.
 
-### Extra requests per wake compared with our own firmware
+### Requests per wake
 
-Our firmware makes one request per wake. Theirs makes two on an unchanged wake (frame, status) and three on a wake that paints (frame, download, status). Each is a new TCP connection. On the home network that adds well under a second of radio time, small next to a 30 second paint, but it does show in the battery budget of section 14 of `ARCHITECTURE.md`.
+Two on an unchanged wake (frame, status) and three on a wake that paints (frame, download, status). Each is a new TCP connection. On the home network that is well under a second of radio time, small next to a 30 second paint.
 
 ## 2. The button press
 
@@ -63,9 +63,8 @@ Holding Key1 for 3 seconds opens their Bluetooth maintenance mode (`app_config.h
 * The bounds are **30 seconds to 7 days** (`app_config.h`, `SLEEP_INTERVAL_MIN_S` and `SLEEP_INTERVAL_MAX_S`). A value outside them does **not** get clamped: the firmware sleeps its default of 60 seconds instead (`main.c:242`). A wrong value from the server therefore drains the battery quickly.
 * `wake_at` (an absolute time) replaces the delay when present. Our server does not send it.
 * Their server caps `next_poll_s` by a configured interval. That is their server's rule, not the firmware's. Our server decides the value with our own rules.
-* **A sleep of 24 hours is allowed.** 86,400 is inside the bounds, so the low battery rule works as in our own contract.
 * While waiting for approval the sleep is `retry_after_s` from the discover answer, with the same bounds.
-* The sleep is counted from the moment the device goes to sleep, after the paint. Like our own firmware, it wakes about one paint time later than the server planned.
+* The sleep is counted from the moment the device goes to sleep, after the paint. It wakes about one paint time later than the server planned.
 * On USB power from a computer the firmware does not sleep at all: it restarts every 10 seconds and makes a full wake each time (`main.c:889`, `DEV_LOOP_INTERVAL_S`). A plain USB charger counts as battery.
 
 ## 4. The frame format
@@ -102,7 +101,7 @@ Their protocol says the frame request does not render on demand. Our server must
 
 ## 6. Updates over Wi-Fi and outside contact
 
-**Updates.** The EE02 build has updates over Wi-Fi switched on (`platformio.ini`, `env:seeed-ee02`, `TESSERAE_OTA_CAPABILITY_ENABLED=1`). An update starts only when the status answer holds an `ota` key (`net_rest.c:1473`). Even `"ota": null` counts as present (it is then rejected and reported). Without the key nothing happens. The descriptor in it must carry an Ed25519 signature of their release key (`ota_verify.c`); the image URL inside it points at their host (`tesserae-ota-signer.dmellok.workers.dev` for v1.71.0). So we cannot offer our own updates to this firmware, and we never send the key. The device still reports `"ota": {"schema": 1}` in every status post; we store that and ignore it.
+**Updates.** The EE02 build has updates over Wi-Fi switched on (`platformio.ini`, `env:seeed-ee02`, `TESSERAE_OTA_CAPABILITY_ENABLED=1`). An update starts only when the status answer holds an `ota` key (`net_rest.c:1473`). Even `"ota": null` counts as present (it is then rejected and reported). Without the key nothing happens. The descriptor in it must carry an Ed25519 signature of their release key (`ota_verify.c`); the image URL inside it points at their host (`tesserae-ota-signer.dmellok.workers.dev` for v1.71.0). So we cannot offer our own updates to this firmware, and we never send the key. The device still reports `"ota": {"schema": 1}` in every status post; we ignore it.
 
 **Every outbound connection the firmware can make**, and how to keep it off:
 
@@ -125,24 +124,29 @@ Setup itself: the captive portal is served by the board; the browser flasher at 
 2. Enter the home Wi-Fi name and password (2.4 GHz).
 3. Choose **Local**. Not Cloud, not Relay.
 4. Server URL: `http://<NAS IP address>:8380` (the published port of `ink-web`, `FAMILIEFRAME_PORT`). Plain `http`, an IP address, no trailing slash.
-5. Leave **Pairing code** empty. Our server pairs by approval (section 8).
-6. Save. Then approve the device on the server: `php artisan approve-device <id>` (the id is on `/preview/device-log`).
+5. Leave **Pairing code** empty. A code does no harm: the server ignores it.
+6. Save. The device pairs on its first wake and shows up on `/preview/device-log`.
 
 ## 7. Low battery behaviour of the firmware
 
 Before Wi-Fi starts, the firmware reads the battery (`main.c:3639`, `main.c:2333`). Below **3300 mV** (`BATTERY_GOODBYE_MV`) it paints "Battery empty, Recharge me to wake this display" once and sleeps in one hour steps **without connecting**; the buttons still wake it. It resumes above **3450 mV** (`BATTERY_RESUME_MV`) and then forces a full frame. A reading below 2500 mV counts as no battery and never blocks painting; the status post then leaves the battery fields out.
 
-So with their firmware our low battery rule (24 hours of sleep below `battery.cutoff_mv`) only matters when our cutoff is above their 3300 mV, because below 3300 mV their firmware never reaches the server. With both at the placeholder of 3300 mV, their own gate takes over at the same voltage. The firmware cannot be told to use another voltage without building it ourselves.
+So the server has no low battery rule of its own: below 3300 mV the firmware never reaches the server. The firmware cannot be told to use another voltage without building it ourselves. The server only uses the reported voltage for the Batterij widget.
 
-The EE02 battery reading itself is marked **to verify** in their board file (GPIO1 behind the GPIO6 switch, divider 2, `boards/seeed_ee02.h`), the same wiring our own firmware assumes. The percentage comes from a generic Li-Po curve (`battery.c:150`).
+The EE02 battery reading itself is marked **to verify** in their board file (GPIO1 behind the GPIO6 switch, divider 2, `boards/seeed_ee02.h`), the wiring the EE02 schematic shows. The percentage comes from a generic Li-Po curve (`battery.c:150`).
 
 ## 8. What their firmware needs from a server, and what we leave out
 
-Needed and built: discover, frame, download, status, the `Date` header, and the probe for the Bluetooth setup. Register answers `403` because we do not use pairing codes. Log is accepted and logged.
+Needed and built: discover, frame, download, status and the `Date` header. Register (only sent when a pairing code was typed) gets the same answer as discover.
+
+Left out, after reading the firmware (`net_rest.c`, `main.c`, `log_capture.c`):
+
+* The probe `GET /api/app/v1`. Only the setup through their Companion phone app sends it; the firmware itself never does. Use the Wi-Fi setup page of the board instead. With the app, the setup refuses our address.
+* The log upload `POST /api/v1/device/<id>/log`. The firmware sends it only when a status answer asks for it (`logs.upload`) or after an update attempt (`ota`). We send neither. A failed upload is only retried at such a moment, and nothing else depends on it.
 
 Not needed for our frame: a hardware catalogue entry or a device kind (the firmware sends `kind: seeed_ee02` and does not care what we do with it), decks, collections, overlays, touch, native screens, MQTT, relay, always on mode, and configuration pushes beyond `button_wake_s`. All are switched on by fields in our answers that we never send. The firmware works without them.
 
-**Pairing on our server.** A new device is announced by `discover` and is shown as waiting for approval at the top of `/preview/device-log`, with the command to approve it. `php artisan approve-device <id>` approves it. The next discover gets a token. The token is stored as a SHA 256 hash only. Until the device makes its first request with the token, every discover gives a new token and the older one stops working, so a lost answer costs nothing. After that first request, a discover from the same MAC without a token gets no token; it is logged as asking to pair again, and the owner runs `approve-device` once more. The old token keeps working until then, so somebody else on the network who copies the MAC cannot lock the real device out. There are no user accounts. The command line is the only place that grants access, because only the owner has a shell on the NAS.
+**Pairing on our server.** Every discover registers the device at once: the server finds it by its MAC address (or adds it), keeps its id, and hands out a new token. The token is stored as a SHA 256 hash only, and a new token replaces the old one. A device only discovers when it has no token, so a device that lost its token pairs again on its next wake. There is no approval step: the frame only shows the family picture, which the preview pages already show to anyone on the home network.
 
 ## 9. Plain HTTP on a private address
 
@@ -152,13 +156,11 @@ Accepted. The setup page puts `http://` in front of a bare host (`setup_fields.c
 
 | Request | Our answer |
 |---|---|
-| `GET /api/app/v1` | `{"product": "tesserae", "api": {"name": "companion", "version": 1}, ...}` so the Bluetooth setup accepts the URL. It names our server in `server_version`. |
-| `POST /api/v1/device/discover` | `200`. Waiting: `registered: false`, `retry_after_s: 60`. Approved: a new token, our `device_id` (lowercase), `config` with `sleep_interval_s: 3600` and `button_wake_s: 0`. `400` without a usable MAC. |
-| `POST /api/v1/device/register` | `403`: pairing codes are not used. |
+| `POST /api/v1/device/discover` | `200`, `registered: true`, a new token, our `device_id` (lowercase), `config` with `sleep_interval_s: 3600` and `button_wake_s: 0`. |
+| `POST /api/v1/device/register` | The same answer as discover; the pairing code is ignored. |
 | `GET /api/v1/device/<id>/frame` | `200` JSON (`url`, `format: "bin"`, `panel_w`, `panel_h`, `render_id`, `renderer_id`, `button_wake_s: 0`) with `ETag`, `Content-Location`, `Cache-Control: no-cache`; `304`; `204` while a frame renders after the answer; `503` when a render failed. `401` and `403` for a wrong token. |
 | `GET /api/v1/device/<id>/renders/<render_id>.bin?frame=...` | The frame in their palette codes, exactly 960,000 bytes, `Content-Length` set, no token needed. `404` when the frame does not match the `render_id`. |
 | `POST /api/v1/device/<id>/status` | `next_poll_s` from our rules (below), `config: {"button_wake_s": 0}`, `server_time`, `local_time`, `tz`, `tz_offset_seconds`, `dst_active`. Never `ota`, `always_on`, `wake_at` or `logs.upload`. |
-| `POST /api/v1/device/<id>/log` | `200` and a log row. |
 
 Every answer carries a `Date` header.
 
@@ -166,20 +168,50 @@ Every answer carries a `Date` header.
 
 **The sleep time** (`next_poll_s`), decided by the status post from the frame request of the same wake:
 
-1. Battery in the status post below `battery.cutoff_mv` (and not below `battery.plausible_min_mv`): 24 hours.
-2. The frame request answered `204` because a frame renders: 60 seconds, then the device fetches it.
-3. The frame request answered `503`: one hour, as in our own contract.
-4. The device was given a button press frame: until the next slot, skipping a slot less than 15 minutes away.
-5. Otherwise the slot schedule of section 5 of `ARCHITECTURE.md`.
+1. The frame request answered `204` because a frame renders: 60 seconds, then the device fetches it.
+2. The frame request answered `503`: one hour.
+3. The device was given a button press frame: until the next slot, skipping a slot less than 15 minutes away.
+4. Otherwise the slot schedule of section 5 of `ARCHITECTURE.md`.
 
-**The early wake rule** is the same: a request up to 5 minutes before a slot gets the frame of that slot. When that frame is not there yet, the answer is `204` and the render starts after the answer.
+**The early wake rule:** a request up to 5 minutes before a slot gets the frame of that slot. When that frame is not there yet, the answer is `204` and the render starts after the answer.
 
 ## 11. What we could not determine from reading
 
 * Whether their EE02 battery reading is right; their own board file marks it to verify, and the 3300 mV goodbye is tuned for another cell.
 * Whether Key2 and Key3 are on GPIO3 and GPIO5; their board file marks that as a guess.
 * How long a paint and a whole wake take on our board with their driver, and the real current in deep sleep with their pin setup.
-* Whether the Bluetooth setup through the Companion app needs more from the server than the probe. We recommend the captive portal instead.
 * Whether a cold boot (power on or RESET) first paints their logo and then the frame: the code says it does (`main.c:1096`), which is two paints of 30 seconds.
 * How the firmware behaves after many weeks: flash writes per wake (it saves its settings whenever a value changed), and drift of its timer.
 * What changes in the next releases. They release very often (114 tags between 2 July and 7 December 2026, two on 7 December alone), and their server changes several times a day. Pin the release you flash and read the changelog before you move to a newer one.
+
+## 12. Walk through a wake by hand
+
+These lines do what the firmware does on one wake, against any server. They need `curl` and `jq` (`brew install jq` on the Mac). Use a MAC address that no real board has: every discover pairs the device it names.
+
+```sh
+SERVER=http://<nas-address>:8380
+
+# Pairing: the answer holds the token and the id the device keeps.
+ANSWER=$(curl -s -X POST $SERVER/api/v1/device/discover -H 'Content-Type: application/json' \
+  -d '{"device_id":"Seeed_EE02_c0ffee","kind":"seeed_ee02","panel_w":1200,"panel_h":1600,"fw_version":"1.71.0","mac":"aa:bb:cc:c0:ff:ee"}')
+TOKEN=$(echo "$ANSWER" | jq -r .device_token)
+ID=$(echo "$ANSWER" | jq -r .device_id)
+
+# The frame request: 200 with JSON, or 204 while the frame renders (repeat it after a minute).
+curl -s -D - -o frame.json $SERVER/api/v1/device/$ID/frame -H "Authorization: Bearer $TOKEN"
+jq . frame.json
+
+# The download: exactly 960,000 bytes in the palette codes of the firmware.
+curl -s -o frame.bin "$(jq -r .url frame.json)" && wc -c < frame.bin
+
+# The same frame again with its ETag: 304.
+curl -s -o /dev/null -w '%{http_code}\n' $SERVER/api/v1/device/$ID/frame -H "Authorization: Bearer $TOKEN" \
+  -H "If-None-Match: \"$(jq -r .render_id frame.json)\""
+
+# The status post: next_poll_s is the sleep the device takes.
+curl -s -X POST $SERVER/api/v1/device/$ID/status -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"battery_mv":3950,"rssi":-60,"fw_version":"1.71.0"}' | jq .next_poll_s
+```
+
+Add `?button=refresh&button_event_id=1` to the frame request for a button press: the answer is `204`, and the frame request a minute later gets the new frame. Each request is a row on `/preview/device-log`.
+

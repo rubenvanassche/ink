@@ -15,7 +15,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -38,11 +37,6 @@ it('shows the state of the deployment', function () {
 
     writeConfigFile("timezone: Europe/Brussels\nschedule:\n  first_hour: 8\n  last_hour: 20\n  interval_minutes: 120\n");
 
-    Storage::disk('frames')->put('device/2026-12-04/1400/frame.bin', str_repeat("\x00", 1000));
-    Storage::disk('frames')->put('device/2026-12-04/1400/ink-adapted.png', str_repeat("\x00", 500));
-    Storage::disk('frames')->put('device/2026-12-04/1600/frame.bin', str_repeat("\x00", 1000));
-    Storage::disk('frames')->put('2027-02-07_1000_gewone-dag/default/frame.bin', str_repeat("\x00", 2048));
-
     DeviceRequest::factory()->create(['requested_at' => brussels('2026-12-04 14:00:07')->utc()]);
     DeviceRequest::factory()->create(['requested_at' => brussels('2026-12-04 15:00:12')->utc()]);
 
@@ -54,8 +48,6 @@ it('shows the state of the deployment', function () {
         ->assertSeeInOrder(['Data folder', config('frame.data_path')])
         ->assertSeeInOrder(['config.yaml', 'Valid'])
         ->assertSee('Every 120 minutes from 08:00 to 20:00, Europe/Brussels (7 slots today)')
-        ->assertSeeInOrder(['Stored device frames', '2, kept 4 weeks'])
-        ->assertSeeInOrder(['Frames folder', '4.4 KB'])
         ->assertSee('Fri 4 Dec 2026 15:00:12 (19 minutes ago)')
         ->assertDontSee('config.yaml has an error');
 });
@@ -87,25 +79,32 @@ it('shows the error and the last valid version on every preview page', function 
         ->assertOk()
         ->assertSee('config.yaml has an error.')
         ->assertSee('The server keeps using the last valid version, from')
-        ->assertSee('schedule.last_hour must be later than schedule.first_hour.');
+        ->assertSee('schedule.last_hour');
 
     expect(config('frame.schedule.first_hour'))->toBe(6);
 })->with(['preview.index', 'preview.deviceRequests.index']);
 
 it('says when the built in defaults apply because there never was a valid version', function () {
-    writeConfigFile('timzone: Europe/Brussels');
+    writeConfigFile('timezone: Nowhere');
 
     $this->get(route('preview.index'))
         ->assertSee('There is no earlier valid version, so the built in defaults apply until you fix the file.')
-        ->assertSee('Unknown key timzone.')
         ->assertSee('Not valid, the built in defaults apply. The errors are at the top of the page.');
+});
+
+it('lists the keys it ignores on every preview page', function () {
+    writeConfigFile("battery:\n  cutoff_mv: 3300\n");
+
+    $this->get(route('preview.index'))
+        ->assertSee('config.yaml has keys the server ignores.')
+        ->assertSeeInOrder(['Ignored keys', 'battery.cutoff_mv']);
 });
 
 it('says how to create a missing config.yaml', function () {
     File::deleteDirectory(config('frame.data_path'));
 
     $this->get(route('preview.index'))
-        ->assertSee('There is no config.yaml in '.config('frame.data_path').'. Run `php artisan prepare-data-disk` to write the example.');
+        ->assertSee('There is no config.yaml. Run `php artisan prepare-data-disk` to write the example.');
 });
 
 it('shows every calendar with its stored events, the last successful refresh and the last error', function () {

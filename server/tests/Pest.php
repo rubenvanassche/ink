@@ -1,8 +1,7 @@
 <?php
 
 use App\DataDisk\Actions\ApplyConfigFileAction;
-use App\DataDisk\ConfigFileStatus;
-use App\DataDisk\DataDisk;
+use App\DataDisk\ConfigFile;
 use App\Frame\Rendering\RenderedFrame;
 use App\Models\ContactAccount;
 use App\Models\ContactBirthday;
@@ -49,14 +48,17 @@ function storeDeviceFrame(RenderedFrame $frame, string $byte = "\x00"): string
     return '"'.hash('xxh128', $bytes).'"';
 }
 
-function writeConfigFile(string $yaml): string
+/*
+ * Writes config.yaml and applies it, as the start of a request or a command would.
+ */
+function writeConfigFile(string $yaml): ConfigFile
 {
     $path = config('frame.data_path').'/config.yaml';
 
     File::ensureDirectoryExists(dirname($path));
     File::put($path, $yaml);
 
-    return $path;
+    return tap(app(ApplyConfigFileAction::class)->execute(), fn (ConfigFile $configFile) => app()->instance(ConfigFile::class, $configFile));
 }
 
 /*
@@ -98,16 +100,13 @@ function storeContactBirthday(int $account, string $fullName, string $date, bool
 }
 
 /*
- * A config.yaml with these shared albums (invented link codes), applied as a command or a
- * request would apply it.
+ * A config.yaml with these shared albums (invented link codes).
  */
 function configureAlbums(string ...$codes): void
 {
     $links = array_map(fn (string $code) => "    - https://photos.icloud.com/shared/album/{$code}", $codes);
 
     writeConfigFile($codes === [] ? "photos:\n  albums: []\n" : "photos:\n  albums:\n".implode("\n", $links)."\n");
-
-    app()->instance(ConfigFileStatus::class, app(ApplyConfigFileAction::class)->execute());
 }
 
 /*
@@ -124,7 +123,7 @@ function storeAlbumPhotos(string $code, int $count, int $width = 2048, int $heig
 
     return array_map(function (int $number) use ($album, $width, $height, $picture) {
         $file = "{$album->key}/photo-{$number}.jpg";
-        $path = DataDisk::fromConfig()->photosPath()."/{$file}";
+        $path = config('frame.data_path')."/photos/{$file}";
 
         File::ensureDirectoryExists(dirname($path));
 

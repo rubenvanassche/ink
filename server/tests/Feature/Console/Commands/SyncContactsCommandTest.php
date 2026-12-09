@@ -138,9 +138,9 @@ it('runs every night at 04:00 local time', function () {
 
     $this->travelTo(brussels('2026-12-10 04:00'));
 
-    expect($event->filtersPass(app()))->toBeTrue();
+    expect($event->isDue(app()))->toBeTrue();
 
     $this->travelTo(brussels('2026-12-10 03:00'));
 
-    expect($event->filtersPass(app()))->toBeFalse();
+    expect($event->isDue(app()))->toBeFalse();
 });

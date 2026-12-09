@@ -9,7 +9,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     fakeFramesDisk();
 
-    TesseraeDevice::factory()->approved()->create();
+    TesseraeDevice::factory()->create();
 
     storeDeviceFrame(RenderedFrame::forDeviceSlot(brussels('2026-12-04 15:00')), "\xF6");
 

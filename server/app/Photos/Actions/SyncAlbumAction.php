@@ -2,7 +2,6 @@
 
 namespace App\Photos\Actions;
 
-use App\DataDisk\DataDisk;
 use App\Models\Photo;
 use App\Models\PhotoAlbum;
 use App\Photos\AlbumLink;
@@ -168,6 +167,6 @@ class SyncAlbumAction
 
     protected function path(string $file): string
     {
-        return DataDisk::fromConfig()->photosPath()."/{$file}";
+        return config('frame.data_path')."/photos/{$file}";
     }
 }

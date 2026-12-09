@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Calendar\Actions\GatherCalendarStatusAction;
 use App\Contacts\Actions\GatherContactsStatusAction;
-use App\DataDisk\Actions\GatherDataDiskStatusAction;
+use App\DataDisk\ConfigFile;
+use App\Device\SlotSchedule;
 use App\Garbage\Actions\GatherGarbageAction;
 use App\Groceries\Actions\GatherGroceriesAction;
+use App\Models\DeviceRequest;
 use App\Photos\Actions\GatherPhotosStatusAction;
 use App\Weather\Actions\GatherWeatherAction;
 use Illuminate\Database\QueryException;
@@ -15,7 +17,8 @@ use Illuminate\View\View;
 class PreviewsController extends Controller
 {
     public function index(
-        GatherDataDiskStatusAction $gatherDataDiskStatus,
+        ConfigFile $configFile,
+        SlotSchedule $schedule,
         GatherCalendarStatusAction $gatherCalendarStatus,
         GatherWeatherAction $gatherWeather,
         GatherContactsStatusAction $gatherContactsStatus,
@@ -23,9 +26,8 @@ class PreviewsController extends Controller
         GatherGroceriesAction $gatherGroceries,
         GatherGarbageAction $gatherGarbage,
     ): View {
-        $status = $gatherDataDiskStatus->execute();
-
         try {
+            $lastDeviceRequestAt = DeviceRequest::query()->latest('requested_at')->first()?->requested_at;
             $calendars = $gatherCalendarStatus->execute();
             $weather = $gatherWeather->stored();
             $weatherError = $gatherWeather->lastError();
@@ -37,6 +39,7 @@ class PreviewsController extends Controller
             $garbage = $gatherGarbage->stored();
             $garbageError = $gatherGarbage->lastError();
         } catch (QueryException) {
+            $lastDeviceRequestAt = false;
             $calendars = null;
             $contacts = null;
             $photos = null;
@@ -50,7 +53,9 @@ class PreviewsController extends Controller
         }
 
         return view('preview.index', [
-            'status' => $status,
+            'configFile' => $configFile,
+            'schedule' => $schedule,
+            'lastDeviceRequestAt' => $lastDeviceRequestAt,
             'calendars' => $calendars,
             'homeAssistantUrl' => config('services.home_assistant.url'),
             'homeAssistantToken' => filled(config('services.home_assistant.token')),

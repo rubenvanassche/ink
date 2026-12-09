@@ -46,12 +46,14 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 * A green build for both firmware programs.
 * The device log page with the simulated requests.
 
+Later removed again: the board runs the Tesserae firmware (milestone 9), so our own contract, the simulator, our firmware and the test pattern went. They live on in the git tag `before-simplification`.
+
 ## Milestone 3: running on the NAS
 
 **Build**
 
 * The production image and the GitHub Actions build to the container registry.
-* The compose file and the example `config.yaml` in `deploy/`.
+* The compose file in `deploy/` and the example `config.yaml`.
 * The data disk layout, loading and checking of `config.yaml`, and the fallback to the last valid version.
 * Storage of frames, previews and snapshots, with cleanup after a few weeks.
 
@@ -182,27 +184,27 @@ The photos come from iCloud shared albums with a public link (`docs/ARCHITECTURE
 
 ## Milestone 9: first days with the board
 
-The first firmware on the board is the open source Tesserae firmware, not ours (`docs/TESSERAE.md`, `docs/ARCHITECTURE.md` section 13). Our firmware and our test pattern stay ready as the fallback.
+The board runs the open source Tesserae firmware (`docs/TESSERAE.md`, `docs/ARCHITECTURE.md` section 13). Before the board arrives, walk through a wake against the NAS with the curl lines of `docs/TESSERAE.md` section 12.
 
 **Flash the Tesserae firmware**
 
 * **Which file.** Release v1.71.0, target `seeed-ee02`. The GitHub release only holds the update descriptor (`descriptor-seeed_ee02.json`); the flashable image lives at their browser flasher: `https://tesserae.ink/firmware/seeed-ee02/v1.71.0.factory.bin`, 1,654,768 bytes, SHA 256 `751d134e487e271712fae5e1c03a7fab28ee3ab5925c431ccdd6dc89d1b1809f`. It is one image for offset `0x0` (bootloader, partition table, update slot data and the app at `0x20000`). Check the hash before flashing.
 * **How.** Either the browser flasher at `tesserae.ink/flash` in Chrome (WebSerial, pick the Seeed EE02 and v1.71.0), or esptool from the Mac with the downloaded file: `esptool --chip esp32s3 --port <port> --baud 460800 write-flash --flash-size detect 0x0 v1.71.0.factory.bin`. The EE02 has native USB (`/dev/cu.usbmodem*`, no driver): when the port keeps disappearing, hold BOOT, unplug, plug in again while holding BOOT, then release. Pin the version: do not take a newer release without reading its changelog first.
 * **Set up** through the Wi-Fi page of the board, as `docs/TESSERAE.md` section 6 lists: mode **Local**, server `http://<NAS IP address>:8380`, pairing code empty, no relay.
-* **Approve** the device: it shows as waiting at the top of `/preview/device-log`; run `php artisan approve-device <id>` in the `ink-web` container. The device pairs within a minute, gets a `204` while its first frame renders, and paints a minute later.
+* **Pairing** needs nothing: the device pairs on its first wake, shows up on `/preview/device-log`, gets a `204` while its first frame renders, and paints a minute later.
 
 **Check and measure**
 
 * The first frame: colours, orientation (portrait, the header at the top, left and right not swapped) and sharp text. A wrong colour means a wrong palette translation; compare with the picture of the frame on the log page.
-* Show the six inks on the panel (a small command puts six ink bars on it), photograph them and correct the palette.
+* Show the six inks on the panel with `php artisan show-ink-bars` in the `ink-web` container (white, black, red, yellow, blue and green from left to right, at the next wake), photograph them and correct the palette.
 * The three keys: Key1 (`refresh`, GPIO2) must give a new frame about 90 seconds later (a `204`, one extra wake, then the paint). Key2 and Key3 are a guess in their board file; check that each one wakes the board and shows up as a `button` in the frame row of the log.
 * The battery: compare `battery_mv` in the status rows of the log with a multimeter on the cell. Their reading on the EE02 is marked "to verify" in their own board file.
-* The sleep: the log shows the `next_poll_s` of each status post and the time until the next frame request. Check the wake lands on the slot (plus about one paint time).
+* The sleep: the log shows the sleep given in each status post and the time of the next frame request. Check the wake lands on the slot (plus about one paint time).
 * Measure the sleep current with the multimeter. On USB power from the Mac the firmware never sleeps and wakes every 10 seconds; use the battery or a plain USB charger for every measurement.
 * The log rows per wake: one `frame` and one `status`, and a `download` that does not appear in the log but shows as a painted frame. No other host: watch the router or a DNS log for anything but the NAS.
 * Judge the text size and the ink theme on the real panel. Adjust where needed.
 
-**Fall back to our firmware** when their firmware cannot be made to work (it fails to paint, the battery reading cannot be trusted, it contacts other hosts, or a protocol change breaks it). Flash the test pattern first to settle the colour codes, the bit order, the orientation, the battery pin, the divider and the button, then our real firmware. Both flash over USB with PlatformIO, which writes our own partition table over theirs.
+**If their firmware cannot be made to work** (it fails to paint, the battery reading cannot be trusted, it contacts other hosts, or a protocol change breaks it), our own firmware, its test pattern and our own contract are in the git tag `before-simplification`. Bringing them back means restoring `firmware/` and the `GET /api/frame` endpoint from that tag.
 
 **You see**
 
@@ -214,8 +216,7 @@ The first firmware on the board is the open source Tesserae firmware, not ours (
 **Build and measure**
 
 * Test 1 (sleep, 3 days) and test 2 (repaint every 5 minutes, 3 days).
-* The battery page with voltage, awake time, drift and predicted days left.
-* The three low battery steps, with voltages for the chosen battery. The cutoff needs two values: stop below the cutoff and resume only above a higher value, because a resting battery recovers a little.
+* The voltages of the Batterij widget for the chosen battery (`battery` in `config/frame.php`). The cutoff itself is fixed in the Tesserae firmware (3300 mV, resume at 3450 mV).
 
 **You see**
 
@@ -236,20 +237,12 @@ The first firmware on the board is the open source Tesserae firmware, not ours (
 
 ## Milestone 12: updates over Wi-Fi
 
-**Build**
-
-* The server offers a firmware file and tells the device when a newer version exists.
-* The device installs it in the second firmware slot and returns to the old version when the new one cannot reach the server.
-
-**You see**
-
-* A new firmware version on the frame without a USB cable.
+Dropped. The Tesserae firmware only installs their own signed releases, and our server never offers one (`docs/TESSERAE.md` section 6). A new release goes on over USB, after reading its changelog.
 
 ## Later, not planned
 
 * The "Vanavond" widget, when the menu app exists.
 * A rule that skips photos with small faces.
-* A setup page on the device for Wi-Fi.
 * A second forecast source for when Home Assistant is down.
 * A five week calendar variant.
 * The ideas from the brief that were never designed: cycling weather, solar yield, indoor temperature, photo caption, guest Wi-Fi code.

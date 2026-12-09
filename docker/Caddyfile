@@ -1,7 +1,7 @@
 # FrankenPHP in classic mode: every request boots Laravel, as with PHP-FPM.
 #
-# No `encode` directive: the device needs the frame as one fixed length body with a
-# Content-Length header, never compressed and never chunked (docs/ARCHITECTURE.md section 4).
+# No `encode` directive: the device downloads the frame as one fixed length body with a
+# Content-Length header, never compressed and never chunked (docs/TESSERAE.md).
 {
 	skip_install_trust
 	auto_https off

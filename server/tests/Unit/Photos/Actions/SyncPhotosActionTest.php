@@ -1,8 +1,5 @@
 <?php
 
-use App\DataDisk\Actions\ApplyConfigFileAction;
-use App\DataDisk\ConfigFileStatus;
-use App\DataDisk\DataDisk;
 use App\Models\Photo;
 use App\Models\PhotoAlbum;
 use App\Photos\Actions\SyncPhotosAction;
@@ -42,7 +39,7 @@ function syncPhotos(string $moment = '2026-12-10 04:30'): array
 
 function photosFolder(string $code = HOLIDAYS): string
 {
-    return DataDisk::fromConfig()->photosPath().'/'.AlbumLink::key(FakeICloudAlbum::link($code));
+    return config('frame.data_path').'/photos/'.AlbumLink::key(FakeICloudAlbum::link($code));
 }
 
 /** @return array<int, string> */
@@ -277,8 +274,7 @@ it('deletes nothing outside the albums while config.yaml has errors', function (
 
     File::put(photosFolder().'/by-hand.jpg', 'x');
 
-    writeConfigFile("photos:\n  albums:\n    - https://photos.icloud.com/shared/album/".HOLIDAYS."\nbroken_key: 1\n");
-    app()->instance(ConfigFileStatus::class, app(ApplyConfigFileAction::class)->execute());
+    writeConfigFile("photos:\n  albums:\n    - https://photos.icloud.com/shared/album/".HOLIDAYS."\nschedule:\n  first_hour: 30\n");
 
     [$sync] = syncPhotos('2026-12-11 04:30');
 
@@ -292,7 +288,7 @@ it('deletes files in the photos folder that no album owns', function () {
 
     syncPhotos();
 
-    $root = DataDisk::fromConfig()->photosPath();
+    $root = config('frame.data_path').'/photos';
 
     File::put("{$root}/by-hand.jpg", 'x');
     File::ensureDirectoryExists("{$root}/old-folder");
@@ -318,7 +314,7 @@ it('deletes the photos of every album when the last album leaves a valid config.
 
     expect($sync)->cleanedUp->toBeTrue()->removedAlbumPhotos->toBe(3)
         ->and(Photo::query()->count())->toBe(0)
-        ->and(File::allFiles(DataDisk::fromConfig()->photosPath()))->toBe([]);
+        ->and(File::allFiles(config('frame.data_path').'/photos'))->toBe([]);
 });
 
 it('stores the same picture of two albums in both, and the frame shows it once', function () {

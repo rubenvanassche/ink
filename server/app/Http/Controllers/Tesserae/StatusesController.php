@@ -3,13 +3,13 @@
 namespace App\Http\Controllers\Tesserae;
 
 use App\Http\Controllers\Controller;
+use App\Models\DeviceRequest;
 use App\Models\TesseraeDevice;
 use App\Tesserae\Actions\DecideTesseraeSleepAction;
-use App\Tesserae\Actions\LogTesseraeRequestAction;
-use App\Tesserae\StatusReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /*
  * The answer never holds `ota`: with it the firmware would install their signed update. It
@@ -18,28 +18,21 @@ use Illuminate\Http\Request;
  */
 class StatusesController extends Controller
 {
-    public function store(Request $request, string $deviceId, DecideTesseraeSleepAction $decideSleep, LogTesseraeRequestAction $logRequest): JsonResponse
+    public function store(Request $request, DecideTesseraeSleepAction $decideSleep): JsonResponse
     {
         /** @var TesseraeDevice $device */
         $device = $request->attributes->get('tesseraeDevice');
         $moment = CarbonImmutable::now();
 
-        $report = StatusReport::fromBody($request->json()->all());
+        $sleepSeconds = $decideSleep->execute($device, $moment);
 
-        $sleepSeconds = $decideSleep->execute($device, $moment, $report->batteryMv);
+        $device->update(['firmware' => Str::limit((string) $request->json('fw_version'), 100, '') ?: $device->firmware]);
 
-        if ($report->firmware !== null) {
-            $device->update(['firmware' => $report->firmware]);
-        }
-
-        $logRequest->execute('status', $deviceId, $moment, 200, [
-            'firmware' => $report->firmware ?? $device->firmware,
-            'battery_mv' => $report->batteryMv,
-            'rssi' => $report->rssi,
-            'reset_reason' => $report->resetReason,
-            'prev_result' => $report->prevResult,
+        DeviceRequest::record('status', $device->device_id, 200, [
+            'firmware' => $device->firmware,
+            'battery_mv' => $this->integer($request->json('battery_mv'), 0, 10_000),
+            'rssi' => $this->integer($request->json('rssi'), -150, 0),
             'sleep_seconds' => $sleepSeconds,
-            'extra' => $report->extra === [] ? null : $report->extra,
         ]);
 
         $local = $moment->setTimezone(config('frame.schedule.timezone'));
@@ -54,5 +47,12 @@ class StatusesController extends Controller
             'tz_offset_seconds' => $local->getOffset(),
             'dst_active' => $local->isDST(),
         ]);
+    }
+
+    protected function integer(mixed $value, int $min, int $max): ?int
+    {
+        $number = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => $max]]);
+
+        return $number === false ? null : $number;
     }
 }

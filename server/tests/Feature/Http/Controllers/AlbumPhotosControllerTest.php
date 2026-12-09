@@ -1,10 +1,9 @@
 <?php
 
-use App\DataDisk\DataDisk;
 use Illuminate\Support\Facades\File;
 
 beforeEach(function () {
-    $folder = DataDisk::fromConfig()->photosPath().'/0123456789abcdef';
+    $folder = config('frame.data_path').'/photos/0123456789abcdef';
 
     File::ensureDirectoryExists($folder);
     File::copy(resource_path('scenarios/photos/foto-23.jpg'), "{$folder}/photo.jpg");

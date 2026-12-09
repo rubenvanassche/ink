@@ -21,7 +21,7 @@ calendars, weather, Home Assistant, photos
   combine, pack to 4 bits per pixel, store on the data disk
         |
         v
-  GET /api/frame  (the device only downloads a file)
+  the Tesserae device API  (the device only downloads a file)
 ```
 
 ## 2. Where we overruled or changed the brief
@@ -29,13 +29,13 @@ calendars, weather, Home Assistant, photos
 | Brief | Decision | Why |
 |---|---|---|
 | An unchanged frame is skipped with ETag and 304, which saves energy | The ETag stays, but we expect no saving from it | The photo changes every hour, so every frame differs. The battery plan assumes 17 repaints per day. |
-| Refresh every 1 to 2 hours | Every hour from 07:00 to 23:00, set in `config.yaml` | Ruben's choice. The interval can change later without new firmware. |
+| Refresh every 1 to 2 hours | Every hour from 07:00 to 23:00, set in `config.yaml` | Ruben's choice. The interval can change later without touching the firmware. |
 | Footer "Bijgewerkt wo 2 dec · 10:00" | "wo 2 dec · 15u", always with the date | Minutes do not matter. The date keeps the footer true when the frame gets stuck. |
 | Render when the device asks | Render 5 minutes before each slot and store the file | The device must not wait with its radio on. Only a button press renders on request. |
 | Dither the photo area, keep the rest pure | Two separate layers that are combined after conversion | The widget band overlaps the photo, so a split by area cannot work. |
 | Screen colours for paper, grid, greys and purple | An ink theme that maps every design token to an ink or a fixed pattern | Dithered greys and thin lines turn into noise. The choices were compared in milestone 1 and are now fixed in `frame.css`. |
 | Battery widget below 10 percent | Three steps based on predicted days left and voltage (section 14) | Voltage says little about remaining charge, and 10 percent is too late. |
-| On failure, retry after 30 minutes | Sleep one hour, no retry logic | A failed wake costs less than a repaint. Simple firmware is worth more. |
+| On failure, retry after 30 minutes | Sleep one hour, no retry logic | A failed wake costs less than a repaint. |
 | Widgets "Aandoen" and "Vanavond" | "Aandoen" is removed from the catalogue, the scenarios and the code. "Vanavond" stays in the catalogue but is not connected. | "Aandoen" is not wanted. "Vanavond" waits for an app that is not ready. |
 | "Regen" shows 9 hours | "Regen" shows 2 hours from the KMI rain radar | Two hours is enough because the frame refreshes hourly. |
 | Sinterklaas card from the arrival until 6 December | 6 December only | No yearly date list is needed. |
@@ -47,85 +47,29 @@ calendars, weather, Home Assistant, photos
 | Garbage shown on Monday | The day before the collection day that Home Assistant reports, rising in the evening, never on the collection day itself (the owner wants to see what goes out the evening before); both values are in `config.yaml` | A moved collection after a public holiday then works too. |
 | Calendar feeds as ICS links | The calendar entities of Home Assistant, read over its REST API (milestone 4). This replaces the earlier plan of CalDAV with an app-specific password and ICS links as fallback | One integration and one token instead of two. Home Assistant already handles iCloud, the shared calendars and repeating events. The cost: the calendar depends on Home Assistant, we get no calendar colours (they are set in `config.yaml`), and we only get what its API returns. |
 | Weather from Open-Meteo, rain from Buienradar, warnings from MeteoAlarm | All weather from Home Assistant, through the community integration `irm_kmi` (KMI) and, for the UV index, the Met.no integration (milestone 6) | One source and one token, as for the calendars. KMI is the best forecast for Belgium, its warnings are the code geel, oranje and rood of the warning widget, its pollen levels and its rain radar come with it, and Home Assistant already knows the home location. The cost: the weather depends on Home Assistant and on a community integration that can change its entities and answers with any update (the source keeps every assumption in one class, section 7). Air quality came later through the same route: the owner added the OpenWeatherMap integration to Home Assistant (milestone 7), and its index feeds the "Lucht" widget. |
-| Firmware starter | Rewritten in milestone 2 (section 13) | It compiles, but it sends only four of the headers, sleeps other times after a failure and reads the battery without switching the divider on. |
+| Firmware starter | The open source Tesserae firmware (section 13) | It lists our board and panel as verified. Our own firmware from milestone 2 never ran on the board and was removed; it lives on in the git tag `before-simplification`. |
 
 ## 3. Repository layout
 
 * `server/`: the Laravel application.
-* `firmware/`: one PlatformIO project with two programs, the real firmware and a test pattern.
 * `design/`: reference only, never edited.
 * `docs/`: the brief, this document and the plan.
-* `deploy/`: an example compose file and an example `config.yaml`.
-* `.github/workflows/`: server tests, the image build and the firmware compile.
+* `deploy/`: the compose file, the example environment and the deployment guide. The example `config.yaml` is `server/resources/config.example.yaml`.
+* `.github/workflows/`: the server tests and the image build.
 
 ## 4. Device and server contract
 
-The device sends `GET <FRAME_URL>` over plain HTTP. The endpoint has no authentication and must only be reachable on the home network. The same holds for the preview pages.
+The device runs the open source Tesserae firmware, and the server speaks its device API. `docs/TESSERAE.md` describes what the firmware sends and expects (v1.71.0), how we answer, and the curl lines that walk through one wake. Our own contract (`GET /api/frame` with its headers) and our own firmware were removed; they live on in the git tag `before-simplification`.
 
-### Request headers
+In short:
 
-| Header | Meaning |
-|---|---|
-| `If-None-Match` | ETag of the frame on the panel, if any |
-| `X-Device-Id` | Identifier of the chip, so a second frame needs no contract change |
-| `X-Firmware` | Firmware version |
-| `X-Wake-Reason` | `timer`, `button` or `power` |
-| `X-Battery-Mv` | Battery voltage in millivolts, measured before the radio starts |
-| `X-Rssi` | Wi-Fi signal strength of this connection |
-| `X-Wifi-Ms` | How long this Wi-Fi connect took |
-| `X-Reset-Reason` | Why the chip started, which reveals a brownout |
-| `X-Prev-Awake-Ms` | Total awake time of the previous wake |
-| `X-Prev-Result` | Result of the previous wake: `ok`, `unchanged`, `wifi_failed`, `http_failed`, `paint_failed` or `low_battery` |
-| `X-Failed-Wakes` | Number of wakes with `wifi_failed`, `http_failed` or `paint_failed` since the last wake with `ok`, `unchanged` or `low_battery`. A `low_battery` wake is not failed, because the server answered |
-
-The device cannot know the length of the current wake while it is still awake, so it reports the previous one. Laravel writes every request to a device log (table `device_requests`). That log is the error log and the source for the battery page.
-
-Header values the server reads:
-
-* Numbers are plain integers in decimal (`X-Rssi` is negative, for example `-67`).
-* `X-Wake-Reason` and `X-Prev-Result` take the values in the table. Case does not matter.
-* `X-Reset-Reason` is a short lowercase word. The firmware sends `poweron`, `external`, `software`, `panic`, `watchdog`, `deepsleep`, `brownout` or `other`. The log marks every value that contains `brownout`.
-* A header that is missing, too long (over 100 characters), not printable ASCII, not a number where a number is expected, out of range or not one of the known values is stored as null. The request is served as normal. A request without `X-Wake-Reason` counts as a timer wake.
-* `X-Device-Id` separates devices in the log. The time since the previous request is counted per device id.
-
-### Response
-
-* `200` with a body of exactly 960,000 bytes, `Content-Type: application/octet-stream` and `Content-Length: 960000`. The server never compresses and never uses chunked encoding: it sends the frame as one fixed length body, which the PHP server, Laravel and a proxy pass on unchanged.
-* `304` with no body when `If-None-Match` matches.
-* `503` with an empty body when no frame can be produced (rendering failed, or a stored frame has the wrong length). It carries `X-Sleep-Seconds: 3600` and no `ETag`, so the device sleeps one hour, as after any other failure.
-* `ETag`: the xxh128 hash of the 960,000 frame bytes, 32 lowercase hexadecimal characters in double quotes, so always 34 characters, for example `"3c4ccd1ea7a01c2276c7a389ce13957a"`. The firmware stores the header value exactly as received, quotes included, and sends it back unchanged in `If-None-Match`. The server also accepts the value without quotes and with a `W/` prefix. The same bytes always give the same ETag, also after a new render.
-* `X-Sleep-Seconds`: how long to sleep, a whole number of seconds, on every response (`200`, `304` and `503`). The server never sends a value outside 60 seconds to 24 hours, and the firmware limits it to that range as well.
-* No cookies. The endpoint lives in the `api` route group of Laravel, so no session starts.
-
-The server answers at once when the frame of the slot was rendered ahead of time. A frame rendered on request (a button press, or a device that comes before the scheduled render) takes about 4 seconds on the development Mac, longer while a new photo is dithered for the first time. The firmware waits up to 60 seconds for the first byte of the answer (`HTTP_RESPONSE_TIMEOUT_MS` in `firmware/src/frame/config.h`). Once the body starts, a pause of more than 5 seconds counts as a broken download (`HTTP_BODY_STALL_MS`). The render time on the NAS is measured in milestone 3.
-
-### Frame body
-
-1200 by 1600 pixels, row by row from the top, 4 bits per pixel, two pixels per byte, left pixel in the high bits. The codes match `TFT_EPD_*` in Seeed_GFX2:
-
-| Ink | Code |
-|---|---|
-| white | `0x0` |
-| black | `0xF` |
-| red | `0x6` |
-| yellow | `0xB` |
-| blue | `0xD` |
-| green | `0x2` |
-
-The library treats 1200 by 1600 portrait as the normal orientation of the panel, so the frame needs no rotation. The codes, the bit order and the orientation are checked with the test pattern **(unverified)**.
-
-### The Tesserae protocol
-
-The server also speaks the device API of the open source Tesserae firmware, so that firmware can run on our board without changes. `docs/TESSERAE.md` describes what it sends and expects (v1.71.0) and how we answer. In short:
-
-* It pairs once: the device announces itself on `POST /api/v1/device/discover`, the owner runs `php artisan approve-device <id>`, and the next discover hands out a token. Only the SHA 256 hash of the token is stored. There are no pairing codes and no user accounts.
-* A wake is `GET /api/v1/device/<id>/frame` (JSON with a download address), the download of the frame and `POST /api/v1/device/<id>/status`. The status answer carries the sleep time (`next_poll_s`).
-* The frame is our stored `frame.bin`, translated byte by byte to their palette codes on every request. Same layout, other codes (`docs/TESSERAE.md` section 4).
+* A device pairs on its first wake: it announces itself on `POST /api/v1/device/discover` and gets a token at once. Only the SHA 256 hash of the token is stored. There are no pairing codes, no approval step and no user accounts.
+* A wake is `GET /api/v1/device/<id>/frame` (JSON with a download address and an `ETag`), the download of the frame and `POST /api/v1/device/<id>/status`. The status answer carries the sleep time (`next_poll_s`).
+* The frame body is 1200 by 1600 pixels, row by row from the top, 4 bits per pixel, two pixels per byte, left pixel in the high bits. The stored `frame.bin` uses the codes of Seeed_GFX (white `0x0`, black `0xF`, red `0x6`, yellow `0xB`, blue `0xD`, green `0x2`) and is translated byte by byte to the codes of the firmware on every request. The download is exactly 960,000 bytes, never compressed and never chunked.
 * The frame request times out after 10 seconds, so the server never renders inside it. A frame that does not exist yet (a button press, an early device) gets a `204`, is rendered after the answer, and the status answer asks the device to come back in 60 seconds.
-* The schedule and sleep rules of section 5 decide every value, including the 24 hours below the battery cutoff (from `battery_mv` in the status post) and the 15 minute rule after a button press.
-* The answers never offer an update and never switch on their features that would keep the radio on.
-
-Both protocols write to the same device log, with a `protocol` and an `endpoint` column. Reported fields that mean the same as a header of our contract use the same column; the rest goes into a JSON column.
+* The answers never offer an update and never switch on features that would keep the radio on.
+* Every request is a row in the device log (table `device_requests`): time, device, endpoint, status, firmware, the frame served, and from the status post the battery voltage, the signal and the sleep given. The preview shows it on `/preview/device-log`.
+* The endpoints have no login and must only be reachable on the home network. The same holds for the preview pages.
 
 ## 5. Schedule and sleep time
 
@@ -133,13 +77,12 @@ Both protocols write to the same device log, with a `protocol` and an `endpoint`
 * Slots are wall clock times in the configured timezone, so summer and winter time need no special handling: the night before summer time is 7 hours long, the night after it 9 hours. A wall clock time that does not exist (02:00 on the night summer time starts, only relevant for a schedule that runs at night) moves forward and is used once.
 * `php artisan render-device-frame` renders the frame for a slot 5 minutes before that slot. The Laravel scheduler starts it every minute. The command renders only when the next slot starts within 5 minutes and its frame does not exist yet, so a missed minute is caught up by the next one and the interval can change without a new cron line.
 * A request up to 5 minutes before a slot belongs to that slot. A device whose timer runs a little fast then gets the new frame, instead of the old frame and a second wake a few minutes later.
-* `X-Sleep-Seconds` is the number of seconds from the request to the slot after the one it was served. The server calculates it on every request, so timing errors do not add up. After the last slot of the day it is the time until the first slot of the next day. The device paints after the answer, so it wakes that much later than the slot; that delay does not add up either.
-* The device has no clock. Its sleep timer can be off by up to a few percent, probably under 1 percent. We build no correction. The device log stores the sleep it asked for and the time since the previous request of the same device, and the log page shows the difference (drift) for every timer wake, so the real drift is known after one week.
-* A device that arrives before its frame is ready gets a frame that is rendered at that moment. The scheduled command and such a request share a lock per frame, so the second one waits and then finds the frame ready.
-* A button press always renders at that moment, at night too. It shows the current date, the current hour and a new photo. The sleep time afterwards runs until the next slot.
+* The sleep time (`next_poll_s`) is the number of seconds from the request to the slot after the one it was served. The server calculates it on every wake, so timing errors do not add up. After the last slot of the day it is the time until the first slot of the next day. The device paints after the answer, so it wakes that much later than the slot; that delay does not add up either.
+* The device sleep timer can be off by a few percent. We build no correction; the times in the device log show the real drift.
+* A device that arrives before its frame is ready gets a `204`, the frame renders after that answer, and the device collects it a minute later. The scheduled command and such a render share a lock per frame, so the second one waits and then finds the frame ready.
+* A button press always renders at that moment, at night too. It shows the current date, the current hour and a new photo, about 90 seconds after the press. The sleep time afterwards runs until the next slot.
 * If the next slot is less than 15 minutes away after a button press, the server skips that slot, so the panel does not repaint twice in a row.
-* `power` wakes are served like timer wakes.
-* A request whose `X-Battery-Mv` is below the battery cutoff (and at or above the plausible minimum, section 14) gets `X-Sleep-Seconds: 86400`, the longest sleep the firmware accepts, on every answer (`200`, `304` and `503`) and whatever the wake reason. Below the cutoff the device still connects on every wake without painting, so this keeps a nearly empty battery from spending its charge on hourly Wi-Fi connects. The server decides from the voltage of the request itself, so the first wake below the cutoff already sleeps 24 hours and the first wake after charging follows the schedule again. A missing or malformed voltage means the normal schedule. The rest of the answer stays the same.
+* The server has no low battery rule: the firmware stops connecting below its own cutoff (section 14).
 
 `App\Frame\Actions\GatherFrameDataAction` gathers everything a frame shows. Since milestone 4 the calendar, the legend and the footer are real, since milestone 5 the date card (section 11), since milestone 6 the weather and the widgets (section 10), since milestone 8 the photo: `App\Photos\Actions\ChooseFramePhotoAction` draws it without repeats and stores the draw per slot, so a slot rendered again shows the same photo (section 9). A button press draws another photo. The footer always shows the moment of the slot or of the button press.
 
@@ -335,45 +278,41 @@ The rules apply in order and the first match wins. A pattern matches anywhere in
 
 ## 8. The data disk and `config.yaml`
 
-One mounted folder holds everything that must survive a new image. One environment variable, `FAMILIEFRAME_DATA_PATH`, points to it (`/data` in the container). Without it, local development and the tests use `server/storage/app/data`, so nothing needs setting up. The application derives every path from that one variable: `config/database.php` the SQLite file, `config/filesystems.php` the `frames` disk, `App\DataDisk\DataDisk` the other paths. `DB_DATABASE` still overrides the database file; only the tests use it, for their in memory database.
+One mounted folder holds everything that must survive a new image. One environment variable, `FAMILIEFRAME_DATA_PATH`, points to it (`/data` in the container). Without it, local development and the tests use `server/storage/app/data`, so nothing needs setting up. The application derives every path from that one variable: `config/database.php` the SQLite file, `config/filesystems.php` the `frames` disk, and `config('frame.data_path')` the other paths. `DB_DATABASE` still overrides the database file; only the tests use it, for their in memory database.
 
-* `config.yaml`: timezone, schedule, location, calendars and colours, event rules, birthdays (with the family flag), the names of the two contact lists and the contact labels, the wedding day, date card overrides and weather thresholds, the weather entities, widget thresholds, battery thresholds, the grocery list and the garbage calendar, storage time, and the links of the shared photo albums.
+* `config.yaml`: timezone, schedule, location, calendars and colours, event rules, birthdays (with the family flag), the names of the two contact lists and the contact labels, the wedding day, date card overrides and weather thresholds, the weather entities, widget thresholds, the grocery list and the garbage calendar, and the links of the shared photo albums.
 * `config.last-valid.yaml`: a copy of the last `config.yaml` that passed the checks, written by the server.
 * `database.sqlite`: events, the birthdays of the contacts, source caches, the device log, the date card of every day (section 11), photo data (the photos, their faces, the "never show" flags and the photo of every device frame), and the cache with the frame locks (shared by the web server and the scheduler).
 * `photos/`: the local copy of the iCloud shared albums (section 9), one folder per album named by a hash of its link, kept in sync by `sync-photos`. Nobody manages this folder by hand: a file the sync did not put there is deleted by the next sync that reads every album. Before the first sync the frame shows the sample photos in `server/resources/scenarios/photos/`.
 * `frames/`: rendered frames, previews and snapshots, the cache of dithered photos (`photo-cache/`) and the cropped photos of the photo page (`photo-crops/`).
 
-`php artisan prepare-data-disk` creates what is missing: the folders, the SQLite file, the tables (it runs the migrations) and `config.yaml` (a copy of `server/resources/config.example.yaml`). It changes nothing that exists, prints every step and runs at every start of the container. `deploy/config.example.yaml` is the documented copy of the example; a test keeps both files equal.
+`php artisan prepare-data-disk` creates what is missing: the folders, the SQLite file, the tables (it runs the migrations) and `config.yaml` (a copy of `server/resources/config.example.yaml`). It changes nothing that exists and runs at every start of the container. The example explains every key.
 
 Passwords and tokens are not in `config.yaml`. They go in the environment of the compose file.
 
 ### Loading and checking `config.yaml`
 
-* PHP starts fresh for every request and every command. A global middleware and a listener on the start of every command read the file each time, so an edit on the NAS applies to the next request and to the next run of the scheduler, without a restart. The file is small, so reading it costs about a millisecond.
-* Milestone 3 knows `timezone`, `schedule.first_hour`, `schedule.last_hour`, `schedule.interval_minutes`, `battery.cutoff_mv`, `battery.plausible_min_mv` and `storage.keep_weeks`. Milestone 4 adds three lists: `calendars` (each with `entity` (one id or a list), `label` and `colour`), `event_rules` (`match` plus one of `hide`, `name` or `icon`, and optionally `calendar`) and `birthdays` (`name` and `date`). Milestone 5 adds `family` to a birthday (true for someone who lives in the house), `wedding_day` (a date, or empty) and the group `date_cards`: `off` (a list of card names), `moved` (`card` and `date`, for the races and carnival Sunday), `forced` (`card` and `date`) and `weather` (`frost_below_degrees`, `light_rain_mm`, `rain_mm`, `heavy_rain_mm`, `hot_above_degrees`, `autumn_wind_beaufort`). Milestone 6 adds `location` (`latitude`, `longitude`; the centre of Brussels by default), the group `weather` (`entity`, `rain_entity`, `warning_entity`, `uv_entity`, `pollen` as a list of `plant` and `entity`, `max_age_minutes`), the group `widgets` (`wind.from_beaufort`, `uv_index.from_index`, `air_quality.from_index`, `pollen.from_level`, `tomorrow.from_hour`, `rain.minimum_mm_per_hour`, `rain.bar_minutes`) and `battery.widget_below_mv` and `battery.full_mv`. Milestone 7 adds `weather.air_quality_entity`, `weather.air_quality_scale` and `weather.gust_entity`, the group `groceries` (`entity`, `minimum`, `maximum`, `max_age_minutes`), the group `garbage` (`entity`, `days_before`, `evening_from_hour`, `ignore` as a list of waste types, `names` as a map from a waste type of Home Assistant to the name on the frame, `max_age_minutes`). The contacts add the group `contacts`: `list` and `family_list` (list names, or empty for none; they must differ) and `labels` (a list of `contact`, a full name that appears once, and `label`, at most 40 characters). Milestone 8 adds `photos.albums`: a plain list of shared album links (`https://photos.icloud.com/shared/album/<code>`). An old style link, a link of another site and the same album twice are errors, and no message repeats a link, because the messages show on every preview page. Without the key, or with an empty list, there is no sync and no error. Every key is optional: a key that is left out keeps its built in default from `config/frame.php` (an empty list for the lists).
-* `App\DataDisk\ConfigFileSchema` lists every key with the configuration value it fills and its rules (Laravel validation rules). A new key needs a line there, a default in `config/frame.php` and a line in the example.
-* A list item is checked key by key, and a message names its position ("colour of item 2 in calendars"). A calendar needs an entity id that starts with `calendar.`, appears once and has an ink the frame can draw: `black`, `blue`, `red`, `green` or `yellow` (the design's purple, drawn yellow with a black edge). An unknown key inside an item is an error with a suggestion, like at the top level. An unquoted date in YAML is read as the text in the file.
-* Weather: an entity id must have the right domain (`weather.` for `entity`, `rain_entity`; `binary_sensor.` for `warning_entity`; `weather.` or `sensor.` for `uv_entity`; `sensor.` for a pollen sensor), a plant is one of `els`, `es`, `berk`, `gras`, `hazelaar`, `bijvoet` and `eik` and appears once, a pollen level is `laag`, `matig`, `hoog` or `zeer hoog`, `bar_minutes` is 10 or 15, and `battery.full_mv` is higher than the cutoff. `groceries.entity` starts with `todo.`, `garbage.entity` with `calendar.`, `notifications.service` with `notify.`, `weather.air_quality_entity` with `sensor.` and `weather.gust_entity` with `sensor.` or `weather.`; `groceries.maximum` is at least `groceries.minimum`. A group of groups (`widgets`) is known like any other group, so a typo in it still gets a suggestion.
-* Date cards: a card name must be one of the 38 cards (with a suggestion for a typo), only the two races and carnival can be moved, a moved or forced date must fit the days and months the drawing of its card was made for, a card is moved once per year, one card is forced per date, and the rain amounts rise from light to heavy.
-* The checks: whole numbers must be whole numbers (`"7"` in quotes is text), hours between 0 and 23, `last_hour` later than `first_hour`, an interval between 5 and 1440 minutes, a real timezone, the plausible minimum lower than the cutoff, between 1 and 52 weeks of storage. A key the schema does not know is an error, with the known keys of its group and the nearest match ("Did you mean first_hour?"), so a typo is never ignored. A file that is not YAML gives the parser error with its line. All errors are shown together.
+* PHP starts fresh for every request and every command (FrankenPHP runs in classic mode). `AppServiceProvider::boot()` reads the file each time, so an edit on the NAS applies to the next request and to the next run of the scheduler, without a restart.
+* `App\DataDisk\Actions\ApplyConfigFileAction` holds one Laravel validation rules array with every key the file accepts. A key without `*` fills `config('frame.<key>')` (`timezone` fills `frame.schedule.timezone`); the built in default in `config/frame.php` applies to a key the file leaves out. Adding or retiring a key is one line in that array, a default in `config/frame.php` and a line in the example.
+* The messages are the plain messages of Laravel, with the key as the name (`calendars.2.colour`, counting items from 1). Two checks are custom, because a wrong value would break every render: an event rule must hold a valid regular expression, and a calendar entity must be one entity id or a list of them. An unquoted date in YAML is read as the text in the file.
+* A key the server does not know makes nothing invalid. It is ignored and listed as a warning on every preview page and in the status block, so the owner can delete it. This keeps an older file working when keys are retired.
 * A valid file becomes the active configuration and is copied to `config.last-valid.yaml` when it differs from the copy.
-* When the file has an error or is missing, the server uses `config.last-valid.yaml` and every preview page shows a red banner with the errors and the time of that version. When there never was a valid version (or the copy no longer passes the checks after an update), the built in defaults apply and the banner says so.
+* When the file has an error or is missing, the server uses `config.last-valid.yaml` and every preview page shows a red banner with the errors and the time of that version. When there is no usable valid copy, the built in defaults apply and the banner says so.
 
 ### Storage and cleanup
 
 Device frames are stored per local day, `frames/device/2026-12-04/1500/` for a slot and `frames/device/2026-12-04/151234-button/` for a button press, each with `frame.bin`, the ink preview `ink-adapted.png`, `interface.png` and `render.json`.
 
-`php artisan prune-data-disk` runs every night at 03:30 in the timezone of `config.yaml`. The scheduler container runs in UTC, so the scheduler checks the local time each minute instead of a fixed UTC time. It deletes, from before the start of the day `storage.keep_weeks` weeks ago (4 by default):
+Every night at 03:30 (`Europe/Brussels`, `app.schedule_timezone`) the scheduler deletes what is older than the start of the day 4 weeks ago (`frame.keep_weeks`):
 
-* the folders of whole days under `frames/device/`, with the frames, their previews and render details;
-* the rows of the device log;
-* dithered photos in `frames/photo-cache/` that were not used since then (a cache hit touches the file).
+* `php artisan prune-data-disk`: the folders of whole days under `frames/device/`, and dithered photos in `frames/photo-cache/` that were not used since then (a cache hit touches the file);
+* `php artisan model:prune`: the rows of the device log (`DeviceRequest` is `Prunable`).
 
-It keeps the preview renders of the scenarios and of the time travel page, because they are not device data. It only deletes inside the frames disk and never follows a symbolic link. It prints every folder and file it deletes, and `--dry-run` lists them without deleting.
+The preview renders of the scenarios and of the time travel page stay, because they are not device data.
 
 ### Status
 
-The preview index shows the state of the deployment: the version (`FAMILIEFRAME_VERSION`, set by the image to the commit; "development" without it), the data folder, whether `config.yaml` is valid, the active schedule and timezone, the battery cutoff, the number of stored device frames, the size of the frames folder and the time of the last device request. A database without tables shows as an error in that block instead of breaking the page. Below it, the calendars block shows whether `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_TOKEN` are set (never the token) and per calendar of `config.yaml` the stored events, the last successful refresh with its range and the last error. After the weather block (which also shows the air quality index and the gust now of the last answer), the groceries block shows the to-do entity, the last answer as a number of open items (never the items) and the last error; the garbage block the calendar entity, the ignored types, the collections of the last answer by day with their names on the frame and the last error. Then the contacts block shows the two list names, and per iCloud account of the environment (never the Apple ID or a name) the stored birthdays, what the last change found (contacts with a birthday, members of each list and how many have a birthday, unreadable birthdays, a missing list), the last successful sync, the last stored change and the last error (in red while it is newer than the last success). A missing variable of an account and an environment without accounts are said there too. The photos block follows (section 9).
+The preview index shows the state of the deployment: the version (`FAMILIEFRAME_VERSION`, set by the image to the commit; "development" without it), the data folder, whether `config.yaml` is valid and which keys it ignores, the active schedule and timezone, and the time of the last device request. A database without tables shows as an error in that block instead of breaking the page. Below it, the calendars block shows whether `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_TOKEN` are set (never the token) and per calendar of `config.yaml` the stored events, the last successful refresh with its range and the last error. After the weather block (which also shows the air quality index and the gust now of the last answer), the groceries block shows the to-do entity, the last answer as a number of open items (never the items) and the last error; the garbage block the calendar entity, the ignored types, the collections of the last answer by day with their names on the frame and the last error. Then the contacts block shows the two list names, and per iCloud account of the environment (never the Apple ID or a name) the stored birthdays, what the last change found (contacts with a birthday, members of each list and how many have a birthday, unreadable birthdays, a missing list), the last successful sync, the last stored change and the last error (in red while it is newer than the last success). A missing variable of an account and an environment without accounts are said there too. The photos block follows (section 9).
 
 ## 9. Photos
 
@@ -448,7 +387,7 @@ Each widget is one class in `App\Frame\Widgets\Providers` with one method. It re
 | Widget | Appears when | Score |
 |---|---|---|
 | Weer | Always, column one | Pinned |
-| Batterij | Below `battery.widget_below_mv` (3500 mV), last column. A placeholder for battery step 1 (section 14) until milestone 10. `App\Device\Battery` holds the rule | Pinned |
+| Batterij | Below `battery.widget_below_mv` (3500 mV), last column. A placeholder until milestone 10 (section 14). `App\Device\Battery` holds the rule | Pinned |
 | Waarschuwing | A KMI warning, code geel or higher, that holds now or starts within 24 hours. The most severe one, the earliest among equals | Geel 95, oranje 98, rood 100 |
 | Afval | The next collection day, from `garbage.days_before` (1) days before it. Never on the collection day itself | 80 the day before, 90 from `garbage.evening_from_hour` (18:00) that day; 60 on earlier days when `days_before` is more than 1 |
 | Regen | At least `widgets.rain.minimum_mm_per_hour` (0.1) on the radar in the next 2 hours. Only when the radar covers the whole 2 hours | 80, plus 3 per mm per hour of the heaviest step, at most 89 |
@@ -480,7 +419,7 @@ The texts, in Dutch as in the catalogue:
 * **Pollen**: "Gras: hoog", or "Berk, gras: hoog" when several plants share the highest level.
 * **Maan**: the phase (Nieuwe maan, Wassende maan, Eerste kwartier, Volle maan, Afnemende maan, Laatste kwartier); "wassende maan" or "afnemende maan" under a quarter, "heldere nacht" under a full moon when the forecast from 21:00 to midnight is clear.
 * **Daglicht**: "8 u 13" and "2 min korter dan gisteren", "1 min langer dan gisteren" or "even lang als gisteren".
-* **Batterij**: a percentage on a straight line from the cutoff (0%) to `battery.full_mv` (100%). A lithium cell does not follow a straight line, so this is a rough value until milestone 10.
+* **Batterij**: a percentage on a straight line from `battery.empty_mv` (0%) to `battery.full_mv` (100%). A lithium cell does not follow a straight line, so this is a rough value until milestone 10.
 
 ### Sun, moon and daylight
 
@@ -578,51 +517,28 @@ Rain has three cards, chosen by the amount forecast for the day: `regendag-licht
 * **Frame page.** `/frames/<scenario>` and `/snapshots/<folder>` are the pages Chrome renders; they are not part of the navigation. A scenario renders through `App\Frame\Actions\RenderFrameAction`, for example `php artisan tinker --execute="app(App\Frame\Actions\RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', fresh: true);"`, into `frames/<scenario>/default/`.
 * **Time travel page.** The frame of any moment, and why its band holds what it holds (`/preview/time-travel?date=2026-12-08&time=15:00`; `time` takes seconds for a button press, and the older `hour` still works). The moments it steps through are the slots of the schedule and the stored device frames between them (button presses); `App\Preview\TimeTravel\TimeTravelTimeline` lists them. The arrow keys step to the previous and the next moment, Shift with an arrow to the previous or the next moment where the picture changes: another day or date card, another widget in the band, another photo (only between two device frames, since the photo of a built moment changes every hour), or the switch between a replayed and a built frame. A week grid shows every slot of the week: where a device frame starts, where the panel still showed an earlier one, where the page builds the frame, the moments after now, the button presses and the changes. It renders nothing: a replayed moment reads the snapshot of its device frame, and a built moment depends on its day only, so one gathering of candidates per day is enough. A date and time field jumps anywhere, also at night. For a moment that a stored device frame covered (the latest slot or button press at or before it, on that day or the day before), the page replays the snapshot of that frame, so it shows exactly what the panel showed: calendar, date card, weather and widgets. A moment after now only replays the frame of exactly that slot, when it was rendered ahead. Otherwise the page builds the frame: the calendar of that moment from the stored events, the holidays and the birthdays, the date card a device frame stored for that day or else the card the rules give without weather (it never stores a card itself), no weather (Weer shows empty values, and only Zon, Maan, Daglicht and Jarig appear) and the photo the hour gives. The picture renders through its own address (`/preview/time-travel/frame`), so the page and its explanations show at once and the picture follows when Chrome is done; a picture already rendered for the same data is linked directly. On a wide window the frame stands on the left, scaled to fit under the moment bar (at most half size, 600 by 800 points), with the band and the other widgets in a column on the right; "Real size 1:1" switches to one column with the 1:1 viewer, and a narrow window always shows one column. The scaled frame shows a half size copy on a screen of one pixel per point (every 2 by 2 pixels averaged in linear light by `App\Preview\TimeTravel\WriteHalfSizePreviewAction`, made on the first request for it), because a browser that scales a dithered picture itself makes the dots shimmer and turn darker; on a screen of two pixels per point the full picture lands pixel for pixel. The page draws the band at 1:1 in the ink theme with its canonical inks swapped for the colours of the "Ink (adapted)" picture (`App\Preview\TimeTravel\AdaptInkColoursAction`, from the measured palette adapted to white), so it matches the frame next to it, with the reason for each column (pinned, or the score, the stability bonus and the place), and then every other widget of the catalogue (`App\Preview\TimeTravel\ExplainWidgetsAction`): first the candidates that lost on score, drawn as the frame would draw them, closest to the lowest total in the band first, with the points they missed, a tie or the stability bonus that kept another widget in; then the widgets whose provider had nothing, as an empty shell with the reason (below its threshold, outside its hours, nothing to report, no data, a missing source, not connected), read from the same input the providers read and the thresholds of `config.yaml` as they are now. A device frame stored before the scores were kept shows its band without reasons. It never asks Home Assistant: when the six weeks run past the stored range, or start before the range of the last refresh, the page says so above the frame. Each render keeps its data in `snapshot.json` next to it and is reused while that data stays the same.
 * **Scenarios.** Named sets of fake data. The six design frames are the first six; they keep their own fake widgets and render as before. A scenario may carry the forecast it stands for (`weather`), and a test checks that the rules give each of the six the card it shows.
-* **Device log and battery page.** Requests, errors, voltage, awake time and predicted days left. The log page (`/preview/device-log`) exists since milestone 2. It lists every request newest first, marks rows that need attention in red (a `503`, a failed previous wake, a previous wake below the battery cutoff, a brownout reset, failed wakes above zero), says why a sleep is 24 hours (with the voltage of that request) or one hour and links to the picture of the frame served. The battery page comes in milestone 10.
-* **Tesserae simulator.** `php artisan simulate-device --tesserae` behaves like the Tesserae firmware for one wake (pairing when needed, frame request, download, status post), checks every answer against `docs/TESSERAE.md` and writes the frame back as a picture with their palette codes, so a wrong translation shows as wrong colours.
-* **Device simulator.** `php artisan simulate-device` sends the same request and headers as the firmware, remembers the ETag and the result of the previous wake between runs like the RTC memory of the device (`--forget` clears them), checks the status, the headers and the 960,000 bytes, and turns the frame back into a picture. It exits with a failure when the answer breaks the contract or when the server has no frame, so it also works as a check.
-* **Tests** cover frame packing, the schedule and sleep time, widget scoring, date card precedence, calendar layout (bars, overflow, event rules) and the contract.
-* **GitHub Actions** runs the server tests and compiles both firmware programs on every change.
+* **Device log.** `/preview/device-log` lists every request of the device newest first: time, device, endpoint, status, firmware, a link to the picture of the frame served, and from the status post the battery voltage, the signal and the sleep given.
+* **A wake by hand.** `docs/TESSERAE.md` section 12 has the curl lines that pair, fetch, download and post a status like the firmware.
+* **Ink bars.** `php artisan show-ink-bars` writes six equal bars, one per ink, as the frame of the next slot, so the panel shows them on its next wake (milestone 9).
+* **Tests** cover frame packing, the schedule and sleep time, widget scoring, date card precedence, calendar layout (bars, overflow, event rules) and the device API.
+* **GitHub Actions** runs the server tests and builds the image on every change.
 
 ## 13. Firmware
 
-Ruben has never written firmware, so this section explains the terms.
+The board runs the open source Tesserae firmware of `dmellok/tesserae-device-firmware` (AGPL 3.0, ESP-IDF), release v1.71.0. It lists our exact board and panel as verified on real hardware and works the way the frame needs: deep sleep, a pull over plain HTTP, an ETag, a raw frame of 960,000 bytes. It also has a Wi-Fi setup page and a low battery screen. `docs/TESSERAE.md` describes it and how the server answers it; `docs/PLAN.md` (milestone 9) says how to flash it.
 
-**First choice for the first days with the board: the Tesserae firmware.** The open source firmware of `dmellok/tesserae-device-firmware` (AGPL 3.0, ESP-IDF) lists our exact board and panel as verified on real hardware, and works the way ours does: deep sleep, a pull over plain HTTP, an ETag, a raw frame of 960,000 bytes. It also has a Wi-Fi setup page and a low battery screen. Ours compiles but has never run on hardware. So their firmware is flashed first (milestone 9), and our server answers it (section 4, `docs/TESSERAE.md`). Our firmware below stays unchanged as the fallback, together with our own contract.
+Our own firmware (one PlatformIO project with the real firmware and a test pattern) compiled but never ran on the board. It was removed with our own contract; both live on in the git tag `before-simplification`, should the Tesserae firmware fail on the board.
 
-What that choice costs, from reading their code:
+What the Tesserae firmware costs, from reading its code:
 
-* Two requests on an unchanged wake and three on a wake that paints, against one for our firmware. Each is a new connection; on the home network that is well under a second of radio time per wake.
-* A button press shows its frame about 90 seconds later, after one extra short wake, because their frame request gives up after 10 seconds and a render takes longer.
-* Their own low battery gate (3300 mV, resume at 3450 mV) replaces step 3 of section 14 and cannot be changed without building their firmware ourselves.
-* Updates over Wi-Fi only come from their signed releases on their host (milestone 12 cannot offer our own builds to it), and only when our server offers one, which it never does.
+* Two requests on an unchanged wake and three on a wake that paints. Each is a new connection; on the home network that is well under a second of radio time per wake.
+* A button press shows its frame about 90 seconds later, after one extra short wake, because the frame request gives up after 10 seconds and a render takes longer.
+* Its own low battery gate (3300 mV, resume at 3450 mV) cannot be changed without building the firmware ourselves.
+* Updates over Wi-Fi only come from their signed releases on their host, and only when our server offers one, which it never does.
 * It releases very often (114 tags in five months). We pin v1.71.0 and only move on after reading the changelog.
-* Their board file marks the EE02 battery reading and two of the three keys as unverified.
+* Its board file marks the EE02 battery reading and two of the three keys as unverified.
 
-The rest of this section describes our own firmware.
-
-* **Deep sleep** switches off the processor and the radio. Every wake starts the program again from the top. Only a small memory area stays powered, the **RTC memory**. The firmware keeps the ETag, the Wi-Fi access point and channel, and the result of the previous wake there. Disconnecting the battery clears it, which only costs one full download.
-* **PSRAM** is extra memory on the board. The 960,000 byte frame does not fit in normal memory, so it goes there. The display library keeps its own copy of the picture there too.
-* **Brownout** means the voltage dropped so far that the chip restarted. A weak battery under the load of the radio or a repaint causes it.
-* A **partition table** divides the flash memory into named areas, such as the two firmware slots.
-
-`firmware/README.md` explains the files, the build and every decision below in more detail.
-
-Decisions:
-
-* The firmware stays thin: wake, measure the battery, connect, fetch, switch the radio off, paint, sleep.
-* **The starter is replaced.** It did compile: the library has both `Seeed_GFX display(Seeed_Product::Seeed_ePaper_13INCH3_C)` with `display.begin()` and `display.begin<Board_XIAO_ePaper_EE02, Config_Seeed_ePaper_13inch3_Colorful_T133A01>()`, which build the same board, driver and panel. The new firmware uses the second form. The starter's real problems were the missing contract headers, other sleep times and the battery switch described under **Pins**.
-* **Painting.** The library keeps the picture in a buffer with exactly the contract format (4 bits per pixel, left pixel in the high bits, rows from the top, `TFT_EPD_*` codes). The firmware copies the frame into that buffer as it is and checks first that size, rotation and colour mode still match. The driver translates the six codes to the panel's own codes and turns any other value into white.
-* **Pinned versions.** Platform pioarduino 55.03.313 (Arduino core 3.3.13, ESP-IDF 5.5.6) at its git commit, board `seeed_xiao_esp32_s3_plus`, Seeed_GFX2 at commit `024f8a5`, PlatformIO Core 6.2.0, Docker image `python:3.12.16-bookworm`. pioarduino because only it has a board definition for the XIAO ESP32-S3 Plus and pins every package exactly. Seeed_GFX2 at a commit because its only tag is older than the board header Seeed's 13.3 inch examples use.
-* A 16 MB flash layout with room for two copies of the firmware is set from the start (Espressif's default 16 MB layout without the file system). This prepares updates over Wi-Fi.
-* **Low battery.** Below a cutoff voltage the firmware still sends its request but does not download or paint, and reports `low_battery`. The voltage is a placeholder until the battery is chosen. A reading below 2500 mV counts as broken and never blocks painting.
-* **Wi-Fi name, password and server address** are constants in `secrets.h`. The NAS has a fixed address and the network has a 2.4 GHz band, which is the only band the chip supports.
-* **Updates** go over USB at first: connect the frame to the Mac and run one command. Updates over Wi-Fi are a later milestone.
-* **Failures.** When Wi-Fi or the server fails, the device keeps the old picture, sleeps and tries again. It follows `X-Sleep-Seconds` whenever an answer carried it (a `503` carries one hour), and sleeps one hour when there was no answer. There is no retry logic and no error screen. The device reports the failure in the headers of its next request.
-* **Waiting for the server.** The device waits up to 60 seconds for the first byte of the answer, because a render on request (button press, early device) can take 20 to 40 seconds on the NAS. The radio stays on meanwhile, which costs about as much as a repaint, but only on those rare wakes. Inside the body a pause of 5 seconds counts as a broken download.
-* **Button.** A press wakes the device and asks for a new frame. The internal pull-up resistor of the chip does not stay active in deep sleep on its own. Seeed's EE02 schematic shows a 10K pull-up on the board (R36), which is enough on its own. The firmware still keeps the internal pull-up on through the RTC part of the chip as a backup, at a cost of a few microampere, until the board confirms the resistor **(unverified)**. A button that is held when the device goes to sleep does not arm the button wake, so a stuck button cannot wake the device over and over.
-* **Pins.** The battery pin (GPIO1), its divider (1 to 2) and the button pin (GPIO2) come from community projects, and Seeed's EE02 schematic V1.0 shows the same **(unverified on the board)**. The schematic adds one thing the community projects miss: the divider sits behind a load switch on GPIO6 (net `ADC_EN`) with a pull-down resistor. The firmware switches it on only while it reads, so the divider does not drain the battery, and without GPIO6 the reading would be near 0 mV. The other two buttons are on GPIO3 and GPIO5. The panel supply sits behind a second load switch on GPIO43, which the library drives and which is off in deep sleep. All of these values live in `firmware/include/hardware.h`.
-* **Test pattern program.** A second small program shows six colour bars, a corner marker and a bit order check, with the same paint code as the real firmware. It prints the battery reading and the three buttons on the serial port and tests the button wake. It settles the colour codes, the orientation and the pins before the real firmware runs.
+Terms used here: **deep sleep** switches off the processor and the radio, and every wake starts the program again from the top. **Brownout** means the voltage dropped so far that the chip restarted; a weak battery under the load of the radio or a repaint causes it.
 
 ## 14. Battery
 
@@ -641,21 +557,14 @@ When buying the battery: pick a cell with a protection circuit, check the connec
 2. **Test 1, sleep (3 days).** The device sleeps and wakes a few times per day. The voltage drop confirms the multimeter reading.
 3. **Test 2, repaint cost (3 days).** The device repaints every 5 minutes. That is about 850 repaints, the same as seven weeks of normal use.
 4. **Decision.** With both numbers we choose between the three month target and the interval. Ruben has not decided which one gives way.
-5. **Test 3, real use.** The normal schedule, followed on the battery page.
+5. **Test 3, real use.** The normal schedule, followed in the device log.
 
 Savings we keep ready, in order of effort: a fixed network address for the device, a two hour interval in the middle of the day, fewer photo changes so that quiet hours end in a 304.
 
-### Low battery in three steps
+### Low battery
 
-1. **About two weeks before empty.** The "Batterij" widget appears. Until milestone 10 it uses a placeholder rule in `App\Device\Battery`: below `battery.widget_below_mv` (3500 mV).
-2. **At a low voltage.** The server sends one last frame with a large "Opladen" notice and a sleep time of 24 hours. The panel then shows why it stopped.
-3. **Hard cutoff in the firmware.** Below a slightly lower voltage the device never repaints, also when the server cannot be reached. A repaint that loses power halfway leaves a damaged picture until the next repaint, and a cell that is drained too far can be damaged for good. The device still sends its request, so the server logs the voltage, but it skips the download and reports `low_battery` with its next request. The server sees the same voltage and answers with 24 hours of sleep (section 5). The device log marks the `low_battery` report in red; it does not count as a failed wake. A reading under the plausible minimum (2500 mV) counts as broken in both the firmware and the server, so a wrong pin never stops painting.
-
-The server reads the cutoff and the plausible minimum from `config.yaml` (`battery.cutoff_mv`, `battery.plausible_min_mv`, section 8), with the defaults in `config/frame.php`. They must equal `BATTERY_CUTOFF_MV` and `BATTERY_PLAUSIBLE_MIN_MV` in `firmware/include/hardware.h`. Both cutoffs (3300 mV) are placeholders until milestone 10 measures the battery.
-
-The cutoff needs two values: the device stops below the cutoff and resumes only above a higher value, because a resting battery recovers a little and would otherwise paint, drop below the cutoff and stop again. Milestone 10 sets the real voltages.
-
-The voltages are set in `config.yaml` and in the firmware after the battery is chosen.
+1. **About two weeks before empty.** The "Batterij" widget appears. Until milestone 10 it uses a placeholder rule in `App\Device\Battery`: below `battery.widget_below_mv` (3500 mV), with a percentage on a straight line from `battery.empty_mv` to `battery.full_mv`. These are plain values in `config/frame.php`, set after the battery is chosen.
+2. **Cutoff in the firmware.** Below 3300 mV the Tesserae firmware paints "Battery empty" once and sleeps in one hour steps without connecting; it resumes above 3450 mV (`docs/TESSERAE.md` section 7). The server has no rule of its own for this.
 
 ## 15. Monitoring
 
@@ -671,7 +580,7 @@ The voltages are set in `config.yaml` and in the firmware after the battery is c
 * **Concurrency and timeouts.** A render keeps 2 to 3 requests busy at once: the request that waits for Chrome, and Chrome loading the page and the photo from `ink-web`. `ink-web` runs 12 PHP threads, enough for a few renders and the preview at the same time. The web server allows 10 minutes per response, PHP stops a normal page after 5 minutes, the device endpoint has no PHP limit, and Browsershot waits up to 60 seconds per screenshot.
 * **Network.** Only `ink-web` publishes a port (`FAMILIEFRAME_PORT`, 8380 by default). Chrome is reached as `chrome:9222` over the compose network and loads the pages from `http://ink-web:8080`. The `ink-` prefix lets the services sit in a larger compose file next to other services, as on the owner's NAS. Chrome refuses a DevTools request whose `Host` header is a name other than `localhost`, so `App\Frame\Rendering\Chrome` resolves `CHROME_HOST` to an address once per Chrome object and connects to that address. An IP address or `localhost` is used as it is. A name that does not resolve stops the render with an error that names the host.
 * **State.** All state lives in the data folder, mounted at `/data` (`FAMILIEFRAME_DATA_PATH`, section 8). The cache store is the database, so `ink-web` and `ink-scheduler` share the frame locks (section 5) through the SQLite file. The containers run as `PUID:PGID`, the owner of the data folder on the NAS, never as root. Logs go to the container output, rotated at 3 files of 10 MB.
-* **Data disk at start.** The entrypoint runs `php artisan prepare-data-disk`, which creates the missing folders, the SQLite file, the tables and the example `config.yaml`, and prints what it did (section 8). The example ships inside the image as `server/resources/config.example.yaml`, so no extra copy step is needed. The config cache does not hold `config.yaml`: the app reads it at the start of every request and every command, so an edit on the NAS needs no restart. The scheduler runs `prune-data-disk` every night at 03:30 local time, `sync-contacts` at 04:00 and `sync-photos` at 04:30.
+* **Data disk at start.** The entrypoint runs `php artisan prepare-data-disk`, which creates the missing folders, the SQLite file, the tables and the example `config.yaml`, and prints what it did (section 8). The example ships inside the image as `server/resources/config.example.yaml`, so no extra copy step is needed. The config cache does not hold `config.yaml`: the app reads it at the start of every request and every command, so an edit on the NAS needs no restart. The scheduler runs `prune-data-disk` and `model:prune` every night at 03:30 Brussels time (`app.schedule_timezone`), `sync-contacts` at 04:00 and `sync-photos` at 04:30. Every scheduled job has an overlap lock that expires after a few minutes to a few hours, so a container restart during a run never blocks it for a day.
 * **Time.** The containers run in UTC. The app converts every moment to the timezone of the schedule, so the container timezone does not matter; the clock of the NAS does.
 * **Build.** `.github/workflows/image.yml` builds the image for `linux/amd64` on every change to the server or the image. A push to `main` also pushes it to `ghcr.io/rubenvanassche/ink` with the tags `latest` and the short commit hash. The repository is private, so the package is private and the NAS logs in with a token that has only `read:packages`.
 
@@ -681,7 +590,6 @@ The voltages are set in `config.yaml` and in the firmware after the battery is c
 |---|---|
 | The design on six inks, including faces | Milestone 1 |
 | Starting palette values | Milestone 1, corrected in milestone 9 |
-| The firmware compiles against the real library | Done in milestone 2: both programs compile with the pinned versions |
 | Chrome runs well on the NAS | Milestone 3 |
 | The answers of Home Assistant's calendar API (all day, timed and repeating events, time zones, an unknown entity, a wide range) and the shared iCloud calendars in Home Assistant | Done in milestone 4, against Home Assistant 2026.12.1 (section 7) |
 | Buienradar endpoint, MeteoAlarm feed | No longer used: the weather comes from Home Assistant (section 2) |
@@ -702,11 +610,8 @@ The voltages are set in `config.yaml` and in the firmware after the battery is c
 | A garbage collection moved after a public holiday, as the afvalbeheer calendar shows it | The first holiday week: check the Garbage block on the preview index |
 | MediaPipe runs in headless Chrome | Done in milestone 8: the MediaPipe face detector runs in the Chrome container of the repository on a Mac (section 9) |
 | Face detection on the NAS: the WebAssembly runtime in the `chrome` service on the Celeron J4125, and its time per photo | The first `sync-photos` or `detect-faces` on the NAS: check the time per photo it prints and the photo page |
-| Colour codes, bit order, orientation | Milestone 9 |
-| Battery pin, divider, divider switch (GPIO6), button pin, pull-up in deep sleep | Milestone 9. Seeed's schematic already agrees; the board still has to confirm it |
-| 16 MB flash and 8 MB octal PSRAM on the board | Milestone 9, the test pattern prints both |
-| A refresh finishes within the library's limit of 30 seconds per step | Milestone 9, the test pattern prints the paint time |
-| Firmware cutoff voltage for low battery step 3 | Milestone 10, a placeholder until then |
+| Colour codes, bit order, orientation | Milestone 9, with `php artisan show-ink-bars` |
+| The placeholder voltages of the Batterij widget | Milestone 10 |
 | Battery connector, polarity, protection circuit | Before buying the battery |
 | Sleep current and repaint cost | Milestones 9 and 10 |
 | Sleep timer drift | Milestone 10 |

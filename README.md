@@ -1,11 +1,10 @@
 # familieframe
 
-A family display on a 13.3 inch E Ink Spectra 6 panel (1200 by 1600 pixels, six inks). A Laravel server renders each frame with Chrome, converts it to the six inks and serves it to the device. The device wakes, fetches the frame, paints it and sleeps.
+A family display on a 13.3 inch E Ink Spectra 6 panel (1200 by 1600 pixels, six inks). A Laravel server renders each frame with Chrome, converts it to the six inks and serves it to the device. The device runs the open source Tesserae firmware: it wakes, fetches the frame, paints it and sleeps. Our own firmware and device contract live on in the git tag `before-simplification`.
 
 ## Layout
 
-* `server/`: the Laravel application (rendering, preview pages, the device endpoint and the schedule).
-* `firmware/`: the PlatformIO project for the device.
+* `server/`: the Laravel application (rendering, preview pages, the device API and the schedule).
 * `design/`: the original design, reference only. Never edit it.
 * `docs/`: the brief, the architecture (`docs/ARCHITECTURE.md`) and the plan (`docs/PLAN.md`).
 * `docker-compose.yml`: a headless Chrome container for local development.
@@ -64,9 +63,9 @@ You need PHP 8.5, Composer, Node and Docker. The Laravel app runs on your machin
 
 Stop Chrome with `docker compose down`.
 
-## Run the device endpoint locally (milestone 2)
+## Run the device API locally
 
-The device fetches `GET /api/frame`. `docs/ARCHITECTURE.md` sections 4 and 5 describe the contract and the schedule. Chrome and the app must run as described above, because frames are rendered through Chrome.
+The device speaks the API of the Tesserae firmware. `docs/TESSERAE.md` describes it, and `docs/ARCHITECTURE.md` section 5 the schedule. Chrome and the app must run as described above, because frames are rendered through Chrome.
 
 1. Prepare the data folder once (section "Configuration" below):
 
@@ -84,59 +83,27 @@ The device fetches `GET /api/frame`. `docs/ARCHITECTURE.md` sections 4 and 5 des
    You can also render a frame by hand:
 
    ```
-   php artisan render-device-frame                     # the next slot, only when it starts within 5 minutes
-   php artisan render-device-frame next                # the next slot, however far away
-   php artisan render-device-frame "2026-12-04 15:00"  # a given slot
-   php artisan render-device-frame next --fresh        # render again, even when the frame exists
+   php artisan render-device-frame                # the next slot, only when it starts within 5 minutes
+   php artisan render-device-frame --next         # the next slot, however far away
+   php artisan render-device-frame --next --fresh # render again, even when the frame exists
    ```
 
-   Without the scheduler the endpoint still works: it renders a missing frame when the request comes in, which takes a few seconds.
+   Without the scheduler the API still works: a missing frame gets a `204`, renders after the answer, and the device collects it a minute later.
 
    Device frames are stored in `server/storage/app/data/frames/device/<day>/<time>/` (`frame.bin`, `ink-adapted.png`, `render.json`).
 
-3. Simulate the device. The simulator sends the same request and headers as the firmware, checks the answer against the contract and writes the frame as a picture to `server/storage/app/private/simulator/`. It remembers the ETag and the result of the previous wake between runs, like the device does, so a second run gets a `304` until the next slot.
+3. Walk through one wake of the device with the curl lines of `docs/TESSERAE.md` section 12 (`SERVER=http://127.0.0.1:8000`).
 
-   ```
-   php artisan simulate-device                                   # the local endpoint (APP_URL)
-   php artisan simulate-device http://127.0.0.1:8000/api/frame   # another address, for example the NAS
-   php artisan simulate-device --wake=button                     # a button press: always a new frame
-   php artisan simulate-device --battery-mv=3550 --rssi=-80 --prev-result=wifi_failed --failed-wakes=2
-   php artisan simulate-device --low-battery                     # a voltage below the battery cutoff: 24 hours of sleep
-   php artisan simulate-device --forget                          # forget the ETag, like a battery change
-   ```
+4. Open the device log at http://127.0.0.1:8000/preview/device-log. It lists every request, newest first, with a link to the picture of each frame served.
 
-   Every header has an option (`php artisan simulate-device --help`). The command exits with a failure when the answer breaks the contract or the server has no frame (`503`), so it also works as a check.
-
-4. Open the device log at http://127.0.0.1:8000/preview/device-log. It lists every request, newest first, marks failures in red and links to the picture of each frame served.
-
-### Simulate the Tesserae firmware
-
-The server also answers the open source Tesserae firmware (`docs/TESSERAE.md`). `--tesserae` makes the simulator behave like that firmware for one wake: the probe and discover while it has no token, then the frame request, the download and the status post. It checks every answer against `docs/TESSERAE.md` and writes the downloaded frame as a picture with the palette codes of their firmware, so a wrong translation shows as wrong colours. It keeps its token, device id and ETag in `server/storage/app/private/simulator/tesserae.json`, apart from the state of the default mode.
-
-```
-php artisan simulate-device --tesserae                         # one wake against APP_URL
-php artisan simulate-device --tesserae http://192.168.1.20:8380 # another server, for example the NAS
-php artisan simulate-device --tesserae --wake=button           # a button press
-php artisan simulate-device --tesserae --low-battery           # a voltage below the cutoff: 24 hours of sleep
-php artisan simulate-device --tesserae --forget                # forget the token, like a new board
-php artisan simulate-device --tesserae --mac=aa:bb:cc:00:00:01 # another board
-```
-
-A first run stops at "waiting for approval". Approve the device and run it again:
-
-```
-php artisan approve-device                     # list the devices and their state
-php artisan approve-device seeed_ee02_5eed02   # approve one
-```
-
-A wake whose frame is not rendered yet gets a `204` and a sleep of 60 seconds, while the server renders after the answer; the next run paints it. A button press works the same way.
+5. To check the inks on the panel, `php artisan show-ink-bars` writes six equal bars as the frame of the next slot.
 
 ## Configuration
 
 All state lives in one data folder: `config.yaml`, `database.sqlite`, `photos/` and `frames/`. The environment variable `FAMILIEFRAME_DATA_PATH` points to it (`/data` in the container). Without it, the app uses `server/storage/app/data`.
 
-`php artisan prepare-data-disk` creates what is missing: the folders, the database, the tables and a `config.yaml` copied from `server/resources/config.example.yaml` (`deploy/config.example.yaml` is the same file). It never changes what exists, so it is safe to run again.
+`php artisan prepare-data-disk` creates what is missing: the folders, the database, the tables and a `config.yaml` copied from `server/resources/config.example.yaml`. It never changes what exists, so it is safe to run again.
 
-`config.yaml` holds the timezone, the schedule, the battery thresholds and how many weeks device data is kept. The example explains every key. The app reads the file at the start of every request and every command, so a change applies without a restart. An unknown key or a wrong value is an error: the app then keeps the last valid version (`config.last-valid.yaml`) and shows the error in red on every preview page. The preview index also shows the version, the data folder, the active schedule and the last device request.
+`config.yaml` holds the family settings: the timezone, the schedule, the calendars, the birthdays, the Home Assistant entities, the photo albums and the date cards. The example explains every key. The app reads the file at the start of every request and every command, so a change applies without a restart. A wrong value is an error: the app then keeps the last valid version (`config.last-valid.yaml`) and shows the error in red on every preview page. An unknown key is ignored and listed on the preview pages. The preview index also shows the version, the data folder, the active schedule and the last device request.
 
-`php artisan prune-data-disk` runs every night at 03:30 in the timezone of `config.yaml`. It deletes device frames, device log rows and unused dithered photos older than `storage.keep_weeks` (4 weeks). `--dry-run` lists what it would delete. The preview renders of the scenarios stay.
+Every night at 03:30 (Brussels time) `php artisan prune-data-disk` deletes device frames and unused dithered photos older than 4 weeks (`keep_weeks` in `config/frame.php`), and `php artisan model:prune` the device log rows of that age. The preview renders of the scenarios stay.

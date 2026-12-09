@@ -2,7 +2,6 @@
 
 namespace App\Photos;
 
-use App\DataDisk\DataDisk;
 use Illuminate\Support\Str;
 
 /*
@@ -38,7 +37,7 @@ class FramePhoto
     public static function pathOf(string $name): string
     {
         if (self::isAlbumPhoto($name)) {
-            return DataDisk::fromConfig()->photosPath().'/'.Str::after($name, 'album/');
+            return config('frame.data_path').'/photos/'.Str::after($name, 'album/');
         }
 
         return resource_path("scenarios/photos/{$name}");

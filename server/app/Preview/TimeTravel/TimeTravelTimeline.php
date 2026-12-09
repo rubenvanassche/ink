@@ -177,7 +177,7 @@ class TimeTravelTimeline
 
         $starts = $this->deviceFrames->startingOn($local);
 
-        $slots = SlotSchedule::fromConfig()->slotsOn($local);
+        $slots = app(SlotSchedule::class)->slotsOn($local);
 
         $others = $starts->reject(fn (CarbonImmutable $start) => $slots->contains(fn (CarbonImmutable $slot) => $slot->equalTo($start)));
 

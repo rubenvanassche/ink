@@ -3,8 +3,6 @@
 namespace App\Console\Commands;
 
 use App\DataDisk\Actions\ApplyConfigFileAction;
-use App\DataDisk\DataDisk;
-use App\DataDisk\Enums\ConfigFileSource;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 
@@ -16,93 +14,36 @@ class PrepareDataDiskCommand extends Command
 
     public function handle(ApplyConfigFileAction $applyConfigFile): int
     {
-        $dataDisk = DataDisk::fromConfig();
+        $folder = config('frame.data_path');
 
-        $this->info("Preparing the data disk in {$dataDisk->root}...");
+        $this->info("Preparing the data disk in {$folder}...");
 
-        collect([$dataDisk->root, $dataDisk->photosPath(), $dataDisk->framesPath()])
-            ->each(fn (string $folder) => $this->ensureFolder($folder));
+        File::ensureDirectoryExists("{$folder}/photos");
+        File::ensureDirectoryExists(config('filesystems.disks.frames.root'));
 
-        $this->ensureDatabase($dataDisk);
+        $this->call('migrate', ['--force' => true, '--no-interaction' => true]);
 
-        $this->info('Running the migrations...');
+        if (! is_file("{$folder}/config.yaml")) {
+            File::copy(resource_path('config.example.yaml'), "{$folder}/config.yaml");
 
-        $this->call('migrate', ['--force' => true]);
-
-        $this->ensureConfigFile($dataDisk);
-
-        return $this->checkConfigFile($applyConfigFile);
-    }
-
-    protected function ensureFolder(string $folder): void
-    {
-        if (is_dir($folder)) {
-            $this->line("Folder {$folder} exists.");
-
-            return;
+            $this->line("Wrote the example configuration to {$folder}/config.yaml.");
         }
 
-        File::ensureDirectoryExists($folder);
+        $configFile = $applyConfigFile->execute();
 
-        $this->line("Created folder {$folder}.");
-    }
+        collect($configFile->warnings)->each(fn (string $warning) => $this->warn($warning));
 
-    protected function ensureDatabase(DataDisk $dataDisk): void
-    {
-        $database = $dataDisk->databaseFile();
+        if (! $configFile->isValid()) {
+            collect($configFile->errors)->each(fn (string $error) => $this->error($error));
 
-        if ($database === null) {
-            $this->line('The database is not a SQLite file, nothing to create.');
-
-            return;
-        }
-
-        if (is_file($database)) {
-            $this->line("Database {$database} exists.");
-
-            return;
-        }
-
-        File::ensureDirectoryExists(dirname($database));
-        File::put($database, '');
-
-        $this->line("Created database {$database}.");
-    }
-
-    protected function ensureConfigFile(DataDisk $dataDisk): void
-    {
-        if (is_file($dataDisk->configFile())) {
-            $this->line("{$dataDisk->configFile()} exists, left as it is.");
-
-            return;
-        }
-
-        File::copy(resource_path('config.example.yaml'), $dataDisk->configFile());
-
-        $this->line("Wrote the example configuration to {$dataDisk->configFile()}.");
-    }
-
-    /*
-     * A broken config.yaml does not stop the server: it keeps the last valid version and
-     * shows the error on the preview pages. The command reports it, but succeeds.
-     */
-    protected function checkConfigFile(ApplyConfigFileAction $applyConfigFile): int
-    {
-        $status = $applyConfigFile->execute();
-
-        if ($status->isValid()) {
-            $this->comment('config.yaml is valid. The data disk is ready.');
+            $this->warn($configFile->lastValidAt === null
+                ? 'The server uses the built in defaults until config.yaml is fixed.'
+                : 'The server uses the last valid version until config.yaml is fixed.');
 
             return self::SUCCESS;
         }
 
-        $this->warn('config.yaml has errors:');
-
-        collect($status->errors)->each(fn (string $error) => $this->warn("  {$error}"));
-
-        $this->warn($status->source === ConfigFileSource::LastValidCopy
-            ? 'The server uses the last valid version until the file is fixed.'
-            : 'The server uses the built in defaults until the file is fixed.');
+        $this->comment('config.yaml is valid. The data disk is ready.');
 
         return self::SUCCESS;
     }

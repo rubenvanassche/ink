@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\DataDisk\DataDisk;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /*
@@ -13,7 +12,7 @@ class AlbumPhotosController extends Controller
 {
     public function show(string $path): BinaryFileResponse
     {
-        $root = realpath(DataDisk::fromConfig()->photosPath());
+        $root = realpath(config('frame.data_path').'/photos');
 
         $file = $root === false ? false : realpath("{$root}/{$path}");
 

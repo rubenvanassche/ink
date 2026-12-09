@@ -2,9 +2,7 @@
 
 namespace App\Photos\Actions;
 
-use App\DataDisk\ConfigFileStatus;
-use App\DataDisk\DataDisk;
-use App\DataDisk\Enums\ConfigFileSource;
+use App\DataDisk\ConfigFile;
 use App\Models\Photo;
 use App\Models\PhotoAlbum;
 use App\Photos\AlbumLink;
@@ -30,7 +28,7 @@ class SyncPhotosAction
 {
     public function __construct(
         protected SyncAlbumAction $syncAlbum,
-        protected ConfigFileStatus $configFile,
+        protected ConfigFile $configFile,
     ) {}
 
     /** @param ?Closure(string): void $report receives a line before each album, photo and deletion */
@@ -68,7 +66,7 @@ class SyncPhotosAction
     /** @param array<int, AlbumSync> $albums */
     protected function cleanupSkipped(array $albums): ?string
     {
-        if ($this->configFile->source !== ConfigFileSource::File || ! $this->configFile->isValid()) {
+        if (! $this->configFile->isValid()) {
             return 'config.yaml has errors, so nothing outside the albums is deleted.';
         }
 
@@ -139,6 +137,6 @@ class SyncPhotosAction
 
     protected function photosPath(): string
     {
-        return DataDisk::fromConfig()->photosPath();
+        return config('frame.data_path').'/photos';
     }
 }

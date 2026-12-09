@@ -2,7 +2,7 @@ name: image
 
 # Builds the server image (docker/Dockerfile). A push to main also pushes it to
 # ghcr.io/rubenvanassche/ink with the tags `latest` and the short commit hash. Pull requests
-# and other branches only build. Changes under firmware/ or docs/ alone do not start it.
+# and other branches only build. Changes under docs/ alone do not start it.
 on:
   push:
     paths:

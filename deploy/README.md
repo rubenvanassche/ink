@@ -12,14 +12,7 @@ echo "base64:$(openssl rand -base64 32)"  # paste as APP_KEY in .env
 docker compose pull && docker compose up -d
 ```
 
-Then open `http://<nas-address>:<port>/preview` and read the status block. From the Mac, in `server/`:
-
-```
-php artisan simulate-device http://<nas-address>:<port>/api/frame --forget
-php artisan simulate-device http://<nas-address>:<port>/api/frame --wake=button
-```
-
-The second command prints how long a render on request takes. The firmware waits at most 60 seconds.
+Then open `http://<nas-address>:<port>/preview` and read the status block. Walk through one wake of the frame by hand with the curl lines in `docs/TESSERAE.md` (section 12).
 
 Update with `docker compose pull && docker compose up -d`. Back up the `data` folder. Never forward the port on the router, because the pages have no login.
 
@@ -29,7 +22,7 @@ This guide puts the familieframe server on the Synology DS920+. You work over SS
 
 The server runs as three containers from `docker-compose.yml`:
 
-* `ink-web`: the Laravel app on FrankenPHP. It serves the preview pages and the device endpoint `GET /api/frame`, and renders a frame on request.
+* `ink-web`: the Laravel app on FrankenPHP. It serves the preview pages and the device API of the Tesserae firmware under `/api/v1/device/`, and renders a frame on request.
 * `ink-scheduler`: the same image. It runs `php artisan schedule:work`, which renders the frame of every slot 5 minutes ahead and cleans up old frames once a day.
 * `chrome`: headless Chrome. `ink-web` and `ink-scheduler` ask it to render the frame pages, and Chrome loads those pages from `ink-web`. Chrome is not reachable from outside the compose project.
 
@@ -39,7 +32,7 @@ All state lives in one data folder: `config.yaml`, `database.sqlite`, `photos/` 
 
 ## Keep it on the home network
 
-The preview pages and the device endpoint have no login, by design. So:
+The preview pages have no login, by design, and any device on the network can pair. So:
 
 * Never forward the port on the router.
 * Do not put it behind the reverse proxy of DSM (Login Portal) with access from outside, and do not publish it through QuickConnect.
@@ -183,7 +176,7 @@ Find the to-do list of Bring! (`todo.`) and the garbage calendar (`calendar.`) i
 * `groceries.entity`: the to-do entity of the Bring! list. `groceries.minimum` and `groceries.maximum` set from how many to how many open items Boodschappen appears (1 and 15 by default).
 * `garbage.entity`: the garbage calendar, for example the one of the afvalbeheer integration with RecycleApp. `garbage.ignore` lists waste types that never show (such as the bins that go out every week), `garbage.names` gives a type of Home Assistant another name on the frame.
 
-Edit `data/config.yaml` to your needs. The app reads it again on every request and every command, so no restart is needed. That holds for the scheduler too: `schedule:work` starts every scheduled command as a new process, and a changed interval was picked up within a minute in the local test. When the file has an error, every preview page shows a red banner with the error, and the server keeps the last valid version (`config.last-valid.yaml` next to it).
+Edit `data/config.yaml` to your needs. `server/resources/config.example.yaml` in the repository explains every key. The app reads it again on every request and every command, so no restart is needed. That holds for the scheduler too: `schedule:work` starts every scheduled command as a new process, and a changed interval was picked up within a minute in the local test. When the file has an error, every preview page shows a red banner with the error, and the server keeps the last valid version (`config.last-valid.yaml` next to it).
 
 ## 6e. Connect the photo albums
 
@@ -215,38 +208,23 @@ sudo docker compose exec ink-web php artisan detect-faces --all
 
 Open `/preview/photos` to see every photo with its faces, its crop, why a photo is skipped, and the "Never show this photo" button.
 
-## 7. Run the simulator from the Mac
+## 7. Walk through a wake by hand
 
-From the repository on your Mac:
+Before the frame arrives, check the device API from the Mac with the curl lines in `docs/TESSERAE.md` (section 12): pairing, the frame request, the download of 960,000 bytes and the status post. Each request appears on the device log (`/preview/device-log`).
 
-```
-cd server
-php artisan simulate-device http://<nas-address>:<port>/api/frame --forget
-php artisan simulate-device http://<nas-address>:<port>/api/frame
-php artisan simulate-device http://<nas-address>:<port>/api/frame --wake=button
-```
+Set up the frame itself as in `docs/TESSERAE.md` (section 6). The frame pairs on its first wake; there is nothing to approve.
 
-The first run gets `200` with 960,000 bytes, the second a `304` (same frame, nothing to paint), the third a new frame. The simulator exits with a failure when the answer breaks the contract.
+## 8. Measure a render
 
-## 8. Measure a render on request
-
-A frame rendered ahead of time is served at once. A frame rendered on request (a button press, or a device that comes before the scheduled render) makes the device wait. The firmware waits at most 60 seconds for the answer (`HTTP_RESPONSE_TIMEOUT_MS` in `firmware/src/frame/config.h`), so measure this time on the NAS.
-
-A button press always renders, so it measures the worst case. Run it a few times from the Mac:
+A frame rendered ahead of time is served at once. A frame that does not exist yet (a button press, or a device that comes before the scheduled render) gets an empty answer, renders after it, and the device collects it a minute later. Time a render on the NAS:
 
 ```
-php artisan simulate-device http://<nas-address>:<port>/api/frame --wake=button
+time sudo docker compose exec ink-web php artisan render-device-frame --next --fresh
 ```
 
-Read the time on the line `Answered 200 after 12.34 s.` A button press picks another photo each time, and a photo is dithered in full the first time it is used, so the first presses are the slowest. Note the highest number. On the development Mac a render takes about 4 to 7 seconds.
+A photo is dithered in full the first time it is used, so the first renders are the slowest. On the development Mac a render takes about 4 to 7 seconds.
 
-You can also time the render alone, without the network, on the NAS:
-
-```
-time sudo docker compose exec ink-web php artisan render-device-frame next --fresh
-```
-
-The device log on the preview (`/preview/device-log`) marks every frame that was rendered on request.
+To check the inks of the panel, `sudo docker compose exec ink-web php artisan show-ink-bars` puts six bars (white, black, red, yellow, blue, green) on the panel at its next wake.
 
 ## Update
 
@@ -287,11 +265,11 @@ The `frames/` folder can be left out, because the server renders missing frames 
 
 * Memory limits: `chrome` 1 GB, `ink-web` 1 GB, `ink-scheduler` 512 MB. Change `mem_limit` in `docker-compose.yml` if `docker stats` shows a container at its limit.
 * `ink-web` runs 12 PHP threads. One render keeps 2 to 3 requests busy at once: the request that waits for Chrome, and Chrome loading the page and the photo from `ink-web`.
-* Timeouts: the web server lets a response take up to 10 minutes, PHP stops a normal page after 5 minutes, and the device endpoint has no PHP limit. Browsershot waits up to 60 seconds for one Chrome screenshot (`CHROME_TIMEOUT`).
+* Timeouts: the web server lets a response take up to 10 minutes, PHP stops a normal page after 5 minutes, and a device frame that renders after its answer has no PHP limit. Browsershot waits up to 60 seconds for one Chrome screenshot (`CHROME_TIMEOUT`).
 
 ## Time and timezone
 
-The containers run in UTC, and that is correct. The app works out every slot in the timezone of `config.yaml` (`Europe/Brussels` by default), so summer and winter time need nothing. The database stores UTC and the preview shows local time. The daily cleanup runs at 03:30 in the timezone of `config.yaml`. The scheduler checks the local time every minute for it, so `schedule:list` shows it as `* * * * *`. What must be right is the clock of the NAS itself: keep NTP on.
+The containers run in UTC, and that is correct. The app works out every slot in the timezone of `config.yaml` (`Europe/Brussels` by default), so summer and winter time need nothing. The database stores UTC and the preview shows local time. The nightly jobs (cleanup at 03:30, contacts at 04:00, photos at 04:30) run in `Europe/Brussels` time, set as `schedule_timezone` in `server/config/app.php`, whatever the timezone in `config.yaml`. What must be right is the clock of the NAS itself: keep NTP on.
 
 ## Troubleshooting
 
@@ -312,3 +290,5 @@ The containers run in UTC, and that is correct. The app works out every slot in 
 **The frame shows dashes for the temperature.** The frame has had no weather for three hours. The Weather block on the preview index shows the last error; check that `weather.entity` still exists in Home Assistant. After an update of `irm_kmi` that renamed its entities, copy the new names.
 
 **The preview shows a `config.yaml` error.** The server keeps the last valid version until you fix the file. The error message names the key.
+
+**The preview lists ignored keys.** `config.yaml` holds keys the server no longer reads, for example `battery:` and `storage:` of older versions. They do no harm; delete them from the file.

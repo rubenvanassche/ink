@@ -2,7 +2,6 @@
 
 namespace App\Photos;
 
-use App\DataDisk\DataDisk;
 use App\Frame\Rendering\SamplePhotos;
 use App\Models\Photo;
 use Illuminate\Database\QueryException;
@@ -56,7 +55,7 @@ class FramePhotos
             return [];
         }
 
-        $root = DataDisk::fromConfig()->photosPath();
+        $root = config('frame.data_path').'/photos';
 
         return $photos
             ->unique('fingerprint')

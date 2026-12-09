@@ -5,8 +5,7 @@ namespace App\Providers;
 use App\Astronomy\Sun;
 use App\Contacts\CardDavClient;
 use App\DataDisk\Actions\ApplyConfigFileAction;
-use App\DataDisk\ConfigFileStatus;
-use App\Device\SlotSchedule;
+use App\DataDisk\ConfigFile;
 use App\HomeAssistant\HomeAssistantClient;
 use App\HomeAssistant\HomeAssistantWeather;
 use App\Photos\Faces\ChromeFaceDetector;
@@ -14,19 +13,12 @@ use App\Photos\Faces\FaceDetector;
 use App\Photos\ICloudSharedAlbum;
 use App\Photos\SharedAlbumReader;
 use App\Weather\WeatherSource;
-use Illuminate\Console\Events\CommandStarting;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
-        $this->app->bind(SlotSchedule::class, fn () => SlotSchedule::fromConfig());
-
         $this->app->bind(HomeAssistantClient::class, fn () => HomeAssistantClient::fromConfig());
 
         $this->app->bind(CardDavClient::class, fn () => CardDavClient::fromConfig());
@@ -41,16 +33,20 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->singleton(ApplyConfigFileAction::class);
 
-        $this->app->singleton(ConfigFileStatus::class, fn () => $this->app->make(ApplyConfigFileAction::class)->execute());
+        $this->app->singleton(ConfigFile::class, fn () => $this->app->make(ApplyConfigFileAction::class)->execute());
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
-        Event::listen(CommandStarting::class, function () {
-            $this->app->instance(ConfigFileStatus::class, $this->app->make(ApplyConfigFileAction::class)->execute());
-        });
+        /*
+         * PHP starts fresh for every request and command (FrankenPHP in classic mode), so an edit
+         * of config.yaml applies to the next one. Tests apply their own file, and the config
+         * cache must hold the built in defaults only.
+         */
+        if ($this->app->runningUnitTests() || $this->app->runningConsoleCommand('config:cache', 'optimize')) {
+            return;
+        }
+
+        $this->app->make(ConfigFile::class);
     }
 }

@@ -2,7 +2,6 @@
 
 namespace App\Frame\Data;
 
-use App\DataDisk\DataDisk;
 use App\Garbage\GarbageSchedule;
 use App\Groceries\GroceryList;
 use App\Weather\WeatherReport;
@@ -43,7 +42,7 @@ class FrameData extends Data
     public function photoPath(): string
     {
         if (str_starts_with($this->photo, 'album/')) {
-            return DataDisk::fromConfig()->photosPath().'/'.Str::after($this->photo, 'album/');
+            return config('frame.data_path').'/photos/'.Str::after($this->photo, 'album/');
         }
 
         return resource_path("scenarios/photos/{$this->photo}");
