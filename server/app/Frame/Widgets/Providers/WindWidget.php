@@ -15,7 +15,9 @@ use App\Weather\HourForecast;
 /*
  * Wind: the strongest wind now or in the next six hours, from `widgets.wind.from_beaufort`
  * (5). Relevant: 50 at the bound, 6 more per Beaufort above it, at most 79. The sub line names
- * the strongest gust when the source has gusts (KMI has none today).
+ * the strongest gust when the source has gusts (KMI and Met.no have none; the gust sensor of
+ * `weather.gust_entity` gives the gust now). A gust now only shows when the widget shows the
+ * wind now: under a stronger wind forecast for later it would tell about another moment.
  */
 class WindWidget implements WidgetProvider
 {
@@ -28,8 +30,8 @@ class WindWidget implements WidgetProvider
         }
 
         $readings = collect($weather->hoursBetween($context->moment, $context->moment->addHours(6)))
-            ->map(fn (HourForecast $hour) => ['speed' => $hour->windSpeed, 'gust' => $hour->windGust, 'bearing' => $hour->windBearing])
-            ->prepend(['speed' => $weather->current?->windSpeed, 'gust' => $weather->current?->windGust, 'bearing' => $weather->current?->windBearing])
+            ->map(fn (HourForecast $hour) => ['now' => false, 'speed' => $hour->windSpeed, 'gust' => $hour->windGust, 'bearing' => $hour->windBearing])
+            ->prepend(['now' => true, 'speed' => $weather->current?->windSpeed, 'gust' => $weather->current?->windGust, 'bearing' => $weather->current?->windBearing])
             ->filter(fn (array $reading) => $reading['speed'] !== null);
 
         if ($readings->isEmpty()) {
@@ -44,7 +46,9 @@ class WindWidget implements WidgetProvider
             return null;
         }
 
-        $gust = $readings->max('gust');
+        $gust = $readings
+            ->reject(fn (array $reading) => $reading['now'] && ! $strongest['now'])
+            ->max('gust');
 
         return new WidgetCandidateData(WidgetKind::Wind, min(79, 50 + 6 * ($force - $bound)), new WidgetData(
             icon: 'wind',

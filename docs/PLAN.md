@@ -125,22 +125,32 @@ The weather comes from Home Assistant, not from Open-Meteo, Buienradar and Meteo
 **Still open**
 
 * A real KMI warning, to confirm the shape of the warnings (`docs/ARCHITECTURE.md` section 17).
-* Air quality: the "Lucht" widget stays out of real data until an air quality integration is added to Home Assistant. No Open-Meteo.
+* Air quality: closed in milestone 7, through the OpenWeatherMap integration the owner added to Home Assistant. No Open-Meteo.
 
 ## Milestone 7: Home Assistant
 
-**Build**
+**Build** (done, waiting for review)
 
-* A lookup of the entities for groceries and garbage. The connection with the access token exists since milestone 4 (`App\HomeAssistant\HomeAssistantClient`), with service calls and templates since milestone 6. `inspect-home-assistant-weather` shows how such a lookup can list entities with the integration that made them.
-* The providers of "Afval" and "Boodschappen" for the band (`App\Frame\Widgets\Providers`); their columns already exist in the fixed order.
-* The "Boodschappen" widget with its minimum and maximum.
-* The "Afval" widgets from the collection dates.
-* Notifications for a silent device and for the battery.
+* `php artisan inspect-home-assistant-household`, which lists the to-do lists (items counted, `-v` prints them), the garbage entities with their next collections and the notify services, and writes the raw answers to `storage/`. Run against Ruben's Home Assistant: the Bring! list is a `todo` entity, the garbage comes from the afvalbeheer integration (RecycleApp) as a calendar and four sensors, and the phones have notify services of the companion app.
+* The grocery source (`todo.get_items`) and the "Boodschappen" provider: `groceries.minimum` and `groceries.maximum` decide when it appears, the score falls from 65 at the minimum to 40 at the maximum, up to three items show by name and more as a count. Each name takes exactly one line: a long name shrinks down to 18 pixels, all names share the smallest size, and a name too wide at 18 pixels is cut with an ellipsis. The last good list stays in use for 90 minutes.
+* The garbage source (the afvalbeheer calendar, not its sensors) and the "Afval" provider: the day before a collection (80, 90 from 18:00), never on the collection day itself, both values in `config.yaml`, with short Dutch names per waste type, types to ignore, and several types on one day together. The last good answer stays in use for two days.
+* Both sources are read before each device render, kept in the cache, shown in a block on the preview index and stored in the snapshot of every device frame, so time travel replays them.
+* Notifications through Home Assistant for a device that has been silent for three hours of the schedule's hours and for a low battery (the rule of the Batterij widget, now shared in `App\Device\Battery`), each once until it clears, never outside the schedule's hours and never without `notifications.service`. `php artisan check-notifications` every five minutes, `php artisan send-test-notification` for a test. Built but not switched on: the owner does not want notifications for now, so `notifications.service` stays unset on the NAS and is commented out in both example configurations.
+* Air quality and wind gusts from the OpenWeatherMap integration (`weather.air_quality_entity`, `weather.air_quality_scale`, `weather.gust_entity`), which closes the open air quality item of milestone 6.
+* Five invented situations on the bands page (a long list, a short list, a collection tomorrow, two collections on one day, a list with a collection and rain), with examples of both widgets and the Afval score through a day.
+* Tests for both providers, both sources with the real shapes, the notification rules, the commands, the configuration and the preview pages.
+
+**Changed after the first review**
+
+* Long grocery names shrink before they are cut ("Verrassingsl…" on the real frame), still one line per item. A version that let a long name take the free lines was built and dropped for this simpler rule. The Chrome of the frame has no Dutch hyphenation, so breaking at a syllable is no option. The bands page shows the cases.
+* Afval shows only before the collection day, not on the morning itself: `garbage.today_until_hour` is gone, and a `config.yaml` that still has it gets the unknown key message.
+* Both example configurations leave `notifications.service` commented out, so a fresh install sends nothing.
+* The compose services are `ink-web`, `ink-scheduler` and `chrome`, as on the NAS, and `deploy/README.md` uses those names in every command.
 
 **You see**
 
 * Your Bring! list and the next collection on the frame.
-* A test notification on your phone.
+* No notifications: they are built but off until `notifications.service` is set.
 
 ## Milestone 8: photos
 
@@ -170,7 +180,7 @@ The first firmware on the board is the open source Tesserae firmware, not ours (
 * **Which file.** Release v1.71.0, target `seeed-ee02`. The GitHub release only holds the update descriptor (`descriptor-seeed_ee02.json`); the flashable image lives at their browser flasher: `https://tesserae.ink/firmware/seeed-ee02/v1.71.0.factory.bin`, 1,654,768 bytes, SHA 256 `751d134e487e271712fae5e1c03a7fab28ee3ab5925c431ccdd6dc89d1b1809f`. It is one image for offset `0x0` (bootloader, partition table, update slot data and the app at `0x20000`). Check the hash before flashing.
 * **How.** Either the browser flasher at `tesserae.ink/flash` in Chrome (WebSerial, pick the Seeed EE02 and v1.71.0), or esptool from the Mac with the downloaded file: `esptool --chip esp32s3 --port <port> --baud 460800 write-flash --flash-size detect 0x0 v1.71.0.factory.bin`. The EE02 has native USB (`/dev/cu.usbmodem*`, no driver): when the port keeps disappearing, hold BOOT, unplug, plug in again while holding BOOT, then release. Pin the version: do not take a newer release without reading its changelog first.
 * **Set up** through the Wi-Fi page of the board, as `docs/TESSERAE.md` section 6 lists: mode **Local**, server `http://<NAS IP address>:8380`, pairing code empty, no relay.
-* **Approve** the device: it shows as waiting at the top of `/preview/device-log`; run `php artisan approve-device <id>` in the `web` container. The device pairs within a minute, gets a `204` while its first frame renders, and paints a minute later.
+* **Approve** the device: it shows as waiting at the top of `/preview/device-log`; run `php artisan approve-device <id>` in the `ink-web` container. The device pairs within a minute, gets a `204` while its first frame renders, and paints a minute later.
 
 **Check and measure**
 
@@ -231,7 +241,6 @@ The first firmware on the board is the open source Tesserae firmware, not ours (
 * The "Vanavond" widget, when the menu app exists.
 * A rule that skips photos with small faces.
 * A setup page on the device for Wi-Fi.
-* An air quality integration in Home Assistant for the "Lucht" widget.
 * A second forecast source for when Home Assistant is down.
 * A five week calendar variant.
 * The ideas from the brief that were never designed: cycling weather, solar yield, indoor temperature, photo caption, guest Wi-Fi code.

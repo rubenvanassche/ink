@@ -45,7 +45,12 @@ location:
 # sensor of irm_kmi. `uv_entity` gives the UV index: a weather entity with a UV index in its
 # hourly forecast (KMI has none in its forecast, Met.no has), or a sensor with the UV index
 # now. `pollen` lists a pollen sensor of irm_kmi per plant: els, es, berk, gras, hazelaar,
-# bijvoet or eik. Leave a key out and its widget does not appear.
+# bijvoet or eik. `air_quality_entity` is a sensor with an air quality index for the Lucht
+# widget, such as the one of the OpenWeatherMap integration in mode air_pollution;
+# `air_quality_scale` names its scale: openweathermap (1 good to 5 very poor) or european (the
+# European Air Quality Index, 0 to 100 and more). `gust_entity` is a sensor with the wind gust
+# now, such as the one of OpenWeatherMap in mode current, or a weather entity with gusts; the
+# Wind widget then names the gusts. Leave a key out and its widget (or line) does not appear.
 # When Home Assistant does not answer, the frame keeps the last weather for max_age_minutes;
 # then Weer shows dashes and the other weather widgets disappear.
 weather:
@@ -58,12 +63,15 @@ weather:
       entity: sensor.thuis_graspollen
     - plant: berk
       entity: sensor.thuis_berkenpollen
+  air_quality_entity: sensor.thuis_luchtkwaliteitsindex
+  air_quality_scale: openweathermap
+  gust_entity: sensor.thuis_windvlaagsnelheid
   max_age_minutes: 180
 
 # When a widget appears in the band. Wind from from_beaufort, Zonkracht from a UV index of
-# from_index, Lucht from an air quality index of from_index (61 is "slecht"; Home Assistant
-# has no air quality yet), Pollen from the level from_level (laag, matig, hoog or zeer hoog),
-# Morgen from the hour from_hour. Regen appears when the radar shows at least
+# from_index, Lucht from an air quality index of from_index (61 is "slecht" on the European
+# scale; OpenWeatherMap's 4 and 5 reach it), Pollen from the level from_level (laag, matig,
+# hoog or zeer hoog), Morgen from the hour from_hour. Regen appears when the radar shows at least
 # minimum_mm_per_hour in the next two hours, and draws a bar per bar_minutes (10 gives 12 bars,
 # one per step of the KMI radar; 15 gives 8 bars, as in the design).
 widgets:
@@ -80,6 +88,52 @@ widgets:
   rain:
     minimum_mm_per_hour: 0.1
     bar_minutes: 10
+
+# The shopping list for the Boodschappen widget: a to-do entity of Home Assistant, such as the
+# list of the Bring! integration. `php artisan inspect-home-assistant-household` lists them.
+# Boodschappen appears from `minimum` up to `maximum` open items; completed items do not count.
+# A short list scores higher than a long one: a long list means the shopping trip is planned,
+# a short one holds what the shop did not have. Up to three items show by name, more as a
+# count ("12 op de lijst"). When Home Assistant does not answer, the frame keeps the last list
+# for max_age_minutes; then Boodschappen disappears.
+groceries:
+  entity: todo.boodschappen
+  minimum: 1
+  maximum: 15
+  max_age_minutes: 90
+
+# The garbage collections for the Afval widget: a calendar entity of Home Assistant with an
+# all day event per waste type and collection day, such as the calendar of the afvalbeheer or
+# RecycleApp integration. Afval shows the waste types of the next collection `days_before`
+# days before it (1 is the day before), with a higher score from `evening_from_hour`, when the
+# bins go out. It does not show on the collection day itself. `ignore` lists waste types that
+# never show (as Home Assistant names them). `names` gives the frame's name for a waste type of
+# Home Assistant; restafval, PMD, papier, GFT and glas already have one, and a type without a
+# name shows as Home Assistant names it. Hide the garbage events from the calendars with an
+# event rule, because garbage is a widget. When Home Assistant does not answer, the frame keeps
+# the last collections for max_age_minutes (two days); then Afval disappears.
+garbage:
+  entity: calendar.afval
+  days_before: 1
+  evening_from_hour: 18
+  ignore:
+    - Restafval
+  names:
+    Papier: Papier en karton
+    Kerstbomen: Kerstboom
+  max_age_minutes: 2880
+
+# Notifications through Home Assistant, to a phone: when the device has not called in for
+# silent_after_minutes within the schedule's hours, and when the battery falls below
+# battery.widget_below_mv (the Batterij widget). Each sends once, and again only after it
+# cleared. Nothing is sent outside the schedule's hours. `service` is a notify service, such as
+# the one of the Home Assistant app on a phone; `php artisan inspect-home-assistant-household`
+# lists them and `php artisan send-test-notification` sends a test. Notifications are off
+# until you set `service`: remove the # in front of it and put in the notify service of your
+# phone. Without it nothing is ever sent, which is right for a development machine.
+notifications:
+  # service: notify.mobile_app_telefoon
+  silent_after_minutes: 180
 
 # The daily cleanup deletes device frames, device log rows and dithered photos that were
 # not used for this many weeks.

@@ -2,6 +2,8 @@
 
 namespace App\Frame\Data;
 
+use App\Garbage\GarbageSchedule;
+use App\Groceries\GroceryList;
 use App\Weather\WeatherReport;
 use Carbon\CarbonImmutable;
 use Spatie\LaravelData\Data;
@@ -14,6 +16,8 @@ class FrameData extends Data
      * @param  array<int, LegendItemData>  $legend
      * @param  array<int, WidgetCandidateData>  $candidates  every widget that wanted a column, ranked (live frames only)
      * @param  ?WeatherReport  $weatherReport  the weather the widgets and the date card read (live frames only)
+     * @param  ?GroceryList  $groceryList  the shopping list Boodschappen read (live frames only)
+     * @param  ?GarbageSchedule  $garbageSchedule  the collections Afval read (live frames only)
      */
     public function __construct(
         public string $slug,
@@ -26,6 +30,8 @@ class FrameData extends Data
         public array $legend,
         public array $candidates = [],
         public ?WeatherReport $weatherReport = null,
+        public ?GroceryList $groceryList = null,
+        public ?GarbageSchedule $garbageSchedule = null,
     ) {}
 
     public function photoPath(): string

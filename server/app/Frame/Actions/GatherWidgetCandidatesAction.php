@@ -7,6 +7,8 @@ use App\Frame\Widgets\Providers\AirQualityWidget;
 use App\Frame\Widgets\Providers\BatteryWidget;
 use App\Frame\Widgets\Providers\BirthdayWidget;
 use App\Frame\Widgets\Providers\DaylightWidget;
+use App\Frame\Widgets\Providers\GarbageWidget;
+use App\Frame\Widgets\Providers\GroceriesWidget;
 use App\Frame\Widgets\Providers\MoonWidget;
 use App\Frame\Widgets\Providers\PollenWidget;
 use App\Frame\Widgets\Providers\RainWidget;
@@ -20,7 +22,7 @@ use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetProvider;
 
 /*
- * Asks every widget provider for its candidate. Afval and Boodschappen join in milestone 7.
+ * Asks every widget provider for its candidate.
  */
 class GatherWidgetCandidatesAction
 {
@@ -30,9 +32,11 @@ class GatherWidgetCandidatesAction
         WarningWidget::class,
         RainWidget::class,
         WindWidget::class,
+        GarbageWidget::class,
         TomorrowWidget::class,
         UvIndexWidget::class,
         BirthdayWidget::class,
+        GroceriesWidget::class,
         AirQualityWidget::class,
         PollenWidget::class,
         SunWidget::class,

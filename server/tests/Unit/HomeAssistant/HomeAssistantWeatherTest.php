@@ -71,6 +71,8 @@ function fakeHomeAssistantWeather(array $overrides = []): void
         str_ends_with($request->url(), '/api/states/sensor.thuis_graspollen') => Http::response(['state' => 'red', 'attributes' => ['options' => ['green', 'yellow', 'orange', 'red', 'purple', 'active', 'none'], 'device_class' => 'enum']]),
         str_ends_with($request->url(), '/api/states/sensor.thuis_berkenpollen') => Http::response(['state' => 'none', 'attributes' => ['device_class' => 'enum']]),
         str_ends_with($request->url(), '/api/states/sensor.thuis_eikenpollen') => Http::response('', 404),
+        str_ends_with($request->url(), '/api/states/sensor.thuis_luchtkwaliteitsindex') => $overrides['air_quality'] ?? Http::response(['entity_id' => 'sensor.thuis_luchtkwaliteitsindex', 'state' => '4', 'attributes' => ['state_class' => 'measurement', 'attribution' => 'Data provided by OpenWeatherMap', 'device_class' => 'aqi', 'friendly_name' => 'OpenWeatherMap Luchtkwaliteitsindex']]),
+        str_ends_with($request->url(), '/api/states/sensor.thuis_windvlaagsnelheid') => $overrides['gust'] ?? Http::response(['entity_id' => 'sensor.thuis_windvlaagsnelheid', 'state' => '61.2', 'attributes' => ['state_class' => 'measurement', 'unit_of_measurement' => 'km/h', 'attribution' => 'Data provided by OpenWeatherMap', 'device_class' => 'wind_speed', 'friendly_name' => 'OpenWeatherMap Windvlaagsnelheid']]),
         str_contains($request->url(), '/api/services/irm_kmi/get_forecasts_radar') => $overrides['radar'] ?? Http::response(forecastAnswer('weather.thuis', [
             ['datetime' => '2027-03-16T15:00:00+01:00', 'precipitation' => 0, 'rain_forecast_max' => 0, 'rain_forecast_min' => 0, 'might_rain' => false, 'unit' => 'mm/h'],
             ['datetime' => '2027-03-16T15:10:00+01:00', 'precipitation' => 1.5, 'rain_forecast_max' => 2, 'rain_forecast_min' => 1, 'might_rain' => true, 'unit' => 'mm/h'],
@@ -219,4 +221,73 @@ it('fails when the weather entity is not set or does not answer', function () {
 
     expect(fn () => app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00')))
         ->toThrow(WeatherSourceException::class, 'Home Assistant answered HTTP 404 for /api/states/weather.thuis.');
+});
+
+describe('air quality and gusts of OpenWeatherMap', function () {
+    beforeEach(function () {
+        config([
+            'frame.weather.air_quality_entity' => 'sensor.thuis_luchtkwaliteitsindex',
+            'frame.weather.air_quality_scale' => 'openweathermap',
+            'frame.weather.gust_entity' => 'sensor.thuis_windvlaagsnelheid',
+        ]);
+    });
+
+    it('converts the index of OpenWeatherMap to the European scale and reads the gust now', function () {
+        fakeHomeAssistantWeather();
+
+        $report = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'));
+
+        expect($report->airQualityIndex)->toBe(70)
+            ->and($report->current->windGust)->toBe(61.2);
+    });
+
+    it('converts every step of the OpenWeatherMap index', function (string $state, ?int $index) {
+        fakeHomeAssistantWeather(['air_quality' => Http::response(['state' => $state, 'attributes' => ['device_class' => 'aqi']])]);
+
+        expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->airQualityIndex)->toBe($index);
+    })->with([
+        ['1', 10], ['2', 30], ['3', 50], ['4', 70], ['5', 90], ['6', null], ['2.5', null], ['unknown', null], ['unavailable', null],
+    ]);
+
+    it('takes a European index as it is', function () {
+        config(['frame.weather.air_quality_scale' => 'european']);
+
+        fakeHomeAssistantWeather(['air_quality' => Http::response(['state' => '64.6', 'attributes' => ['device_class' => 'aqi']])]);
+
+        expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->airQualityIndex)->toBe(65);
+    });
+
+    it('has no gust when OpenWeatherMap leaves it out', function () {
+        fakeHomeAssistantWeather(['gust' => Http::response(['state' => 'unknown', 'attributes' => ['unit_of_measurement' => 'km/h']])]);
+
+        $report = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'));
+
+        expect($report->current->windGust)->toBeNull()
+            ->and($report->problems)->toBe(['Pollen: Home Assistant answered HTTP 404 for /api/states/sensor.thuis_eikenpollen.']);
+    });
+
+    it('converts a gust in another unit to km/h', function () {
+        fakeHomeAssistantWeather(['gust' => Http::response(['state' => '10', 'attributes' => ['unit_of_measurement' => 'm/s']])]);
+
+        expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->current->windGust)->toBe(36.0);
+    });
+
+    it('reads the gust attribute of a weather entity', function () {
+        config(['frame.weather.gust_entity' => 'weather.forecast_thuis']);
+
+        fakeHomeAssistantWeather();
+
+        expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->current->windGust)->toBeNull();
+    });
+
+    it('leaves air quality and gusts unknown when their sensors fail, and says why', function () {
+        fakeHomeAssistantWeather(['air_quality' => Http::response('', 404), 'gust' => Http::response('', 500)]);
+
+        $report = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'));
+
+        expect($report->airQualityIndex)->toBeNull()
+            ->and($report->current->windGust)->toBeNull()
+            ->and($report->problems)->toContain('Air quality: Home Assistant answered HTTP 404 for /api/states/sensor.thuis_luchtkwaliteitsindex.')
+            ->and($report->problems)->toContain('Wind gusts: Home Assistant answered HTTP 500 for /api/states/sensor.thuis_windvlaagsnelheid.');
+    });
 });

@@ -118,7 +118,7 @@ class ApplyConfigFileAction
     protected function validate(array $values, bool $comparisons): array
     {
         $rules = collect($this->schema->keys())->map(fn (array $key) => collect($key['rules'])
-            ->filter(fn (mixed $rule) => (is_string($rule) && preg_match('/^(gt|lt):/', $rule) === 1) === $comparisons)
+            ->filter(fn (mixed $rule) => (is_string($rule) && preg_match('/^(gt|gte|lt|lte):/', $rule) === 1) === $comparisons)
             ->prepend(in_array('list', $key['rules'], true) || in_array('nullable', $key['rules'], true) ? 'present' : 'required')
             ->prepend('bail')
             ->all());

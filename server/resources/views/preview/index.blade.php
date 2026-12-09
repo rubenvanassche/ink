@@ -111,7 +111,7 @@
             @if($weather === null)
                 <td>None yet</td>
             @else
-                <td>{{ $weather->fetchedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $weather->fetchedAt->locale('en')->diffForHumans() }}): {{ \App\Frame\Widgets\Text::degrees($weather->current?->temperature) }}, {{ count($weather->hours) }} hours, {{ count($weather->days) }} days, rain radar {{ $weather->rain === null ? 'unknown' : count($weather->rain->steps).' steps of '.$weather->rain->stepMinutes.' minutes' }}, warnings {{ $weather->warnings === null ? 'unknown' : count($weather->warnings) }}, pollen {{ $weather->pollen === null ? 'unknown' : count($weather->pollen).' plants' }}</td>
+                <td>{{ $weather->fetchedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $weather->fetchedAt->locale('en')->diffForHumans() }}): {{ \App\Frame\Widgets\Text::degrees($weather->current?->temperature) }}, {{ count($weather->hours) }} hours, {{ count($weather->days) }} days, rain radar {{ $weather->rain === null ? 'unknown' : count($weather->rain->steps).' steps of '.$weather->rain->stepMinutes.' minutes' }}, warnings {{ $weather->warnings === null ? 'unknown' : count($weather->warnings) }}, pollen {{ $weather->pollen === null ? 'unknown' : count($weather->pollen).' plants' }}, air quality {{ $weather->airQualityIndex === null ? 'unknown' : "{$weather->airQualityIndex} on the European scale" }}, gust now {{ $weather->current?->windGust === null ? 'unknown' : round($weather->current->windGust).' km/h' }}</td>
             @endif
         </tr>
         <tr><th>Problems</th><td @class(['bad' => $weather?->problems])>{{ $weather?->problems ? implode(' ', $weather->problems) : 'None' }}</td></tr>
@@ -123,6 +123,109 @@
             @endif
         </tr>
     </table>
+
+    <h2>Groceries</h2>
+    <p class="muted">
+        The open items of a to-do list in Home Assistant, asked before every device render (at most once in five minutes). The frame uses the last answer while it is younger than {{ config('frame.groceries.max_age_minutes') }} minutes.
+        Boodschappen appears from {{ config('frame.groceries.minimum') }} to {{ config('frame.groceries.maximum') }} items: up to three by name, more as a count.
+        <code>php artisan inspect-home-assistant-household</code> lists the to-do lists to put under <code>groceries:</code> in config.yaml.
+    </p>
+    <table class="status groceries">
+        <tr><th>To-do entity</th>
+            @if(blank(config('frame.groceries.entity')))
+                <td><b class="bad-text">groceries.entity is not set in config.yaml, so Boodschappen does not appear.</b></td>
+            @else
+                <td><code>{{ config('frame.groceries.entity') }}</code></td>
+            @endif
+        </tr>
+        <tr><th>Last answer</th>
+            @if($groceries === null)
+                <td>None yet</td>
+            @else
+                <td>{{ $groceries->fetchedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $groceries->fetchedAt->locale('en')->diffForHumans() }}): {{ count($groceries->items) }} open items in <code>{{ $groceries->entity }}</code></td>
+            @endif
+        </tr>
+        <tr><th>Last error</th>
+            @if($groceriesError === null)
+                <td>None</td>
+            @else
+                <td class="bad">{{ \Carbon\CarbonImmutable::parse($groceriesError['at'])->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $groceriesError['message'] }}</td>
+            @endif
+        </tr>
+    </table>
+
+    <h2>Garbage</h2>
+    <p class="muted">
+        The collections of the next two weeks from a calendar in Home Assistant, asked before a device render at most once an hour. The frame uses the last answer while it is younger than {{ intdiv(config('frame.garbage.max_age_minutes'), 60) }} hours.
+        Afval appears {{ config('frame.garbage.days_before') }} {{ config('frame.garbage.days_before') === 1 ? 'day' : 'days' }} before a collection (higher from {{ config('frame.garbage.evening_from_hour') }}:00), never on the collection day itself.
+    </p>
+    <table class="status garbage">
+        <tr><th>Calendar entity</th>
+            @if(blank(config('frame.garbage.entity')))
+                <td><b class="bad-text">garbage.entity is not set in config.yaml, so Afval does not appear.</b></td>
+            @else
+                <td><code>{{ config('frame.garbage.entity') }}</code>@if(config('frame.garbage.ignore') !== []), leaving out {{ implode(', ', config('frame.garbage.ignore')) }}@endif</td>
+            @endif
+        </tr>
+        <tr><th>Last answer</th>
+            @if($garbage === null)
+                <td>None yet</td>
+            @else
+                <td>{{ $garbage->fetchedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $garbage->fetchedAt->locale('en')->diffForHumans() }}):
+                    @forelse(collect($garbage->collections)->groupBy('date') as $date => $collections)
+                        {{ \Carbon\CarbonImmutable::parse($date)->format('D j M') }} {{ $collections->map(fn ($collection) => $collection->isIgnored() ? "({$collection->type})" : $collection->name())->implode(', ') }}@if(! $loop->last);@endif
+                    @empty
+                        no collections in the next two weeks
+                    @endforelse
+                </td>
+            @endif
+        </tr>
+        <tr><th>Last error</th>
+            @if($garbageError === null)
+                <td>None</td>
+            @else
+                <td class="bad">{{ \Carbon\CarbonImmutable::parse($garbageError['at'])->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $garbageError['message'] }}</td>
+            @endif
+        </tr>
+    </table>
+
+    <h2>Notifications</h2>
+    <p class="muted">
+        @if(blank(config('frame.notifications.service')))
+            <b>Off:</b> notifications.service is not set in config.yaml, so nothing is sent or stored.
+        @else
+            Sent through <code>{{ config('frame.notifications.service') }}</code>.
+        @endif
+        The scheduler checks every five minutes: a device that has not called in for {{ config('frame.notifications.silent_after_minutes') }} minutes of the schedule's hours, and a battery below {{ config('frame.battery.widget_below_mv') }} mV (the Batterij widget). Each notifies once, and again only after it cleared. Nothing goes out outside the schedule's hours.
+        <code>php artisan send-test-notification</code> sends a test.
+    </p>
+    @if($alerts === null)
+        <p class="note">The database is not ready, so the notifications cannot be shown. Run <code>php artisan prepare-data-disk</code>.</p>
+    @else
+        <table class="status notifications">
+            <tr>
+                <th>Condition</th>
+                <th>Now</th>
+                <th>Last time</th>
+            </tr>
+            @foreach($alerts as $alert)
+                <tr>
+                    <td>{{ $alert['condition']->label() }}</td>
+                    <td @class(['bad' => $alert['message'] !== null])>{{ $alert['message'] ?? 'Fine' }}</td>
+                    @if($alert['latest'] === null)
+                        <td>Never</td>
+                    @else
+                        @php($latest = $alert['latest'])
+                        <td @class(['bad' => $latest->error !== null && $latest->notified_at === null])>
+                            Raised {{ $latest->raised_at->setTimezone($timezone)->format('D j M Y H:i') }},
+                            {{ $latest->notified_at === null ? 'not notified' : 'notified '.$latest->notified_at->setTimezone($timezone)->format('D j M H:i') }}{{ $latest->error !== null && $latest->notified_at === null ? " ({$latest->error})" : '' }},
+                            {{ $latest->cleared_at === null ? 'still open' : 'cleared '.$latest->cleared_at->setTimezone($timezone)->format('D j M H:i') }}
+                        </td>
+                    @endif
+                </tr>
+            @endforeach
+        </table>
+    @endif
 
     <h2>Contacts</h2>
     @php($list = config('frame.contacts.list'))

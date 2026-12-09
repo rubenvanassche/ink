@@ -6,13 +6,16 @@ use App\DataDisk\Rules\BirthdayDate;
 use App\DataDisk\Rules\CalendarEntities;
 use App\DataDisk\Rules\DateCardNames;
 use App\DataDisk\Rules\FittingDateCards;
+use App\DataDisk\Rules\GarbageNames;
 use App\DataDisk\Rules\KnownCalendar;
 use App\DataDisk\Rules\KnownDateCard;
 use App\DataDisk\Rules\RegularExpression;
+use App\DataDisk\Rules\Texts;
 use App\DataDisk\Rules\UniqueCalendarEntities;
 use App\Frame\Data\Enums\CalendarColor;
 use App\Frame\Data\Enums\PollenLevel;
 use App\Frame\DateCards\Decoration;
+use App\Weather\Enums\AirQualityScale;
 use App\Weather\Enums\Plant;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Collection;
@@ -52,6 +55,9 @@ class ConfigFileSchema
                 'plant' => ['bail', 'required', 'string', 'in:'.implode(',', array_column(Plant::cases(), 'value')), 'distinct'],
                 'entity' => ['bail', 'required', 'string', 'regex:/^sensor\.\w+$/'],
             ]],
+            'weather.air_quality_entity' => ['config' => 'frame.weather.air_quality_entity', 'rules' => ['nullable', 'string', 'regex:/^sensor\.\w+$/']],
+            'weather.air_quality_scale' => ['config' => 'frame.weather.air_quality_scale', 'rules' => ['string', 'in:'.implode(',', array_column(AirQualityScale::cases(), 'value'))]],
+            'weather.gust_entity' => ['config' => 'frame.weather.gust_entity', 'rules' => ['nullable', 'string', 'regex:/^(sensor|weather)\.\w+$/']],
             'weather.max_age_minutes' => ['config' => 'frame.weather.max_age_minutes', 'rules' => ['integer:strict', 'between:10,1440']],
             'widgets.wind.from_beaufort' => ['config' => 'frame.widgets.wind.from_beaufort', 'rules' => ['integer:strict', 'between:1,12']],
             'widgets.uv_index.from_index' => ['config' => 'frame.widgets.uv_index.from_index', 'rules' => ['integer:strict', 'between:1,15']],
@@ -60,6 +66,18 @@ class ConfigFileSchema
             'widgets.tomorrow.from_hour' => ['config' => 'frame.widgets.tomorrow.from_hour', 'rules' => ['integer:strict', 'between:0,23']],
             'widgets.rain.minimum_mm_per_hour' => ['config' => 'frame.widgets.rain.minimum_mm_per_hour', 'rules' => ['numeric:strict', 'between:0.01,50']],
             'widgets.rain.bar_minutes' => ['config' => 'frame.widgets.rain.bar_minutes', 'rules' => ['integer:strict', 'in:10,15']],
+            'groceries.entity' => ['config' => 'frame.groceries.entity', 'rules' => ['nullable', 'string', 'regex:/^todo\.\w+$/']],
+            'groceries.minimum' => ['config' => 'frame.groceries.minimum', 'rules' => ['integer:strict', 'between:1,100']],
+            'groceries.maximum' => ['config' => 'frame.groceries.maximum', 'rules' => ['integer:strict', 'between:1,100', 'gte:groceries.minimum']],
+            'groceries.max_age_minutes' => ['config' => 'frame.groceries.max_age_minutes', 'rules' => ['integer:strict', 'between:10,1440']],
+            'garbage.entity' => ['config' => 'frame.garbage.entity', 'rules' => ['nullable', 'string', 'regex:/^calendar\.\w+$/']],
+            'garbage.days_before' => ['config' => 'frame.garbage.days_before', 'rules' => ['integer:strict', 'between:0,7']],
+            'garbage.evening_from_hour' => ['config' => 'frame.garbage.evening_from_hour', 'rules' => ['integer:strict', 'between:0,23']],
+            'garbage.ignore' => ['config' => 'frame.garbage.ignore', 'rules' => ['array', 'list', new Texts]],
+            'garbage.names' => ['config' => 'frame.garbage.names', 'rules' => ['nullable', 'array', new GarbageNames]],
+            'garbage.max_age_minutes' => ['config' => 'frame.garbage.max_age_minutes', 'rules' => ['integer:strict', 'between:60,10080']],
+            'notifications.service' => ['config' => 'frame.notifications.service', 'rules' => ['nullable', 'string', 'regex:/^notify\.\w+$/']],
+            'notifications.silent_after_minutes' => ['config' => 'frame.notifications.silent_after_minutes', 'rules' => ['integer:strict', 'between:30,1440']],
             'storage.keep_weeks' => ['config' => 'frame.storage.keep_weeks', 'rules' => ['integer:strict', 'between:1,52']],
             'calendars' => ['config' => 'frame.calendars', 'rules' => ['array', 'list', new UniqueCalendarEntities], 'items' => [
                 'entity' => ['bail', 'required', new CalendarEntities],
@@ -133,7 +151,13 @@ class ConfigFileSchema
             'weather.rain_entity.regex' => ':attribute must be a weather entity of the irm_kmi integration, such as weather.thuis, not ":input".',
             'weather.warning_entity.regex' => ':attribute must be a binary sensor such as binary_sensor.thuis_waarschuwing, not ":input".',
             'weather.uv_entity.regex' => ':attribute must be a weather entity or a sensor, not ":input".',
+            'weather.air_quality_entity.regex' => ':attribute must be a sensor such as sensor.thuis_luchtkwaliteitsindex, not ":input".',
+            'weather.gust_entity.regex' => ':attribute must be a sensor such as sensor.thuis_windvlaagsnelheid, or a weather entity, not ":input".',
             'weather.pollen.*.entity.regex' => ':attribute must be a sensor such as sensor.thuis_graspollen, not ":input".',
+            'groceries.entity.regex' => ':attribute must be a to-do entity such as todo.boodschappen, not ":input".',
+            'groceries.maximum.gte' => 'groceries.maximum must be at least groceries.minimum.',
+            'garbage.entity.regex' => ':attribute must be a calendar entity such as calendar.afval, not ":input".',
+            'notifications.service.regex' => ':attribute must be a notify service such as notify.mobile_app_telefoon, not ":input". `php artisan inspect-home-assistant-household` lists them.',
             'battery.full_mv.gt' => 'battery.full_mv must be higher than battery.cutoff_mv.',
             'battery.plausible_min_mv.lt' => 'battery.plausible_min_mv must be lower than battery.cutoff_mv.',
             'date_cards.weather.rain_mm.gt' => 'date_cards.weather.rain_mm must be more than date_cards.weather.light_rain_mm.',

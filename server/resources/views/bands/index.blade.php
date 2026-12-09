@@ -78,4 +78,39 @@
             </div>
         </div>
     </section>
+    <section class="situation" data-examples="groceries">
+        <div>
+            <h2>Boodschappen: short and long lists</h2>
+            <p>From {{ config('frame.groceries.minimum') }} to {{ config('frame.groceries.maximum') }} open items (<code>groceries.minimum</code> and <code>groceries.maximum</code> in config.yaml). Up to three items show by name, each on exactly one line; more show as a count. A name never wraps and free lines stay empty. A name too wide at 24 pixels shrinks, down to 18 pixels, and all names of the widget take the smallest size that was needed. A name too wide at 18 pixels ends with an ellipsis. The score falls from 65 at the minimum to 40 at the maximum.</p>
+            <div class="strip examples">
+                @foreach($groceryExamples as $label => $candidate)
+                    <figure>
+                        @if($candidate)<x-frame.widget :widget="$candidate->widget" />@endif
+                        <figcaption>{{ $label }}: {{ $candidate ? "score {$candidate->score}" : 'no widget with the bounds of config.yaml' }}</figcaption>
+                    </figure>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    <section class="situation" data-examples="garbage">
+        <div>
+            <h2>Afval: one, two and three types</h2>
+            <p>The waste types of the next collection day, with the short names of <code>garbage.names</code> (Papier becomes Papier en karton); a type without a name shows as Home Assistant names it. Here also the types of <code>garbage.ignore</code>, which the frame leaves out.</p>
+            <div class="strip examples">
+                @foreach($garbageExamples as $label => $candidate)
+                    <figure>
+                        @if($candidate)<x-frame.widget :widget="$candidate->widget" />@endif
+                        <figcaption>{{ $label }}</figcaption>
+                    </figure>
+                @endforeach
+            </div>
+            <table class="scores" style="margin-top: 16px;">
+                <tr><th>Collection on Tuesday 9 March, at</th><th>Afval score</th></tr>
+                @foreach($garbageTimeline as $label => $candidate)
+                    <tr @class(['shown' => $candidate !== null])><td>{{ $label }}</td><td class="number">{{ $candidate?->score ?? 'not shown' }}</td></tr>
+                @endforeach
+            </table>
+        </div>
+    </section>
 </x-frame.page>

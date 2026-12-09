@@ -4,6 +4,9 @@ namespace App\Frame\Widgets;
 
 use App\Frame\Data\Enums\PollenLevel;
 use App\Frame\Icons\WeatherCondition;
+use App\Garbage\GarbageCollection;
+use App\Garbage\GarbageSchedule;
+use App\Groceries\GroceryList;
 use App\Weather\CurrentWeather;
 use App\Weather\DayForecast;
 use App\Weather\Enums\Plant;
@@ -18,8 +21,9 @@ use App\Weather\WeatherWarning;
 use Carbon\CarbonImmutable;
 
 /*
- * Invented weather situations, so the band preview can show how the band chooses between its
- * candidates, and every widget once. All values are made up.
+ * Invented situations (weather, a shopping list, garbage collections), so the band preview can
+ * show how the band chooses between its candidates, and every widget once. All values are made
+ * up.
  */
 class BandSituations
 {
@@ -34,6 +38,11 @@ class BandSituations
             $this->pollenSeason(),
             $this->badAir(),
             $this->birthdayAndLowBattery(),
+            $this->longShoppingList(),
+            $this->shortShoppingList(),
+            $this->collectionTomorrow(),
+            $this->twoCollections(),
+            $this->listCollectionAndRain(),
         ])->keyBy(fn (BandSituation $situation) => $situation->slug)->all();
     }
 
@@ -78,6 +87,146 @@ class BandSituations
                 return [$level->value => new WidgetContext($moment, new WeatherReport($moment, pollen: [new PollenReading(Plant::Grass, $level)]))];
             })
             ->all();
+    }
+
+    /**
+     * Boodschappen at a few lengths of the list, with long names that shrink or, too long at
+     * the smallest size, end with an ellipsis.
+     *
+     * @return array<string, WidgetContext>
+     */
+    public function groceryExamples(): array
+    {
+        $moment = $this->moment('2027-03-03 16:00');
+
+        return collect([
+            'One item' => ['Bakpapier'],
+            'One long word' => ['Zonnebloempitten'],
+            'One word too long for a line' => ['Wasverzachternavulling'],
+            'One long phrase' => ['Glutenvrije havermout van de biowinkel'],
+            'Two items, the first long' => ['Zonnebloempitten', 'Koriander'],
+            'Three items, one too long' => ['Kokosmelk', 'Wasverzachternavulling', 'Koriander'],
+            'Four items' => ['Kokosmelk', 'Koriander', 'Bakpapier', 'Rijst'],
+            'Twelve items' => array_fill(0, 12, 'Appels'),
+        ])->map(fn (array $items) => new WidgetContext($moment, groceries: $this->groceries($moment, $items)))->all();
+    }
+
+    /**
+     * Afval for one, two and three waste types on a day, and a name of Home Assistant that has
+     * no short name.
+     *
+     * @return array<string, WidgetContext>
+     */
+    public function garbageExamples(): array
+    {
+        $moment = $this->moment('2027-03-08 19:00');
+
+        return collect([
+            'PMD' => ['PMD'],
+            'Papier' => ['Papier'],
+            'Two types' => ['PMD', 'Papier'],
+            'Three types' => ['GFT', 'Restafval', 'PMD'],
+            'Unknown type' => ['Kerstbomen'],
+        ])->map(fn (array $types) => new WidgetContext($moment, garbage: $this->garbage($moment, ['2027-03-09' => $types])))->all();
+    }
+
+    /**
+     * The score of Afval for a PMD collection on Tuesday 9 March 2027, from the weekend before
+     * to the collection day itself, when it no longer shows.
+     *
+     * @return array<string, WidgetContext>
+     */
+    public function garbageTimeline(): array
+    {
+        return collect(['2027-03-06 20:00', '2027-03-07 20:00', '2027-03-08 07:00', '2027-03-08 17:00', '2027-03-08 18:00', '2027-03-08 23:00', '2027-03-09 06:00'])
+            ->mapWithKeys(function (string $time) {
+                $moment = $this->moment($time);
+
+                return [$moment->locale('en')->isoFormat('ddd D MMM HH:mm') => new WidgetContext($moment, garbage: $this->garbage($moment, ['2027-03-09' => ['PMD']]))];
+            })
+            ->all();
+    }
+
+    protected function longShoppingList(): BandSituation
+    {
+        $moment = $this->moment('2027-01-26 10:00');
+
+        return new BandSituation('lange-lijst', 'A long shopping list on a quiet day', 'Fourteen items: the trip is planned, so Boodschappen scores low and shows the count. On a quiet day it still beats the fillers.', $moment, $this->quietWeather($moment), groceries: $this->groceries($moment, [
+            'Melk', 'Brood', 'Kaas', 'Appels', 'Wortelen', 'Rijst', 'Pasta', 'Tomaten', 'Yoghurt', 'Eieren', 'Koffie', 'Wasmiddel', 'Bananen', 'Boter',
+        ]));
+    }
+
+    protected function shortShoppingList(): BandSituation
+    {
+        $moment = $this->moment('2027-03-03 16:00');
+
+        return new BandSituation('korte-lijst', 'Two things the shop did not have', 'Two items left on the list after the shopping: they show by name and score high. The second name is too long for its line at 24 pixels, so both names shrink, and it ends with an ellipsis at 18 pixels.', $moment, $this->quietWeather($moment), groceries: $this->groceries($moment, [
+            'Kokosmelk', 'Glutenvrije havermout van de biowinkel',
+        ]));
+    }
+
+    protected function collectionTomorrow(): BandSituation
+    {
+        $moment = $this->moment('2027-03-08 19:00');
+
+        return new BandSituation('ophaling-morgen', 'Collection tomorrow, in the evening', 'PMD is collected on Tuesday morning. On Monday evening, from 18:00, Afval scores 90.', $moment, $this->quietWeather($moment), garbage: $this->garbage($moment, [
+            '2027-03-09' => ['PMD'],
+            '2027-03-16' => ['Papier'],
+        ]));
+    }
+
+    protected function twoCollections(): BandSituation
+    {
+        $moment = $this->moment('2027-03-15 08:00');
+
+        return new BandSituation('twee-ophalingen', 'Two collections on one day, the morning before', 'PMD and paper are both collected on Tuesday. On Monday morning Afval scores 80 and shows both, with the short name of Papier.', $moment, $this->quietWeather($moment), garbage: $this->garbage($moment, [
+            '2027-03-16' => ['PMD', 'Papier'],
+        ]));
+    }
+
+    protected function listCollectionAndRain(): BandSituation
+    {
+        $moment = $this->moment('2027-03-22 18:00');
+
+        return new BandSituation('lijst-afval-en-regen', 'A short list, a collection tomorrow and rain', 'A shower within the hour, PMD tomorrow morning, three items on the list and Morgen from 17:00: five candidates for three columns.', $moment, new WeatherReport(
+            fetchedAt: $moment->subMinutes(5),
+            current: new CurrentWeather(9, WeatherCondition::Cloudy, 20, null, 220, 0),
+            days: $this->days($moment, [[WeatherCondition::Showers, 11, 5, 4, 20], [WeatherCondition::Rain, 10, 6, 7, 25]]),
+            hours: $this->hours($moment, WeatherCondition::Showers, 9, 1, 20, [0]),
+            rain: $this->rain($moment, [0, 0, 0.3, 1.5, 3, 2, 0.6, 0.2, 0, 0, 0, 0]),
+            warnings: [],
+            pollen: [],
+        ), groceries: $this->groceries($moment, ['Kokosmelk', 'Koriander', 'Bakpapier']), garbage: $this->garbage($moment, [
+            '2027-03-23' => ['PMD'],
+        ]));
+    }
+
+    protected function quietWeather(CarbonImmutable $moment): WeatherReport
+    {
+        return new WeatherReport(
+            fetchedAt: $moment->subMinutes(5),
+            current: new CurrentWeather(7, WeatherCondition::PartlyCloudy, 12, null, 240, 0),
+            days: $this->days($moment, [[WeatherCondition::PartlyCloudy, 9, 2, 0, 12], [WeatherCondition::Cloudy, 10, 3, 0, 14]]),
+            hours: $this->hours($moment, WeatherCondition::PartlyCloudy, 7, 0, 12, [0]),
+            rain: $this->rain($moment, []),
+            warnings: [],
+            pollen: [],
+        );
+    }
+
+    /** @param array<int, string> $items */
+    protected function groceries(CarbonImmutable $moment, array $items): GroceryList
+    {
+        return new GroceryList('todo.boodschappen', $moment->subMinutes(5), $items);
+    }
+
+    /** @param array<string, array<int, string>> $days  the waste types per date */
+    protected function garbage(CarbonImmutable $moment, array $days): GarbageSchedule
+    {
+        return new GarbageSchedule('calendar.afval', $moment->subMinutes(5), collect($days)
+            ->flatMap(fn (array $types, string $date) => collect($types)->map(fn (string $type) => new GarbageCollection($date, $type)))
+            ->values()
+            ->all());
     }
 
     protected function heatWave(): BandSituation

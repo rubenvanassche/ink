@@ -20,6 +20,11 @@ class HomeAssistantException extends RuntimeException
         return new self("{$variable} is not set. Add it to the environment of the web and scheduler services.");
     }
 
+    public static function missingKey(string $key, string $consequence): self
+    {
+        return new self("{$key} is not set in config.yaml, so {$consequence}.");
+    }
+
     public static function unreachable(string $url, string $reason): self
     {
         return new self("Home Assistant at {$url} cannot be reached: {$reason}");

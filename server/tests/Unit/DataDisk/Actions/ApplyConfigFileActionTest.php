@@ -57,10 +57,12 @@ it('accepts an empty file', function () {
         ->and(config('frame.schedule.first_hour'))->toBe(7);
 });
 
-it('accepts the example configuration', function () {
+it('accepts the example configuration, with notifications off', function () {
     writeConfigFile(File::get(resource_path('config.example.yaml')));
 
-    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([]);
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.notifications.service'))->toBeNull()
+        ->and(config('frame.notifications.silent_after_minutes'))->toBe(180);
 });
 
 it('explains every broken rule with the key', function (string $yaml, string $error) {
@@ -87,6 +89,19 @@ it('explains every broken rule with the key', function (string $yaml, string $er
     'cutoff out of range' => ["battery:\n  cutoff_mv: 33", 'battery.cutoff_mv must be between 2500 and 4500, not 33.'],
     'plausible minimum above cutoff' => ["battery:\n  cutoff_mv: 3300\n  plausible_min_mv: 3400", 'battery.plausible_min_mv must be lower than battery.cutoff_mv.'],
     'plausible minimum out of range' => ["battery:\n  plausible_min_mv: 500", 'battery.plausible_min_mv must be between 1000 and 4500, not 500.'],
+    'grocery entity of another domain' => ["groceries:\n  entity: sensor.bring", 'groceries.entity must be a to-do entity such as todo.boodschappen, not "sensor.bring".'],
+    'grocery maximum under the minimum' => ["groceries:\n  minimum: 4\n  maximum: 3", 'groceries.maximum must be at least groceries.minimum.'],
+    'grocery minimum zero' => ["groceries:\n  minimum: 0", 'groceries.minimum must be between 1 and 100, not 0.'],
+    'garbage entity of another domain' => ["garbage:\n  entity: sensor.pmd", 'garbage.entity must be a calendar entity such as calendar.afval, not "sensor.pmd".'],
+    'garbage days before too many' => ["garbage:\n  days_before: 8", 'garbage.days_before must be between 0 and 7, not 8.'],
+    'garbage names as a list' => ["garbage:\n  names:\n    - PMD", 'garbage.names must be a map from a waste type of Home Assistant to the name the frame shows, such as `Papier: Papier en karton`.'],
+    'garbage name too long' => ["garbage:\n  names:\n    PMD: ".str_repeat('x', 41), 'garbage.names: the name for PMD must be at most 40 characters.'],
+    'garbage ignore without text' => ["garbage:\n  ignore:\n    - 5", 'Item 1 of garbage.ignore must be text.'],
+    'notify service of another domain' => ["notifications:\n  service: light.keuken", 'notifications.service must be a notify service such as notify.mobile_app_telefoon, not "light.keuken". `php artisan inspect-home-assistant-household` lists them.'],
+    'silent after too short' => ["notifications:\n  silent_after_minutes: 10", 'notifications.silent_after_minutes must be between 30 and 1440, not 10.'],
+    'air quality entity of another domain' => ["weather:\n  air_quality_entity: weather.thuis", 'weather.air_quality_entity must be a sensor such as sensor.thuis_luchtkwaliteitsindex, not "weather.thuis".'],
+    'unknown air quality scale' => ["weather:\n  air_quality_scale: us_epa", 'weather.air_quality_scale must be one of openweathermap, european, not "us_epa".'],
+    'gust entity of another domain' => ["weather:\n  gust_entity: binary_sensor.wind", 'weather.gust_entity must be a sensor such as sensor.thuis_windvlaagsnelheid, or a weather entity, not "binary_sensor.wind".'],
     'keep weeks zero' => ["storage:\n  keep_weeks: 0", 'storage.keep_weeks must be between 1 and 52, not 0.'],
 ]);
 
@@ -101,11 +116,15 @@ it('refuses unknown keys and suggests the key that was meant', function (string 
     ],
     'a typo at the top level' => [
         'timzone: Europe/Brussels',
-        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards. Did you mean timezone?',
+        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, groceries, garbage, notifications, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards. Did you mean timezone?',
     ],
     'a key of a later milestone' => [
         "photos:\n  album: https://example.com",
-        'Unknown key photos. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards.',
+        'Unknown key photos. Known keys at the top level: timezone, schedule, battery, location, weather, widgets, groceries, garbage, notifications, storage, calendars, event_rules, birthdays, contacts, wedding_day, date_cards.',
+    ],
+    'the removed key for the collection day' => [
+        "garbage:\n  today_until_hour: 8",
+        'Unknown key garbage.today_until_hour. Known keys in garbage: entity, days_before, evening_from_hour, ignore, names, max_age_minutes.',
     ],
     'a group without keys' => [
         'schedule: 7',
@@ -625,3 +644,15 @@ it('explains broken contact settings', function (string $yaml, string $error) {
     'a typo in an item' => ["contacts:\n  labels:\n    - contact: Jan Peeters\n      lable: Nonkel Jan", 'Unknown key lable in item 1 of contacts.labels. Known keys: contact, label. Did you mean label?'],
     'a typo in the group' => ["contacts:\n  family: Ink Gezin", 'Unknown key contacts.family. Known keys in contacts: list, family_list, labels.'],
 ]);
+
+it('reads the groceries, the garbage and the notifications', function () {
+    writeConfigFile("groceries:\n  entity: todo.boodschappen\n  maximum: 10\ngarbage:\n  entity: calendar.afval\n  ignore: [GFT]\n  names:\n    Papier: Papier en karton\n    2: Twee\nnotifications:\n  service: notify.mobile_app_telefoon\n");
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.groceries'))->toBe(['entity' => 'todo.boodschappen', 'minimum' => 1, 'maximum' => 10, 'max_age_minutes' => 90])
+        ->and(config('frame.garbage.ignore'))->toBe(['GFT'])
+        ->and(config('frame.garbage.names'))->toBe(['Papier' => 'Papier en karton', 2 => 'Twee'])
+        ->and(config('frame.garbage.default_names.pmd'))->toBe('PMD')
+        ->and(config('frame.notifications.service'))->toBe('notify.mobile_app_telefoon')
+        ->and(config('frame.notifications.silent_after_minutes'))->toBe(180);
+});

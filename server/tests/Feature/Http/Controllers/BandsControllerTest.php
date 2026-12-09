@@ -46,3 +46,21 @@ it('leaves the contacts out of the invented situations', function () {
 
     expect(config('services.icloud.accounts'))->toHaveCount(1);
 });
+
+it('shows the grocery and garbage situations, the examples and the garbage scores per moment', function () {
+    config(['frame.garbage.ignore' => ['GFT']]);
+
+    $this->get(route('bands', ['theme' => 'ink']))
+        ->assertOk()
+        ->assertSeeInOrder(['A long shopping list on a quiet day', 'Two things the shop did not have', 'Collection tomorrow, in the evening', 'Two collections on one day, the morning before', 'A short list, a collection tomorrow and rain', 'Boodschappen: short and long lists', 'Afval: one, two and three types'])
+        ->assertSee('op de lijst')
+        ->assertSee('Glutenvrije havermout van de biowinkel')
+        ->assertSee('PMD, Papier en karton')
+        ->assertSee('GFT, Restafval, PMD')
+        ->assertSee('Twelve items: score 45')
+        ->assertSeeInOrder(['One long word', 'One word too long for a line', 'One long phrase', 'Two items, the first long', 'Three items, one too long', 'Four items'])
+        ->assertSee('data-fit-names', escape: false)
+        ->assertSeeInOrder(['Sat 6 Mar 20:00', 'not shown', 'Sun 7 Mar 20:00', 'not shown', 'Mon 8 Mar 07:00', '80', 'Mon 8 Mar 17:00', '80', 'Mon 8 Mar 18:00', '90', 'Mon 8 Mar 23:00', '90', 'Tue 9 Mar 06:00', 'not shown']);
+
+    expect(config('frame.garbage.ignore'))->toBe(['GFT']);
+});

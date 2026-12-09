@@ -124,7 +124,7 @@ Setup itself: the captive portal is served by the board; the browser flasher at 
 1. Join the Wi-Fi network `Tesserae-Setup` (password `tesserae`) with a phone or the Mac; the page opens at `http://192.168.4.1`.
 2. Enter the home Wi-Fi name and password (2.4 GHz).
 3. Choose **Local**. Not Cloud, not Relay.
-4. Server URL: `http://<NAS IP address>:8380` (the published port of `web`, `FAMILIEFRAME_PORT`). Plain `http`, an IP address, no trailing slash.
+4. Server URL: `http://<NAS IP address>:8380` (the published port of `ink-web`, `FAMILIEFRAME_PORT`). Plain `http`, an IP address, no trailing slash.
 5. Leave **Pairing code** empty. Our server pairs by approval (section 8).
 6. Save. Then approve the device on the server: `php artisan approve-device <id>` (the id is on `/preview/device-log`).
 

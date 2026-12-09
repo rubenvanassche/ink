@@ -111,7 +111,12 @@ body { overflow: hidden; }
 .wv, .wv2, .dn { font-family: 'Fraunces', serif; font-weight: 600; }
 .wv { font-size: 54px; line-height: 1; }
 .wv2 { font-size: 29px; line-height: 1.08; }
-.wv2.lines { font-size: 24px; line-height: 1.2; }
+/*
+ * Names on lines (Boodschappen): one line each, never wrapped. `fitNames` in the frame page
+ * shrinks them; a name too long at the smallest size ends with an ellipsis.
+ */
+.wv2.lines { display: block; font-size: 24px; line-height: 1.2; }
+.wv2.lines > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wu { font-size: 18px; line-height: 1.2; }
 .wu.scale { display: flex; justify-content: space-between; font-size: 14px; }
 .is-cut { overflow: hidden; text-overflow: ellipsis; }

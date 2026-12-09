@@ -13,6 +13,8 @@ Schedule::command('render-device-frame')->everyMinute()->withoutOverlapping();
 
 Schedule::command('refresh-calendars')->everyFifteenMinutes()->withoutOverlapping();
 
+Schedule::command('check-notifications')->everyFiveMinutes()->withoutOverlapping();
+
 /*
  * The scheduler container runs in UTC, and an event's timezone is fixed when this file loads,
  * before config.yaml applies. The time is checked when the scheduler decides instead, so

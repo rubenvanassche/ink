@@ -29,9 +29,11 @@ This guide puts the familieframe server on the Synology DS920+. You work over SS
 
 The server runs as three containers from `docker-compose.yml`:
 
-* `web`: the Laravel app on FrankenPHP. It serves the preview pages and the device endpoint `GET /api/frame`, and renders a frame on request.
-* `scheduler`: the same image. It runs `php artisan schedule:work`, which renders the frame of every slot 5 minutes ahead and cleans up old frames once a day.
-* `chrome`: headless Chrome. `web` and `scheduler` ask it to render the frame pages, and Chrome loads those pages from `web`. Chrome is not reachable from outside the compose project.
+* `ink-web`: the Laravel app on FrankenPHP. It serves the preview pages and the device endpoint `GET /api/frame`, and renders a frame on request.
+* `ink-scheduler`: the same image. It runs `php artisan schedule:work`, which renders the frame of every slot 5 minutes ahead and cleans up old frames once a day.
+* `chrome`: headless Chrome. `ink-web` and `ink-scheduler` ask it to render the frame pages, and Chrome loads those pages from `ink-web`. Chrome is not reachable from outside the compose project.
+
+The `ink-` prefix keeps the names apart from other services when you paste these services into a larger compose file. Keep the names as they are: `CHROME_APP_URL` (`http://ink-web:8080`) and `depends_on` use them.
 
 All state lives in one data folder: `config.yaml`, `database.sqlite`, `photos/` and `frames/`. The containers hold nothing else that matters, so you can remove and recreate them at any time.
 
@@ -122,7 +124,7 @@ Open `.env` (for example with `vi .env`) and set:
 
 Warning: an app-specific password gives full access to that iCloud account: mail, calendars and contacts, including changing and deleting them. Apple has no way to limit it to reading contacts. The server only reads, and only sends the password to Apple's contacts servers, but treat the password like the account password. When it leaks, revoke it at account.apple.com; the preview index then shows that iCloud refused it.
 
-Which contacts count is set in `config.yaml` under `contacts:` (the names of two lists in Contacts). The server reads them every night at 04:00; `sudo docker compose exec web php artisan sync-contacts` reads them now.
+Which contacts count is set in `config.yaml` under `contacts:` (the names of two lists in Contacts). The server reads them every night at 04:00; `sudo docker compose exec ink-web php artisan sync-contacts` reads them now.
 
 Secrets go in `.env`, never in `config.yaml`. `APP_KEY`, `HOME_ASSISTANT_TOKEN` and the `ICLOUD_..._APP_PASSWORD` values are the secrets. Keep `.env` readable for you only: `chmod 600 .env`.
 
@@ -134,7 +136,7 @@ sudo docker compose up -d
 sudo docker compose ps
 ```
 
-`web` first prepares the data folder: it creates the folders and the database, runs the migrations and writes an example `config.yaml` when none exists. Then it starts the web server. `scheduler` waits until `web` is healthy, which takes up to a minute on the first start. `docker compose ps` shows `web` as `healthy` when it is ready.
+`ink-web` first prepares the data folder: it creates the folders and the database, runs the migrations and writes an example `config.yaml` when none exists. Then it starts the web server. `ink-scheduler` waits until `ink-web` is healthy, which takes up to a minute on the first start. `docker compose ps` shows `ink-web` as `healthy` when it is ready.
 
 **Container Manager:** go to Project, Create, pick `/docker/familieframe` as the path and choose "Use existing docker-compose.yml". Container Manager reads the `.env` file in the same folder. The registry login still has to happen over SSH (step 3), unless you add `ghcr.io` with your token under Registry, Settings.
 
@@ -147,20 +149,20 @@ Open `http://<nas-address>:<port>/preview` in a browser on the home network. The
 * the schedule in the configured timezone,
 * the number of stored device frames and the last device request.
 
-Open a frame page from the list. It renders through the Chrome container, which proves that Chrome can reach `web`.
+Open a frame page from the list. It renders through the Chrome container, which proves that Chrome can reach `ink-web`.
 
 ## 6b. Connect the calendars
 
 List the calendar entities of Home Assistant:
 
 ```
-sudo docker compose exec web php artisan list-home-assistant-calendars
+sudo docker compose exec ink-web php artisan list-home-assistant-calendars
 ```
 
 Copy the entities you want into `calendars:` in `data/config.yaml`, each with the label for the legend and an ink (`black`, `blue`, `red`, `green` or `yellow`), in the order of the legend. Then refresh once by hand instead of waiting up to 15 minutes:
 
 ```
-sudo docker compose exec web php artisan refresh-calendars
+sudo docker compose exec ink-web php artisan refresh-calendars
 ```
 
 The Calendars block on the preview index shows the stored events per calendar, the last successful refresh and the last error. When Home Assistant is down, the frame keeps the events of the last good refresh. The time travel page (`/preview/time-travel`) shows the frame for any date and hour.
@@ -170,7 +172,7 @@ The Calendars block on the preview index shows the stored events per calendar, t
 The weather comes from Home Assistant too: the KMI integration (`irm_kmi`, from HACS) for the forecast, the rain radar, the warnings and the pollen, and the Met.no integration for the UV index. List what your Home Assistant offers:
 
 ```
-sudo docker compose exec web php artisan inspect-home-assistant-weather
+sudo docker compose exec ink-web php artisan inspect-home-assistant-weather
 ```
 
 It prints the location and time zone of Home Assistant, a table of the weather, warning, pollen, UV, rain, air quality, sun and moon entities with the integration that made each one, and the forecasts. It writes every raw answer to a file under `storage/app/home-assistant/` inside the container (not on the data disk), and never prints the token. Then fill in `data/config.yaml`:
@@ -180,11 +182,38 @@ It prints the location and time zone of Home Assistant, a table of the weather, 
 * `weather.warning_entity`: the warning binary sensor of `irm_kmi`.
 * `weather.uv_entity`: the weather entity of Met.no.
 * `weather.pollen`: the pollen sensors of `irm_kmi` you care about, each with its plant (`els`, `es`, `berk`, `gras`, `hazelaar`, `bijvoet`, `eik`).
+* `weather.air_quality_entity`: the air quality index sensor of the OpenWeatherMap integration in mode `air_pollution` (its state is 1 for good to 5 for very poor), with `weather.air_quality_scale: openweathermap`. The Lucht widget appears from index 4.
+* `weather.gust_entity`: the wind gust sensor of the OpenWeatherMap integration in mode `current`. OpenWeatherMap often reports no gust (the state is then `unknown`); the Wind widget then has no gust line.
 * `widgets`: when each widget appears. The example lists the defaults.
 
 The server asks Home Assistant before each device render, at most once in five minutes. The Weather block on the preview index shows the last answer, the parts that failed and the last error. When Home Assistant is down, the frame keeps the last weather for three hours, then shows dashes for the temperature. The bands page (`/preview/bands`) shows how the band chooses its widgets.
 
+## 6d. Connect the shopping list and the garbage
+
+List the to-do lists, the garbage collection entities and the notify services of Home Assistant:
+
+```sh
+sudo docker compose exec ink-web php artisan inspect-home-assistant-household
+```
+
+It counts the items of every list (add `-v` to see them), shows the garbage calendars and sensors with the coming collections, and lists the notify services. It only reads, and writes the raw answers under `storage/app/home-assistant/` inside the container. Then fill in `data/config.yaml`:
+
+* `groceries.entity`: the to-do entity of the Bring! list. `groceries.minimum` and `groceries.maximum` set from how many to how many open items Boodschappen appears (1 and 15 by default).
+* `garbage.entity`: the garbage calendar, for example the one of the afvalbeheer integration with RecycleApp. `garbage.ignore` lists waste types that never show (such as the bins that go out every week), `garbage.names` gives a type of Home Assistant another name on the frame.
+
 Edit `data/config.yaml` to your needs. The app reads it again on every request and every command, so no restart is needed. That holds for the scheduler too: `schedule:work` starts every scheduled command as a new process, and a changed interval was picked up within a minute in the local test. When the file has an error, every preview page shows a red banner with the error, and the server keeps the last valid version (`config.last-valid.yaml` next to it).
+
+## 6e. Notifications (optional, off by default)
+
+You can skip this step. Notifications are off until `notifications.service` is set, and the example `config.yaml` leaves that line commented out. Without it the server never sends anything.
+
+When you want them, the server sends a notification through Home Assistant when the device has not called in for three hours of the schedule's hours, and when the battery falls below `battery.widget_below_mv`. Each comes again only after the problem was gone. Nothing is sent outside the schedule's hours. To switch them on, set `notifications.service` in `data/config.yaml` to the notify service of your phone, for example `notify.mobile_app_<phone>` (`inspect-home-assistant-household` lists them), and send one test:
+
+```sh
+sudo docker compose exec ink-web php artisan send-test-notification
+```
+
+The scheduler checks every five minutes. The Notifications block on the preview index shows what holds now and when the last notification went out. Only the NAS should set the service. Leave it out on a development machine, so a simulated device never notifies anyone.
 
 ## 7. Run the simulator from the Mac
 
@@ -214,7 +243,7 @@ Read the time on the line `Answered 200 after 12.34 s.` A button press picks ano
 You can also time the render alone, without the network, on the NAS:
 
 ```
-time sudo docker compose exec web php artisan render-device-frame next --fresh
+time sudo docker compose exec ink-web php artisan render-device-frame next --fresh
 ```
 
 The device log on the preview (`/preview/device-log`) marks every frame that was rendered on request.
@@ -228,15 +257,15 @@ sudo docker compose up -d
 sudo docker image prune -f
 ```
 
-`up -d` recreates the containers whose image changed. `web` runs the new migrations before it starts. Copy `docker-compose.yml` again first when it changed in the repository.
+`up -d` recreates the containers whose image changed. `ink-web` runs the new migrations before it starts. When the services live in a larger compose file next to other services, name them, so only these three are pulled and recreated: `sudo docker compose pull ink-web ink-scheduler chrome` and `sudo docker compose up -d ink-web ink-scheduler chrome`. Copy `docker-compose.yml` again first when it changed in the repository.
 
 To go back to an earlier build, set `FAMILIEFRAME_TAG` in `.env` to its commit hash and run `up -d` again. A migration is not undone that way, so restore the backup of the data folder when a new migration was the problem.
 
 ## Logs
 
 ```
-sudo docker compose logs -f web
-sudo docker compose logs -f scheduler
+sudo docker compose logs -f ink-web
+sudo docker compose logs -f ink-scheduler
 sudo docker compose logs --since 1h chrome
 ```
 
@@ -247,17 +276,17 @@ The app writes its log to the container output, so these commands show everythin
 Back up the data folder. It holds everything: `config.yaml`, the database, the photos and the frames. Hyper Backup on `/docker/familieframe` (which also covers `.env`) is enough. For a consistent copy of the database, stop the two app containers while you copy by hand:
 
 ```
-sudo docker compose stop web scheduler
+sudo docker compose stop ink-web ink-scheduler
 sudo tar czf /volume1/backup/familieframe-$(date +%F).tar.gz -C /volume1/docker/familieframe data .env
-sudo docker compose start web scheduler
+sudo docker compose start ink-web ink-scheduler
 ```
 
 The `frames/` folder can be left out, because the server renders missing frames again.
 
 ## Resources
 
-* Memory limits: `chrome` 1 GB, `web` 1 GB, `scheduler` 512 MB. Change `mem_limit` in `docker-compose.yml` if `docker stats` shows a container at its limit.
-* `web` runs 12 PHP threads. One render keeps 2 to 3 requests busy at once: the request that waits for Chrome, and Chrome loading the page and the photo from `web`.
+* Memory limits: `chrome` 1 GB, `ink-web` 1 GB, `ink-scheduler` 512 MB. Change `mem_limit` in `docker-compose.yml` if `docker stats` shows a container at its limit.
+* `ink-web` runs 12 PHP threads. One render keeps 2 to 3 requests busy at once: the request that waits for Chrome, and Chrome loading the page and the photo from `ink-web`.
 * Timeouts: the web server lets a response take up to 10 minutes, PHP stops a normal page after 5 minutes, and the device endpoint has no PHP limit. Browsershot waits up to 60 seconds for one Chrome screenshot (`CHROME_TIMEOUT`).
 
 ## Time and timezone
@@ -266,13 +295,13 @@ The containers run in UTC, and that is correct. The app works out every slot in 
 
 ## Troubleshooting
 
-**`web` keeps restarting with "The data folder /data is missing or not writable".** The data folder does not belong to `PUID` and `PGID`. Check with `ls -ln /volume1/docker/familieframe` and fix it with `sudo chown -R <PUID>:<PGID> /volume1/docker/familieframe/data`. A folder created in File Station can also carry Synology ACLs that block the container user. Then give the user full control in File Station (Properties, Permission), or create the folder over SSH as in step 1.
+**`ink-web` keeps restarting with "The data folder /data is missing or not writable".** The data folder does not belong to `PUID` and `PGID`. Check with `ls -ln /volume1/docker/familieframe` and fix it with `sudo chown -R <PUID>:<PGID> /volume1/docker/familieframe/data`. A folder created in File Station can also carry Synology ACLs that block the container user. Then give the user full control in File Station (Properties, Permission), or create the folder over SSH as in step 1.
 
-**`scheduler` does not start.** It waits until `web` is healthy. Look at `sudo docker compose logs web` first.
+**`ink-scheduler` does not start.** It waits until `ink-web` is healthy. Look at `sudo docker compose logs ink-web` first.
 
-**Frames fail with a `503` and the log says "Failed to connect to remote browser instance".** `web` cannot reach Chrome. Check that the `chrome` container runs (`sudo docker compose ps`) and see its log. If Chrome was stopped for using too much memory, `docker inspect familieframe-chrome-1 --format '{{.State.OOMKilled}}'` prints `true`; raise its `mem_limit`.
+**Frames fail with a `503` and the log says "Failed to connect to remote browser instance".** `ink-web` cannot reach Chrome. Check that the `chrome` container runs (`sudo docker compose ps`) and see its log. If Chrome was stopped for using too much memory, `docker inspect familieframe-chrome-1 --format '{{.State.OOMKilled}}'` prints `true`; raise its `mem_limit`.
 
-**Frames fail and the log mentions a timeout on a page of `http://web:8080`.** Chrome cannot load the page from `web`. Both must be in the same compose project (the containers are named `familieframe-web-1` and `familieframe-chrome-1`), and `CHROME_APP_URL` must stay `http://web:8080`.
+**Frames fail and the log mentions a timeout on a page of `http://ink-web:8080`.** Chrome cannot load the page from `ink-web`. Both must be in the same compose project and on the same network (with this compose file the containers are named `familieframe-ink-web-1` and `familieframe-chrome-1`), and `CHROME_APP_URL` must stay `http://ink-web:8080`.
 
 **`up` fails with "port is already allocated".** Another container or DSM uses the port. Pick another `FAMILIEFRAME_PORT` in `.env` and run `sudo docker compose up -d` again.
 

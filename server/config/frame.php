@@ -59,6 +59,11 @@ return [
      * - `uv_entity`: a weather entity whose hourly forecast has a UV index, or a sensor with the
      *   UV index now.
      * - `pollen`: a pollen sensor of the irm_kmi integration per plant: `plant` and `entity`.
+     * - `air_quality_entity`: a sensor with an air quality index, such as the one of the
+     *   OpenWeatherMap integration in mode `air_pollution`, on the scale `air_quality_scale`
+     *   (`openweathermap`, 1 to 5, or `european`, the European Air Quality Index).
+     * - `gust_entity`: a sensor with the wind gust now, such as the one of the OpenWeatherMap
+     *   integration in mode `current`, or a weather entity with `wind_gust_speed`.
      * - `max_age_minutes`: older weather counts as no weather.
      */
     'weather' => [
@@ -67,6 +72,9 @@ return [
         'warning_entity' => null,
         'uv_entity' => null,
         'pollen' => [],
+        'air_quality_entity' => null,
+        'air_quality_scale' => 'openweathermap',
+        'gust_entity' => null,
         'max_age_minutes' => 180,
     ],
 
@@ -93,6 +101,66 @@ return [
             'minimum_mm_per_hour' => 0.1,
             'bar_minutes' => 10,
         ],
+    ],
+
+    /*
+     * The shopping list (App\HomeAssistant\HomeAssistantGroceries), a to-do entity of Home
+     * Assistant such as the Bring! list. Boodschappen appears from `minimum` up to `maximum`
+     * open items: a short list scores higher than a long one, because a long list means the
+     * trip is planned and a short one holds what the shop did not have. Older than
+     * `max_age_minutes` counts as no list.
+     */
+    'groceries' => [
+        'entity' => null,
+        'minimum' => 1,
+        'maximum' => 15,
+        'max_age_minutes' => 90,
+    ],
+
+    /*
+     * The garbage collections (App\HomeAssistant\HomeAssistantGarbage), from a calendar entity
+     * of Home Assistant with one all day event per waste type and collection day.
+     *
+     * - `days_before`: Afval appears this many days before a collection (1: the day before).
+     * - `evening_from_hour`: from this hour the day before, its score rises.
+     * - `ignore`: waste types (as Home Assistant names them) that never show.
+     * - `names`: the name the frame shows per waste type of Home Assistant, on top of
+     *   `default_names`. Both are compared without regard to case; a type without a name
+     *   shows as Home Assistant names it.
+     * - `max_age_minutes`: older collections count as none.
+     */
+    'garbage' => [
+        'entity' => null,
+        'days_before' => 1,
+        'evening_from_hour' => 18,
+        'ignore' => [],
+        'names' => [],
+        'default_names' => [
+            'restafval' => 'Restafval',
+            'huisvuil' => 'Restafval',
+            'pmd' => 'PMD',
+            'papier' => 'Papier en karton',
+            'papier en karton' => 'Papier en karton',
+            'papier & karton' => 'Papier en karton',
+            'papier-karton' => 'Papier en karton',
+            'gft' => 'GFT',
+            'groente-, fruit- en tuinafval' => 'GFT',
+            'glas' => 'Glas',
+            'grofvuil' => 'Grofvuil',
+            'snoeiafval' => 'Snoeiafval',
+        ],
+        'max_age_minutes' => 2880,
+    ],
+
+    /*
+     * Notifications through Home Assistant (App\Alerts). `service` is a notify service such as
+     * notify.mobile_app_telefoon; without it nothing is ever sent, so a development machine
+     * never notifies anyone. A device that has not called in for `silent_after_minutes` of the
+     * schedule's hours, and a battery below `battery.widget_below_mv`, each notify once.
+     */
+    'notifications' => [
+        'service' => null,
+        'silent_after_minutes' => 180,
     ],
 
     /*

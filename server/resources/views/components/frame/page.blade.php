@@ -28,6 +28,36 @@
                     element.classList.add('is-cut');
                 }
             });
+
+            document.querySelectorAll('[data-fit-names]').forEach(fitNames);
+        }
+
+        /*
+         * Names on lines (Boodschappen), one line each. A name that is too wide shrinks one
+         * pixel at a time, down to 18 pixels like the fit rule above, and every name of the
+         * widget takes the smallest size that was needed. A name too wide at 18 pixels is cut
+         * by its ellipsis in frame.css.
+         */
+        function fitNames(element) {
+            var names = Array.prototype.slice.call(element.children);
+            var size = parseFloat(getComputedStyle(element).fontSize);
+
+            names.forEach(function (name) {
+                name.style.fontSize = '';
+            });
+
+            names.forEach(function (name) {
+                name.style.fontSize = size + 'px';
+
+                while (name.scrollWidth > name.clientWidth && size > 18) {
+                    size -= 1;
+                    name.style.fontSize = size + 'px';
+                }
+            });
+
+            names.forEach(function (name) {
+                name.style.fontSize = size + 'px';
+            });
         }
 
         /*

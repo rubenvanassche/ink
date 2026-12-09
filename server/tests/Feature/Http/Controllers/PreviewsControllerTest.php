@@ -1,6 +1,11 @@
 <?php
 
+use App\Alerts\Enums\AlertCondition;
 use App\Frame\Scenarios\ScenarioRepository;
+use App\Garbage\GarbageCollection;
+use App\Garbage\GarbageSchedule;
+use App\Groceries\GroceryList;
+use App\Models\Alert;
 use App\Models\Calendar;
 use App\Models\CalendarEvent;
 use App\Models\ContactAccount;
@@ -218,7 +223,7 @@ it('shows the last weather answer, its problems and the last error', function ()
     $this->get(route('preview.index'))
         ->assertOk()
         ->assertSee('weather.thuis')
-        ->assertSee('7°, 0 hours, 0 days, rain radar unknown, warnings unknown, pollen unknown')
+        ->assertSee('7°, 0 hours, 0 days, rain radar unknown, warnings unknown, pollen unknown, air quality unknown, gust now unknown')
         ->assertSee('Rain radar: Home Assistant answered HTTP 500.')
         ->assertSee('Home Assistant at http://ha.test cannot be reached: timeout');
 });
@@ -294,4 +299,75 @@ it('says when the contact tables are missing instead of failing', function () {
     $this->get(route('preview.index'))
         ->assertOk()
         ->assertSee('The database is not ready, so the contacts cannot be shown.');
+});
+
+it('shows the last shopping list as a count, never the items', function () {
+    config(['frame.groceries.entity' => 'todo.boodschappen']);
+
+    Cache::forever('groceries:list', (new GroceryList('todo.boodschappen', now()->toImmutable(), ['Kokosmelk', 'Koriander']))->toJson());
+    Cache::forever('groceries:error', ['message' => 'Home Assistant answered HTTP 500 for /api/services/todo/get_items?return_response.', 'at' => now()->toIso8601String()]);
+
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSee('2 open items in <code>todo.boodschappen</code>', false)
+        ->assertSee('Home Assistant answered HTTP 500 for /api/services/todo/get_items?return_response.')
+        ->assertDontSee('Kokosmelk');
+});
+
+it('shows the coming collections with their short names and the ignored types', function () {
+    $this->travelTo(brussels('2027-03-08 10:00'));
+
+    config(['frame.garbage.entity' => 'calendar.afval', 'frame.garbage.ignore' => ['GFT']]);
+
+    Cache::forever('garbage:schedule', (new GarbageSchedule('calendar.afval', now()->toImmutable(), [
+        new GarbageCollection('2027-03-09', 'GFT'),
+        new GarbageCollection('2027-03-09', 'PMD'),
+        new GarbageCollection('2027-03-16', 'Papier'),
+    ]))->toJson());
+
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSee('calendar.afval</code>, leaving out GFT', false)
+        ->assertSee('Tue 9 Mar (GFT), PMD;')
+        ->assertSee('Tue 16 Mar Papier en karton')
+        ->assertSee('Afval appears 1 day before a collection (higher from 18:00), never on the collection day itself.');
+});
+
+it('says when the grocery and garbage entities are not set', function () {
+    $this->get(route('preview.index'))
+        ->assertSee('groceries.entity is not set in config.yaml, so Boodschappen does not appear.')
+        ->assertSee('garbage.entity is not set in config.yaml, so Afval does not appear.');
+});
+
+it('says notifications are off without a service, and what holds now', function () {
+    $this->travelTo(brussels('2027-03-16 18:00'));
+
+    DeviceRequest::factory()->create(['requested_at' => brussels('2027-03-16 10:00')->utc(), 'battery_mv' => 3950]);
+
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSee('notifications.service is not set in config.yaml, so nothing is sent or stored.')
+        ->assertSee('Het familieframe heeft zich al 3 uur niet gemeld.');
+});
+
+it('shows the last alert of each condition', function () {
+    $this->travelTo(brussels('2027-03-16 18:00'));
+
+    config(['frame.notifications.service' => 'notify.mobile_app_telefoon']);
+
+    DeviceRequest::factory()->create(['requested_at' => brussels('2027-03-16 17:30')->utc(), 'battery_mv' => 3950]);
+
+    Alert::query()->create([
+        'condition' => AlertCondition::SilentDevice,
+        'message' => 'Het familieframe heeft zich al 3 uur niet gemeld.',
+        'raised_at' => brussels('2027-03-16 14:00')->utc(),
+        'notified_at' => brussels('2027-03-16 14:00')->utc(),
+        'cleared_at' => brussels('2027-03-16 17:35')->utc(),
+    ]);
+
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSee('notify.mobile_app_telefoon')
+        ->assertSeeInOrder(['Silent device', 'Fine', 'Raised Tue 16 Mar 2027 14:00', 'notified Tue 16 Mar 14:00', 'cleared Tue 16 Mar 17:35'])
+        ->assertSeeInOrder(['Low battery', 'Fine', 'Never']);
 });

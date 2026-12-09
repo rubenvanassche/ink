@@ -4,8 +4,8 @@ namespace App\Frame\Widgets;
 
 /*
  * Every widget of the catalogue. The order of the cases is the fixed column order of the band,
- * so a widget never jumps between columns (docs/ARCHITECTURE.md section 10). Afval and
- * Boodschappen arrive in milestone 7; Vanavond is not connected to anything.
+ * so a widget never jumps between columns (docs/ARCHITECTURE.md section 10). Vanavond is not
+ * connected to anything.
  */
 enum WidgetKind: string
 {

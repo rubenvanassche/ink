@@ -11,7 +11,7 @@
             <span class="wv2" data-fit>{{ $widget->value }}</span>
             @break
         @case(WidgetLayout::Lines)
-            <span class="wv2 lines">{!! collect($widget->lines)->map(fn (string $line) => e($line))->implode('<br>') !!}</span>
+            <span class="wv2 lines" data-fit-names>@foreach($widget->lines as $line)<span>{{ $line }}</span>@endforeach</span>
             @break
         @case(WidgetLayout::Sun)
             @php($arc = new SunArc)

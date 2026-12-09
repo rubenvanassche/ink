@@ -6,6 +6,7 @@ use App\Frame\Data\Enums\PollenLevel;
 use App\Frame\Icons\WeatherCondition;
 use App\Weather\CurrentWeather;
 use App\Weather\DayForecast;
+use App\Weather\Enums\AirQualityScale;
 use App\Weather\Enums\Plant;
 use App\Weather\Enums\WarningLevel;
 use App\Weather\Enums\WarningType;
@@ -47,8 +48,17 @@ use Throwable;
  *   `red` or `purple`. The colours are the KMI scale from no pollen (green) to very high
  *   (purple); `active` means the season runs without a level.
  *
- * The main weather entity must answer; a rain, warning, UV or pollen entity that fails leaves
- * its part unknown and adds a problem to the report.
+ * - The air quality sensor of the OpenWeatherMap integration (mode `air_pollution`) has
+ *   `device_class: aqi`, no unit, and OpenWeatherMap's index 1 to 5 as its state (`"1"`);
+ *   AirQualityScale converts it. Checked on 9 December 2026.
+ * - The gust sensor of the OpenWeatherMap integration (mode `current`) has the gust now in the
+ *   unit of `unit_of_measurement` (km/h); OpenWeatherMap leaves gusts out of most answers,
+ *   and the state is then `unknown`. A weather entity as gust entity is read through its
+ *   `wind_gust_speed` attribute instead.
+ *
+ * The main weather entity must answer; a rain, warning, UV, pollen, air quality or gust entity
+ * that fails leaves its part unknown and adds a problem to the report. A state of `unknown` or
+ * `unavailable` is no value, not a problem.
  */
 class HomeAssistantWeather implements WeatherSource
 {
@@ -81,6 +91,7 @@ class HomeAssistantWeather implements WeatherSource
 
         $current = $this->current($state, $units);
         $current->uvIndex = $uvNow ?? $current->uvIndex;
+        $current->windGust = $this->gust() ?? $current->windGust;
 
         return new WeatherReport(
             fetchedAt: $moment,
@@ -90,6 +101,7 @@ class HomeAssistantWeather implements WeatherSource
             rain: $this->rain(),
             warnings: $this->warnings(),
             pollen: $this->pollen(),
+            airQualityIndex: $this->airQualityIndex(),
             problems: $this->problems,
         );
     }
@@ -215,6 +227,54 @@ class HomeAssistantWeather implements WeatherSource
 
             return [null, []];
         }
+    }
+
+    protected function airQualityIndex(): ?int
+    {
+        $entity = config('frame.weather.air_quality_entity');
+
+        if (blank($entity)) {
+            return null;
+        }
+
+        try {
+            $value = $this->number($this->state($entity)['state']);
+        } catch (HomeAssistantException $exception) {
+            $this->problems[] = "Air quality: {$exception->getMessage()}";
+
+            return null;
+        }
+
+        return $value === null ? null : AirQualityScale::from(config('frame.weather.air_quality_scale'))->toEuropeanIndex($value);
+    }
+
+    /*
+     * The gust now, in km/h: the state of a sensor in its own unit, or the `wind_gust_speed`
+     * attribute of a weather entity.
+     */
+    protected function gust(): ?float
+    {
+        $entity = config('frame.weather.gust_entity');
+
+        if (blank($entity)) {
+            return null;
+        }
+
+        try {
+            $state = $this->state($entity);
+        } catch (HomeAssistantException $exception) {
+            $this->problems[] = "Wind gusts: {$exception->getMessage()}";
+
+            return null;
+        }
+
+        $attributes = $state['attributes'] ?? [];
+
+        if (str_starts_with($entity, 'weather.')) {
+            return (new HomeAssistantUnits($attributes))->windSpeed($attributes['wind_gust_speed'] ?? null);
+        }
+
+        return (new HomeAssistantUnits(['wind_speed_unit' => $attributes['unit_of_measurement'] ?? 'km/h']))->windSpeed($state['state']);
     }
 
     protected function rain(): ?RainForecast

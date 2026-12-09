@@ -11,8 +11,9 @@ use App\Frame\Widgets\WidgetProvider;
 
 /*
  * Lucht: the European Air Quality Index from `widgets.air_quality.from_index` (61, poor and
- * worse). Relevant: 50 at the bound, one more per two index points, at most 79. Home Assistant
- * has no air quality today, so this never appears from real data yet.
+ * worse). Relevant: 50 at the bound, one more per two index points, at most 79. The index comes
+ * from the sensor of `weather.air_quality_entity`, converted by AirQualityScale (OpenWeatherMap's
+ * 4 and 5 reach the bound, 1 to 3 do not).
  */
 class AirQualityWidget implements WidgetProvider
 {

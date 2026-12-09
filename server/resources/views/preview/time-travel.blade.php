@@ -29,7 +29,7 @@
     @endforeach
 
     <h2>The band</h2>
-    <x-preview.candidates :candidates="$frame->candidates" :weather="$frame->weatherReport" />
+    <x-preview.candidates :candidates="$frame->candidates" :weather="$frame->weatherReport" :groceries="$frame->groceryList" :garbage="$frame->garbageSchedule" />
 
     <h2>1:1 viewer</h2>
     <x-preview.viewer

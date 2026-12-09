@@ -8,6 +8,9 @@ use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Icons\WeatherCondition;
 use App\Frame\Widgets\Text;
 use App\Frame\Widgets\WidgetContext;
+use App\Garbage\GarbageCollection;
+use App\Garbage\GarbageSchedule;
+use App\Groceries\GroceryList;
 use App\Weather\CurrentWeather;
 use App\Weather\DayForecast;
 use App\Weather\Enums\Plant;
@@ -25,9 +28,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 /** @return array<string, WidgetCandidateData> */
-function candidates(string $moment, ?WeatherReport $weather = null, ?int $batteryMv = null): array
+function candidates(string $moment, ?WeatherReport $weather = null, ?int $batteryMv = null, ?GroceryList $groceries = null, ?GarbageSchedule $garbage = null): array
 {
-    return collect(app(GatherWidgetCandidatesAction::class)->execute(new WidgetContext(brussels($moment), $weather, $batteryMv)))
+    return collect(app(GatherWidgetCandidatesAction::class)->execute(new WidgetContext(brussels($moment), $weather, $batteryMv, $groceries, $garbage)))
         ->keyBy(fn (WidgetCandidateData $candidate) => $candidate->kind->value)
         ->all();
 }
@@ -208,6 +211,17 @@ describe('Wind', function () {
 
         expect(candidates('2027-03-16 15:00', $weather))->not->toHaveKey('wind');
     });
+
+    it('names the gust now only when it shows the wind now', function () {
+        $moment = brussels('2027-03-16 15:00');
+
+        $now = weatherAt('2027-03-16 15:00', ['current' => new CurrentWeather(8, WeatherCondition::Cloudy, 45, 70, 270), 'hours' => hourly($moment, ['windSpeed' => 30])]);
+        $later = weatherAt('2027-03-16 15:00', ['current' => new CurrentWeather(8, WeatherCondition::Cloudy, 30, 70, 270), 'hours' => hourly($moment, ['windSpeed' => 45])]);
+
+        expect(candidates('2027-03-16 15:00', $now)['wind']->widget->sub)->toBe('rukwinden 70 km/u')
+            ->and(candidates('2027-03-16 15:00', $later)['wind']->widget->value)->toBe('6 Bft')
+            ->and(candidates('2027-03-16 15:00', $later)['wind']->widget->sub)->toBeNull();
+    });
 });
 
 describe('Morgen', function () {
@@ -369,5 +383,142 @@ describe('Batterij', function () {
         expect(candidates('2027-03-16 10:00', batteryMv: 3500))->not->toHaveKey('batterij')
             ->and(candidates('2027-03-16 10:00', batteryMv: 3420)['batterij']->widget->value)->toBe('14%')
             ->and(candidates('2027-03-16 10:00', batteryMv: 3200)['batterij']->widget->value)->toBe('0%');
+    });
+});
+
+/** @param array<int, string> $items */
+function groceryList(array $items): GroceryList
+{
+    return new GroceryList('todo.boodschappen', brussels('2027-03-16 09:55'), $items);
+}
+
+/** @param array<string, array<int, string>> $days */
+function garbageSchedule(array $days): GarbageSchedule
+{
+    return new GarbageSchedule('calendar.afval', brussels('2027-03-08 06:00'), collect($days)
+        ->flatMap(fn (array $types, string $date) => collect($types)->map(fn (string $type) => new GarbageCollection($date, $type)))
+        ->values()
+        ->all());
+}
+
+describe('Boodschappen', function () {
+    it('shows up to three items by name', function () {
+        $groceries = candidates('2027-03-16 10:00', groceries: groceryList(['Kokosmelk', 'Koriander']))['boodschappen'];
+
+        expect($groceries->widget->layout)->toBe(WidgetLayout::Lines)
+            ->and($groceries->widget->lines)->toBe(['Kokosmelk', 'Koriander'])
+            ->and($groceries->widget->value)->toBeNull()
+            ->and($groceries->score)->toBe(63);
+    });
+
+    it('shows three items by name, also with long names, and a fourth as a count', function () {
+        $three = candidates('2027-03-16 10:00', groceries: groceryList(['Kokosmelk', 'Wasverzachternavulling', 'Glutenvrije havermout van de biowinkel']))['boodschappen'];
+        $four = candidates('2027-03-16 10:00', groceries: groceryList(['Kokosmelk', 'Wasverzachternavulling', 'Koriander', 'Rijst']))['boodschappen'];
+
+        expect($three->widget->layout)->toBe(WidgetLayout::Lines)
+            ->and($three->widget->lines)->toBe(['Kokosmelk', 'Wasverzachternavulling', 'Glutenvrije havermout van de biowinkel'])
+            ->and($four->widget->layout)->toBe(WidgetLayout::Value)
+            ->and($four->widget->value)->toBe('4');
+    });
+
+    it('shows more items as a count, with a lower score for a longer list', function () {
+        $four = candidates('2027-03-16 10:00', groceries: groceryList(array_fill(0, 4, 'Appels')))['boodschappen'];
+        $twelve = candidates('2027-03-16 10:00', groceries: groceryList(array_fill(0, 12, 'Appels')))['boodschappen'];
+
+        expect($four->widget->layout)->toBe(WidgetLayout::Value)
+            ->and($four->widget->value)->toBe('4')
+            ->and($four->widget->sub)->toBe('op de lijst')
+            ->and($four->score)->toBe(60)
+            ->and($twelve->widget->value)->toBe('12')
+            ->and($twelve->score)->toBe(45);
+    });
+
+    it('scores from 65 at the minimum to 40 at the maximum of config.yaml', function () {
+        config(['frame.groceries.minimum' => 2, 'frame.groceries.maximum' => 6]);
+
+        expect(candidates('2027-03-16 10:00', groceries: groceryList(['Melk'])))->not->toHaveKey('boodschappen')
+            ->and(candidates('2027-03-16 10:00', groceries: groceryList(['Melk', 'Brood']))['boodschappen']->score)->toBe(65)
+            ->and(candidates('2027-03-16 10:00', groceries: groceryList(array_fill(0, 6, 'Melk')))['boodschappen']->score)->toBe(40)
+            ->and(candidates('2027-03-16 10:00', groceries: groceryList(array_fill(0, 7, 'Melk'))))->not->toHaveKey('boodschappen');
+
+        config(['frame.groceries.minimum' => 3, 'frame.groceries.maximum' => 3]);
+
+        expect(candidates('2027-03-16 10:00', groceries: groceryList(['Melk', 'Brood', 'Kaas']))['boodschappen']->score)->toBe(65);
+    });
+
+    it('does not appear for an empty list or without a list', function () {
+        expect(candidates('2027-03-16 10:00', groceries: groceryList([])))->not->toHaveKey('boodschappen')
+            ->and(candidates('2027-03-16 10:00'))->not->toHaveKey('boodschappen');
+    });
+});
+
+describe('Afval', function () {
+    it('appears the day before a collection, higher in the evening, and not on the collection day itself', function (string $moment, ?int $score) {
+        $candidates = candidates($moment, garbage: garbageSchedule(['2027-03-09' => ['PMD']]));
+
+        expect($candidates['afval']->score ?? null)->toBe($score);
+
+        if ($score !== null) {
+            expect($candidates['afval']->widget->value)->toBe('PMD')
+                ->and($candidates['afval']->widget->layout)->toBe(WidgetLayout::Text)
+                ->and($candidates['afval']->widget->sub)->toBeNull();
+        }
+    })->with([
+        'two days before' => ['2027-03-07 20:00', null],
+        'the morning before' => ['2027-03-08 07:00', 80],
+        'just before the evening' => ['2027-03-08 17:59', 80],
+        'the evening before' => ['2027-03-08 18:00', 90],
+        'late in the evening' => ['2027-03-08 23:00', 90],
+        'just after midnight' => ['2027-03-09 00:00', null],
+        'the morning itself' => ['2027-03-09 06:00', null],
+        'the day after' => ['2027-03-10 10:00', null],
+    ]);
+
+    it('follows the days and hours of config.yaml', function () {
+        config(['frame.garbage.days_before' => 3, 'frame.garbage.evening_from_hour' => 20]);
+
+        $schedule = garbageSchedule(['2027-03-09' => ['PMD']]);
+
+        expect(candidates('2027-03-06 10:00', garbage: $schedule)['afval']->score)->toBe(60)
+            ->and(candidates('2027-03-05 10:00', garbage: $schedule))->not->toHaveKey('afval')
+            ->and(candidates('2027-03-08 19:00', garbage: $schedule)['afval']->score)->toBe(80)
+            ->and(candidates('2027-03-08 20:00', garbage: $schedule)['afval']->score)->toBe(90)
+            ->and(candidates('2027-03-09 06:00', garbage: $schedule))->not->toHaveKey('afval');
+
+        config(['frame.garbage.days_before' => 0]);
+
+        expect(candidates('2027-03-08 20:00', garbage: $schedule))->not->toHaveKey('afval')
+            ->and(candidates('2027-03-09 06:00', garbage: $schedule))->not->toHaveKey('afval');
+    });
+
+    it('shows every type of the next collection day with its short name', function () {
+        $afval = candidates('2027-03-08 19:00', garbage: garbageSchedule([
+            '2027-03-09' => ['PMD', 'Papier', 'Kerstbomen'],
+            '2027-03-10' => ['Glas'],
+        ]))['afval'];
+
+        expect($afval->widget->value)->toBe('PMD, Papier en karton, Kerstbomen');
+    });
+
+    it('uses the names of config.yaml and leaves out the ignored types', function () {
+        config(['frame.garbage.names' => ['kerstbomen' => 'Kerstboom', 'PMD' => 'Plastic'], 'frame.garbage.ignore' => ['restafval', 'GFT']]);
+
+        expect(candidates('2027-03-08 19:00', garbage: garbageSchedule(['2027-03-09' => ['GFT', 'Restafval', 'PMD', 'Kerstbomen']]))['afval']->widget->value)->toBe('Plastic, Kerstboom')
+            ->and(candidates('2027-03-08 19:00', garbage: garbageSchedule(['2027-03-09' => ['GFT', 'Restafval'], '2027-03-16' => ['PMD']])))->not->toHaveKey('afval');
+    });
+
+    it('skips the collection of today and shows the next one', function () {
+        config(['frame.garbage.days_before' => 2]);
+
+        expect(candidates('2027-03-09 06:00', garbage: garbageSchedule(['2027-03-09' => ['PMD'], '2027-03-11' => ['Papier']]))['afval']->widget->value)->toBe('Papier en karton');
+    });
+
+    it('counts days on dates over the clock change', function () {
+        expect(candidates('2027-03-27 20:00', garbage: garbageSchedule(['2027-03-28' => ['PMD']]))['afval']->score)->toBe(90)
+            ->and(candidates('2027-10-30 20:00', garbage: garbageSchedule(['2027-10-31' => ['PMD']]))['afval']->score)->toBe(90);
+    });
+
+    it('does not appear without collections', function () {
+        expect(candidates('2027-03-08 19:00'))->not->toHaveKey('afval');
     });
 });

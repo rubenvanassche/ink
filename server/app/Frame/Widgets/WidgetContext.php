@@ -4,13 +4,16 @@ namespace App\Frame\Widgets;
 
 use App\Astronomy\Sun;
 use App\Astronomy\SunTimes;
+use App\Garbage\GarbageSchedule;
+use App\Groceries\GroceryList;
 use App\Weather\WeatherReport;
 use Carbon\CarbonImmutable;
 
 /*
  * What a widget provider gets: the local moment of the frame, the weather (null when there is
- * none, or when it is too old) and the battery voltage the device reported last (null outside
- * device frames).
+ * none, or when it is too old), the battery voltage the device reported last (null outside
+ * device frames), the shopping list and the garbage collections (null when there are none,
+ * they are too old, or outside device frames).
  */
 class WidgetContext
 {
@@ -18,6 +21,8 @@ class WidgetContext
         public CarbonImmutable $moment,
         public ?WeatherReport $weather = null,
         public ?int $batteryMv = null,
+        public ?GroceryList $groceries = null,
+        public ?GarbageSchedule $garbage = null,
     ) {
         $this->moment = $moment->setTimezone(config('frame.schedule.timezone'));
     }

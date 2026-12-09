@@ -2,6 +2,8 @@
 
 namespace App\Frame\Widgets;
 
+use App\Garbage\GarbageSchedule;
+use App\Groceries\GroceryList;
 use App\Weather\WeatherReport;
 use Carbon\CarbonImmutable;
 
@@ -20,10 +22,12 @@ class BandSituation
         public array $previous = [],
         public ?int $batteryMv = null,
         public array $birthdays = [],
+        public ?GroceryList $groceries = null,
+        public ?GarbageSchedule $garbage = null,
     ) {}
 
     public function context(): WidgetContext
     {
-        return new WidgetContext($this->moment, $this->weather, $this->batteryMv);
+        return new WidgetContext($this->moment, $this->weather, $this->batteryMv, $this->groceries, $this->garbage);
     }
 }

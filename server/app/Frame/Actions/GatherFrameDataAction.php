@@ -4,14 +4,16 @@ namespace App\Frame\Actions;
 
 use App\Calendar\Actions\BuildCalendarAction;
 use App\Device\Actions\ChooseFakeFrameContentAction;
+use App\Device\Battery;
 use App\Device\DeviceFrames;
 use App\Frame\Data\DateCardData;
 use App\Frame\Data\FrameData;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
+use App\Garbage\Actions\GatherGarbageAction;
+use App\Groceries\Actions\GatherGroceriesAction;
 use App\Models\DateCard;
-use App\Models\DeviceRequest;
 use App\Weather\Actions\GatherWeatherAction;
 use Carbon\CarbonImmutable;
 
@@ -23,11 +25,12 @@ use Carbon\CarbonImmutable;
  *   of the day and the band of widgets;
  * - fake: the photo, from ChooseFakeFrameContentAction, until milestone 8.
  *
- * A device frame asks for the weather (GatherWeatherAction), keeps the date card of its day
- * with the forecast of that day (KeepDateCardAction), gives the widgets of the previous device
- * frame the stability bonus and shows the battery widget from the last reported voltage. The
- * time travel page has no weather and no battery, never stores a card and shows the stored
- * card of a day when there is one; it replays a stored device frame itself.
+ * A device frame asks for the weather, the shopping list and the garbage collections (the
+ * gather actions refresh them from Home Assistant), keeps the date card of its day with the
+ * forecast of that day (KeepDateCardAction), gives the widgets of the previous device frame the
+ * stability bonus and shows the battery widget from the last reported voltage. The time travel
+ * page has none of these, never stores a card and shows the stored card of a day when there is
+ * one; it replays a stored device frame itself.
  */
 class GatherFrameDataAction
 {
@@ -37,6 +40,9 @@ class GatherFrameDataAction
         protected KeepDateCardAction $keepDateCard,
         protected ChooseDateCardAction $chooseDateCard,
         protected GatherWeatherAction $gatherWeather,
+        protected GatherGroceriesAction $gatherGroceries,
+        protected GatherGarbageAction $gatherGarbage,
+        protected Battery $battery,
         protected GatherWidgetCandidatesAction $gatherWidgetCandidates,
         protected ChooseBandAction $chooseBand,
         protected DeviceFrames $deviceFrames,
@@ -47,9 +53,11 @@ class GatherFrameDataAction
         $local = $moment->setTimezone(config('frame.schedule.timezone'));
 
         $weather = $forDevice ? $this->gatherWeather->execute($local, refresh: true) : null;
+        $groceries = $forDevice ? $this->gatherGroceries->execute($local, refresh: true) : null;
+        $garbage = $forDevice ? $this->gatherGarbage->execute($local, refresh: true) : null;
 
         $candidates = $this->chooseBand->execute(
-            $this->gatherWidgetCandidates->execute(new WidgetContext($local, $weather, $forDevice ? $this->lastBatteryMv() : null)),
+            $this->gatherWidgetCandidates->execute(new WidgetContext($local, $weather, $forDevice ? $this->battery->lastReportedMv() : null, $groceries, $garbage)),
             $forDevice ? $this->previouslyShown($moment) : [],
         );
 
@@ -66,6 +74,8 @@ class GatherFrameDataAction
             legend: $calendar->legend,
             candidates: $candidates,
             weatherReport: $weather,
+            groceryList: $groceries,
+            garbageSchedule: $garbage,
         );
     }
 
@@ -82,14 +92,5 @@ class GatherFrameDataAction
             ->map(fn (WidgetCandidateData $candidate) => $candidate->kind)
             ->values()
             ->all();
-    }
-
-    protected function lastBatteryMv(): ?int
-    {
-        return DeviceRequest::query()
-            ->whereNotNull('battery_mv')
-            ->where('battery_mv', '>=', config('frame.battery.plausible_min_mv'))
-            ->latest('requested_at')
-            ->value('battery_mv');
     }
 }
