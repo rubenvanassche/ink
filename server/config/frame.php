@@ -46,6 +46,22 @@ return [
         'keep_weeks' => 4,
     ],
 
+    /*
+     * The calendars on the frame, in the order of the footer legend. Each is a Home Assistant
+     * calendar entity with a label and an ink: `entity`, `label`, `colour`.
+     */
+    'calendars' => [],
+
+    /*
+     * Rules on event titles, the first match wins: `match` plus one of `hide`, `name` or `icon`.
+     */
+    'event_rules' => [],
+
+    /*
+     * Birthdays shown with the small cake: `name` and `date` (`1950-01-20`, or `01-20`).
+     */
+    'birthdays' => [],
+
     'ink_theme' => [
         'options' => [
             'grid' => [

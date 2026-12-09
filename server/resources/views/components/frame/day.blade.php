@@ -19,14 +19,18 @@
         @endif
     </span>
     @foreach($day->bars as $bar)
+        @if($bar->color === null)
+            <span class="br gap"></span>
+            @continue
+        @endif
         <span @class([
             'br',
             $bar->color->value,
             'bs' => in_array($bar->position, [BarPosition::Start, BarPosition::Single], true),
             'be' => in_array($bar->position, [BarPosition::End, BarPosition::Single], true),
-        ])>@if($bar->label)<span class="bl">{{ $bar->label }}</span>@endif</span>
+        ])>@if($bar->label)<span class="bl"@if($bar->labelDays > 1) style="--days: {{ $bar->labelDays }};{{ $bar->labelReachesEnd ? ' --right-inset: 16px;' : '' }}"@endif>{{ $bar->label }}</span>@endif</span>
     @endforeach
     @foreach($day->events as $event)
-        <span @class(['e', 'h' => $event->holiday, $event->color?->value])>{{ $event->title }}</span>
+        <span @class(['e', 'h' => $event->holiday, 'more' => $event->more, $event->color?->value])>{{ $event->title }}</span>
     @endforeach
 </div>

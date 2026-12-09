@@ -2,9 +2,11 @@
 
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Actions\UnpackFrameAction;
+use App\Frame\Data\EventData;
 use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
+use App\Frame\Scenarios\ScenarioRepository;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeChrome;
@@ -134,4 +136,29 @@ it('renders into a given folder with a given moment in the footer', function () 
         ->and($rendered->has('frame.bin'))->toBeTrue()
         ->and($rendered->details()['updated_at'])->toBe('2026-12-04T15:00:00+01:00')
         ->and($query['updated_at'])->toBe('2026-12-04T15:00:00+01:00');
+});
+
+it('renders live data through its snapshot and reuses the render only for the same data', function () {
+    $snapshot = app(ScenarioRepository::class)->find('2027-02-07_1000_gewone-dag');
+    $snapshot->slug = 'live-2027-02-07-1000';
+
+    $action = app(RenderFrameAction::class);
+    $into = new RenderedFrame('time-travel/2027-02-07/1000');
+
+    $rendered = $action->execute($snapshot->slug, outputs: [RenderOutput::Frame], into: $into, snapshot: $snapshot);
+
+    expect($rendered->snapshot()->toArray())->toBe($snapshot->toArray())
+        ->and($rendered->details()['scenario'])->toBe('live-2027-02-07-1000')
+        ->and(parse_url($this->chrome->urls[0], PHP_URL_PATH))->toBe('/snapshots/time-travel/2027-02-07/1000');
+
+    $action->execute($snapshot->slug, outputs: [RenderOutput::Frame], into: $into, snapshot: $snapshot);
+
+    expect($this->chrome->urls)->toHaveCount(1);
+
+    $snapshot->days[0]->events = [new EventData('Nieuw', null, false)];
+
+    $action->execute($snapshot->slug, outputs: [RenderOutput::Frame], into: $into, snapshot: $snapshot);
+
+    expect($this->chrome->urls)->toHaveCount(2)
+        ->and($rendered->snapshot()->days[0]->events[0]->title)->toBe('Nieuw');
 });

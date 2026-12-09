@@ -2,6 +2,13 @@
 
 namespace App\DataDisk;
 
+use App\DataDisk\Rules\BirthdayDate;
+use App\DataDisk\Rules\CalendarEntities;
+use App\DataDisk\Rules\KnownCalendar;
+use App\DataDisk\Rules\RegularExpression;
+use App\DataDisk\Rules\UniqueCalendarEntities;
+use App\Frame\Data\Enums\CalendarColor;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -13,7 +20,10 @@ class ConfigFileSchema
      * A new key needs a line here, a default in config/frame.php and a line in
      * resources/config.example.yaml.
      *
-     * @return array<string, array{config: string, rules: array<int, string>}>
+     * A key with `items` is a list. Its value may be empty, and each item is a group with the
+     * keys and rules of `items`.
+     *
+     * @return array<string, array{config: string, rules: array<int, string|ValidationRule>, items?: array<string, array<int, string|ValidationRule>>}>
      */
     public function keys(): array
     {
@@ -25,6 +35,22 @@ class ConfigFileSchema
             'battery.cutoff_mv' => ['config' => 'frame.battery.cutoff_mv', 'rules' => ['integer:strict', 'between:2500,4500']],
             'battery.plausible_min_mv' => ['config' => 'frame.battery.plausible_min_mv', 'rules' => ['integer:strict', 'between:1000,4500', 'lt:battery.cutoff_mv']],
             'storage.keep_weeks' => ['config' => 'frame.storage.keep_weeks', 'rules' => ['integer:strict', 'between:1,52']],
+            'calendars' => ['config' => 'frame.calendars', 'rules' => ['array', 'list', new UniqueCalendarEntities], 'items' => [
+                'entity' => ['bail', 'required', new CalendarEntities],
+                'label' => ['bail', 'required', 'string', 'max:40', 'not_regex:/^calendar\./', 'distinct'],
+                'colour' => ['bail', 'required', 'string', 'in:'.implode(',', CalendarColor::inkNames())],
+            ]],
+            'event_rules' => ['config' => 'frame.event_rules', 'rules' => ['array', 'list'], 'items' => [
+                'match' => ['bail', 'required', 'string', new RegularExpression],
+                'hide' => ['bail', 'required_without_all:event_rules.*.name,event_rules.*.icon', 'prohibits:event_rules.*.name,event_rules.*.icon', 'boolean:strict', 'in:1'],
+                'name' => ['bail', 'prohibits:event_rules.*.icon', 'string', 'filled', 'max:40'],
+                'icon' => ['bail', 'string', 'in:broom'],
+                'calendar' => ['bail', 'string', new KnownCalendar],
+            ]],
+            'birthdays' => ['config' => 'frame.birthdays', 'rules' => ['array', 'list'], 'items' => [
+                'name' => ['bail', 'required', 'string', 'max:40'],
+                'date' => ['bail', 'required', new BirthdayDate],
+            ]],
         ];
     }
 
@@ -37,6 +63,18 @@ class ConfigFileSchema
             'integer' => ':attribute must be a whole number, not ":input".',
             'between' => ':attribute must be between :min and :max, not :input.',
             'timezone' => ':attribute must be a timezone such as Europe/Brussels, not ":input".',
+            'array' => ':attribute must be a list.',
+            'list' => ':attribute must be a list.',
+            'max.string' => ':attribute must be at most :max characters.',
+            'filled' => ':attribute needs a value.',
+            'distinct' => ':attribute ":input" appears twice.',
+            'calendars.*.label.not_regex' => ':attribute may not start with calendar., so it never looks like an entity id.',
+            'in' => ':attribute must be one of :values, not ":input".',
+            'event_rules.*.hide.boolean' => ':attribute can only be true. Leave it out to keep the event.',
+            'event_rules.*.hide.in' => ':attribute can only be true. Leave it out to keep the event.',
+            'event_rules.*.hide.required_without_all' => 'Item :position of event_rules needs one of hide, name or icon.',
+            'event_rules.*.hide.prohibits' => 'Item :position of event_rules can only do one thing: hide, name or icon.',
+            'event_rules.*.name.prohibits' => 'Item :position of event_rules can only do one thing: hide, name or icon.',
             'schedule.last_hour.gt' => 'schedule.last_hour must be later than schedule.first_hour.',
             'battery.plausible_min_mv.lt' => 'battery.plausible_min_mv must be lower than battery.cutoff_mv.',
         ];
@@ -56,6 +94,8 @@ class ConfigFileSchema
             $path = $group === '' ? (string) $key : "{$group}.{$key}";
 
             if (array_key_exists($path, $this->keys())) {
+                $errors = [...$errors, ...$this->unknownItemKeyErrors($path, $value)];
+
                 continue;
             }
 
@@ -77,21 +117,69 @@ class ConfigFileSchema
         return $errors;
     }
 
-    protected function unknownKeyError(string $path, string $group): string
+    /** @return array<int, string> */
+    protected function unknownItemKeyErrors(string $path, mixed $value): array
     {
-        $known = $this->knownKeys($group);
+        $fields = array_keys($this->keys()[$path]['items'] ?? []);
 
-        $key = Str::afterLast($path, '.');
+        if ($fields === [] || ! is_array($value) || ! array_is_list($value)) {
+            return [];
+        }
 
+        $known = implode(', ', $fields);
+
+        return collect($value)
+            ->flatMap(function (mixed $item, int $index) use ($path, $fields, $known) {
+                $position = $index + 1;
+
+                if (! is_array($item) || ($item !== [] && array_is_list($item))) {
+                    return ["Item {$position} of {$path} must hold keys: {$known}."];
+                }
+
+                return collect(array_keys($item))
+                    ->reject(fn (mixed $key) => in_array($key, $fields, true))
+                    ->map(fn (mixed $key) => $this->withSuggestion(
+                        "Unknown key {$key} in item {$position} of {$path}. Known keys: {$known}.",
+                        (string) $key,
+                        collect($fields),
+                    ));
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The name a message uses for a key of a list item, such as "colour of item 2 in calendars".
+     *
+     * @return array<string, string>
+     */
+    public function itemAttributes(): array
+    {
+        return collect($this->keys())
+            ->filter(fn (array $key) => isset($key['items']))
+            ->flatMap(fn (array $key, string $path) => collect($key['items'])
+                ->keys()
+                ->mapWithKeys(fn (string $field) => ["{$path}.*.{$field}" => "{$field} of item :position in {$path}"]))
+            ->all();
+    }
+
+    /** @param Collection<int, string> $known */
+    protected function withSuggestion(string $message, string $key, Collection $known): string
+    {
         $suggestion = $known
             ->sortBy(fn (string $candidate) => levenshtein($key, $candidate))
             ->first(fn (string $candidate) => levenshtein($key, $candidate) <= 3);
 
+        return $suggestion === null ? $message : "{$message} Did you mean {$suggestion}?";
+    }
+
+    protected function unknownKeyError(string $path, string $group): string
+    {
+        $known = $this->knownKeys($group);
+
         $where = $group === '' ? 'at the top level' : "in {$group}";
 
-        $message = "Unknown key {$path}. Known keys {$where}: {$known->implode(', ')}.";
-
-        return $suggestion === null ? $message : "{$message} Did you mean {$suggestion}?";
+        return $this->withSuggestion("Unknown key {$path}. Known keys {$where}: {$known->implode(', ')}.", Str::afterLast($path, '.'), $known);
     }
 
     /** @return array<int, string> */

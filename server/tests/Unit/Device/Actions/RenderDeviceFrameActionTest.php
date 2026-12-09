@@ -13,7 +13,7 @@ beforeEach(function () {
     $this->app->instance(Chrome::class, $this->chrome);
 });
 
-it('renders the frame of a slot into a folder per local day, with only the files the device path needs', function () {
+it('renders the frame of a slot into a folder per local day, with only the files the device path needs and the data it showed', function () {
     $rendered = app(RenderDeviceFrameAction::class)->execute(brussels('2026-12-04 15:00'));
 
     expect($rendered->directory)->toBe('device/2026-12-04/1500')
@@ -22,6 +22,7 @@ it('renders the frame of a slot into a folder per local day, with only the files
             'device/2026-12-04/1500/ink-adapted.png',
             'device/2026-12-04/1500/interface.png',
             'device/2026-12-04/1500/render.json',
+            'device/2026-12-04/1500/snapshot.json',
         ])
         ->and(strlen(Storage::disk('frames')->get("{$rendered->directory}/frame.bin")))->toBe(960_000)
         ->and($this->chrome->urls)->toHaveCount(1);

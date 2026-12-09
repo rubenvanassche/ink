@@ -35,6 +35,16 @@ return [
         'timeout' => (int) env('CHROME_TIMEOUT', 60),
     ],
 
+    /*
+     * The calendars (and later groceries, garbage and notifications) come from Home Assistant's
+     * REST API with a long lived access token, made on the profile page of a Home Assistant user.
+     */
+    'home_assistant' => [
+        'url' => env('HOME_ASSISTANT_URL'),
+        'token' => env('HOME_ASSISTANT_TOKEN'),
+        'timeout' => (int) env('HOME_ASSISTANT_TIMEOUT', 30),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

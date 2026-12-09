@@ -2,6 +2,7 @@
 
 namespace App\Device\Actions;
 
+use App\Frame\Actions\GatherFrameDataAction;
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
@@ -13,7 +14,7 @@ use Throwable;
 class RenderDeviceFrameAction
 {
     public function __construct(
-        protected ChooseFakeFrameContentAction $chooseContent,
+        protected GatherFrameDataAction $gatherFrameData,
         protected RenderFrameAction $renderFrame,
     ) {}
 
@@ -33,16 +34,16 @@ class RenderDeviceFrameAction
                 return $target;
             }
 
-            $content = $this->chooseContent->execute($moment, $buttonPress);
+            $frame = $this->gatherFrameData->execute($moment, $buttonPress);
 
             try {
                 return $this->renderFrame->execute(
-                    $content->scenario,
-                    photo: $content->photo,
+                    $frame->slug,
                     fresh: true,
                     outputs: [RenderOutput::Frame, RenderOutput::InkAdapted],
-                    updatedAt: $moment->setTimezone(config('frame.schedule.timezone')),
+                    updatedAt: $frame->updatedAt,
                     into: $target,
+                    snapshot: $frame,
                 );
             } catch (Throwable $exception) {
                 $this->removeFailedRender($target);

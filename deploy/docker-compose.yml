@@ -27,6 +27,9 @@ x-app: &app
     # lock through the cache, so the cache must live on the data folder: the database store
     # uses the SQLite file there.
     CACHE_STORE: database
+    # The calendars come from Home Assistant (deploy/README.md, step 6b).
+    HOME_ASSISTANT_URL: ${HOME_ASSISTANT_URL:-}
+    HOME_ASSISTANT_TOKEN: ${HOME_ASSISTANT_TOKEN:-}
     SESSION_DRIVER: file
     LOG_LEVEL: ${LOG_LEVEL:-info}
   logging: *logging

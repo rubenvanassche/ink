@@ -115,8 +115,10 @@ Open `.env` (for example with `vi .env`) and set:
 * `PUID` and `PGID`: the two numbers from step 1.
 * `FAMILIEFRAME_DATA`: leave `./data`, or point it to another folder.
 * `FAMILIEFRAME_TAG`: leave `latest`, or set a commit hash to pin a build.
+* `HOME_ASSISTANT_URL`: the address of Home Assistant as the containers reach it, for example `http://192.168.1.10:8123`. The calendars come from there.
+* `HOME_ASSISTANT_TOKEN`: a long lived access token. Make it in Home Assistant on your profile page, under Security, "Long-lived access tokens". Home Assistant shows it once.
 
-Secrets go in `.env`, never in `config.yaml`. `APP_KEY` is the only secret for now. Keep `.env` readable for you only: `chmod 600 .env`.
+Secrets go in `.env`, never in `config.yaml`. `APP_KEY` and `HOME_ASSISTANT_TOKEN` are the secrets. Keep `.env` readable for you only: `chmod 600 .env`.
 
 ## 5. Start
 
@@ -140,6 +142,22 @@ Open `http://<nas-address>:<port>/preview` in a browser on the home network. The
 * the number of stored device frames and the last device request.
 
 Open a frame page from the list. It renders through the Chrome container, which proves that Chrome can reach `web`.
+
+## 6b. Connect the calendars
+
+List the calendar entities of Home Assistant:
+
+```
+sudo docker compose exec web php artisan list-home-assistant-calendars
+```
+
+Copy the entities you want into `calendars:` in `data/config.yaml`, each with the label for the legend and an ink (`black`, `blue`, `red`, `green` or `yellow`), in the order of the legend. Then refresh once by hand instead of waiting up to 15 minutes:
+
+```
+sudo docker compose exec web php artisan refresh-calendars
+```
+
+The Calendars block on the preview index shows the stored events per calendar, the last successful refresh and the last error. When Home Assistant is down, the frame keeps the events of the last good refresh. The time travel page (`/preview/time-travel`) shows the frame for any date and hour.
 
 Edit `data/config.yaml` to your needs. The app reads it again on every request and every command, so no restart is needed. That holds for the scheduler too: `schedule:work` starts every scheduled command as a new process, and a changed interval was picked up within a minute in the local test. When the file has an error, every preview page shows a red banner with the error, and the server keeps the last valid version (`config.last-valid.yaml` next to it).
 

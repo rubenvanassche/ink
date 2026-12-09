@@ -63,12 +63,15 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 
 **Build**
 
-* A CalDAV test against your iCloud account, including the shared calendars. If it fails, public ICS links.
-* Event storage, repeating events, the 15 minute refresh.
+* The connection to Home Assistant with a long lived access token, and the calendar entities it reads from iCloud, including the shared calendars. Home Assistant expands repeating events. (This replaces the CalDAV plan, `docs/ARCHITECTURE.md` section 2.)
+* The calendars, their legend labels and inks in `config.yaml`.
+* Event storage and the 15 minute refresh, keeping the last good copy when Home Assistant fails.
+* The calendar status on the preview index.
 * Event rules by regular expression: hide, short name, icon.
 * Birthdays from `config.yaml` and Belgian public holidays.
 * Calendar layout: bars over several days in two tracks, three lines per day, "+2" for overflow.
 * The time travel page.
+* Device frames with the real calendar, legend and a plain date card; the photo and the widgets stay fake.
 * Tests for the layout rules and the event rules.
 
 **You see**
@@ -112,7 +115,7 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 
 **Build**
 
-* The connection with an access token and a lookup of the entities.
+* A lookup of the entities for groceries and garbage. The connection with the access token exists since milestone 4 (`App\HomeAssistant\HomeAssistantClient`).
 * The "Boodschappen" widget with its minimum and maximum.
 * The "Afval" widgets from the collection dates.
 * Notifications for a silent device and for the battery.

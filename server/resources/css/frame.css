@@ -190,6 +190,7 @@ body { overflow: hidden; }
 .e.green { border-color: var(--cal-green); }
 .e.purple { border-color: var(--cal-purple); }
 .e.h { border: 0; padding: 0; font-weight: 700; }
+.e.more { border: 0; padding: 0; }
 
 .br { margin: 0 -8px; padding: 0 8px; min-height: 22px; background: var(--cal-green); color: var(--white); }
 .br.black { background: var(--cal-black); }
@@ -200,6 +201,19 @@ body { overflow: hidden; }
 .br.bs { margin-left: 0; border-radius: 11px 0 0 11px; }
 .br.be { margin-right: 0; border-radius: 0 11px 11px 0; }
 .br.bs.be { border-radius: 11px; }
+.br.gap { visibility: hidden; }
+
+/*
+ * A bar label may run over every day of its bar in the week row (`--days`, set on the label)
+ * and is cut at the end of the bar. The day cells clip their content, so the label is fixed
+ * positioned: it stays where it would be in the bar (the frame is one screen and never
+ * scrolls), but no cell clips it and it sits above the next cells. A day column is a seventh of the calendar grid (`cqw`). The label keeps
+ * the padding of the bar: 16 pixels from a rounded end, 8 pixels from a cell edge.
+ */
+.cal { container-type: inline-size; }
+.br .bl { --left-inset: 8px; --right-inset: 8px; --label-width: calc(var(--days, 1) * 100cqw / 7 - var(--left-inset) - var(--right-inset)); position: fixed; z-index: 1; width: var(--label-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br.bs .bl { --left-inset: 16px; }
+.br.be .bl { --right-inset: 16px; }
 
 /* Footer */
 
@@ -254,7 +268,7 @@ body { overflow: hidden; }
 [data-theme=ink] .br.purple.bs { box-shadow: inset 0 1px #000000, inset 0 -1px #000000, inset 1px 0 #000000; }
 [data-theme=ink] .br.purple.be { box-shadow: inset 0 1px #000000, inset 0 -1px #000000, inset -1px 0 #000000; }
 [data-theme=ink] .br.purple.bs.be { box-shadow: inset 0 0 0 1px #000000; }
-[data-theme=ink] .br.purple .bl { display: inline-block; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; vertical-align: top; line-height: 18px; margin: 2px 0 0 -4px; padding: 0 4px; border-radius: 4px; }
+[data-theme=ink] .br.purple .bl { display: inline-block; width: fit-content; max-width: var(--label-width); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; vertical-align: top; line-height: 18px; margin: 2px 0 0 -4px; padding: 0 4px; border-radius: 4px; }
 
 /*
  * Colour accents: the warning triangle in the colour of the KMI code and the lenses of the

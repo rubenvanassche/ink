@@ -15,14 +15,20 @@ use App\Http\Controllers\PreviewFacesController;
 use App\Http\Controllers\PreviewFramesController;
 use App\Http\Controllers\PreviewIconsController;
 use App\Http\Controllers\PreviewsController;
+use App\Http\Controllers\PreviewTimeTravelController;
 use App\Http\Controllers\RenderedFilesController;
 use App\Http\Controllers\RendersController;
 use App\Http\Controllers\ScenarioPhotosController;
+use App\Http\Controllers\SnapshotFramesController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/preview');
 
 Route::get('/frames/{scenario}', [FramesController::class, 'show'])->name('frames.show');
+
+Route::get('/snapshots/{path}', [SnapshotFramesController::class, 'show'])
+    ->where('path', '[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*')
+    ->name('snapshots.show');
 
 Route::get('/catalogue', [CatalogueController::class, 'index'])->name('catalogue');
 
@@ -46,6 +52,7 @@ Route::prefix('preview')->name('preview.')->group(function () {
     Route::get('/icons', [PreviewIconsController::class, 'index'])->name('icons.index');
     Route::get('/date-cards', [PreviewDateCardsController::class, 'index'])->name('dateCards.index');
     Route::get('/device-log', [PreviewDeviceRequestsController::class, 'index'])->name('deviceRequests.index');
+    Route::get('/time-travel', [PreviewTimeTravelController::class, 'show'])->name('timeTravel.show');
     Route::post('/renders', [RendersController::class, 'store'])->name('renders.store');
     Route::get('/files/{path}', [RenderedFilesController::class, 'show'])->where('path', '.*')->name('files.show');
     Route::get('/design/{name}', [DesignImagesController::class, 'show'])->name('design.show');

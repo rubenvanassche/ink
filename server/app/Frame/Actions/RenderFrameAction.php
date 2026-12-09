@@ -2,6 +2,7 @@
 
 namespace App\Frame\Actions;
 
+use App\Frame\Data\FrameData;
 use App\Frame\Inks\InkMap;
 use App\Frame\Inks\InkPalette;
 use App\Frame\Rendering\Chrome;
@@ -30,6 +31,7 @@ class RenderFrameAction
      * @param  ?array<int, RenderOutput>  $outputs  the files the caller needs, every file when null
      * @param  ?CarbonImmutable  $updatedAt  the moment in the footer, the moment of the scenario when null
      * @param  ?RenderedFrame  $into  the folder to render into, a folder per scenario, options and photo when null
+     * @param  ?FrameData  $snapshot  the data to render instead of the scenario `$slug`, stored next to the render
      */
     public function execute(
         string $slug,
@@ -39,10 +41,11 @@ class RenderFrameAction
         ?array $outputs = null,
         ?CarbonImmutable $updatedAt = null,
         ?RenderedFrame $into = null,
+        ?FrameData $snapshot = null,
     ): RenderedFrame {
         $outputs ??= RenderOutput::cases();
 
-        $frame = $this->scenarios->find($slug);
+        $frame = $snapshot ?? $this->scenarios->find($slug);
 
         $photo = $photo === $frame->photo ? null : $photo;
 
@@ -50,18 +53,24 @@ class RenderFrameAction
 
         $updatedAt = $updatedAt?->toIso8601String();
 
-        if (! $fresh && $rendered->hasOutputs($outputs)) {
+        if (! $fresh && $rendered->hasOutputs($outputs) && $rendered->matchesSnapshot($snapshot)) {
             return $rendered;
         }
 
         $rendered->prepare();
+
+        $rendered->writeSnapshot($snapshot);
+
+        $page = $snapshot === null
+            ? fn (array $query) => route('frames.show', ['scenario' => $slug, ...$query], false)
+            : fn (array $query) => route('snapshots.show', ['path' => $rendered->directory, ...$query], false);
 
         $started = hrtime(true);
 
         if (in_array(RenderOutput::Screen, $outputs, true)) {
             $this->chrome->screenshot(
                 $rendered->path('screen.png'),
-                route('frames.show', ['scenario' => $slug, 'theme' => 'screen', 'layer' => 'full', 'options' => $options, 'photo' => $photo, 'updated_at' => $updatedAt], false),
+                $page(['theme' => 'screen', 'layer' => 'full', 'options' => $options, 'photo' => $photo, 'updated_at' => $updatedAt]),
                 1200,
                 1600,
             );
@@ -69,7 +78,7 @@ class RenderFrameAction
 
         $this->chrome->screenshot(
             $rendered->path('interface.png'),
-            route('frames.show', ['scenario' => $slug, 'theme' => 'ink', 'layer' => 'interface', 'options' => $options, 'updated_at' => $updatedAt], false),
+            $page(['theme' => 'ink', 'layer' => 'interface', 'options' => $options, 'updated_at' => $updatedAt]),
             1200,
             1600,
             transparent: true,

@@ -7,6 +7,7 @@ use App\DataDisk\ConfigFileStatus;
 use App\DataDisk\DataDisk;
 use App\DataDisk\Enums\ConfigFileSource;
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
@@ -83,7 +84,7 @@ class ApplyConfigFileAction
     protected function read(string $contents): array
     {
         try {
-            $data = Yaml::parse($contents) ?? [];
+            $data = Yaml::parse($contents, Yaml::PARSE_DATETIME) ?? [];
         } catch (ParseException $exception) {
             return ['values' => [], 'errors' => ["config.yaml is not valid YAML: {$exception->getMessage()}"]];
         }
@@ -91,6 +92,8 @@ class ApplyConfigFileAction
         if (! is_array($data) || ($data !== [] && array_is_list($data))) {
             return ['values' => [], 'errors' => ['config.yaml must hold keys such as `timezone:` and `schedule:`, as in the example.']];
         }
+
+        $data = $this->datesAsText($data);
 
         $values = collect($this->defaults)
             ->map(fn (mixed $default, string $key) => Arr::has($data, $key) ? Arr::get($data, $key) : $default)
@@ -115,17 +118,38 @@ class ApplyConfigFileAction
     protected function validate(array $values, bool $comparisons): array
     {
         $rules = collect($this->schema->keys())->map(fn (array $key) => collect($key['rules'])
-            ->filter(fn (string $rule) => (preg_match('/^(gt|lt):/', $rule) === 1) === $comparisons)
-            ->prepend('required')
+            ->filter(fn (mixed $rule) => (is_string($rule) && preg_match('/^(gt|lt):/', $rule) === 1) === $comparisons)
+            ->prepend(isset($key['items']) ? 'present' : 'required')
             ->prepend('bail')
             ->all());
 
+        $itemRules = $comparisons ? [] : collect($this->schema->keys())
+            ->filter(fn (array $key) => isset($key['items']))
+            ->flatMap(fn (array $key, string $path) => collect($key['items'])
+                ->mapWithKeys(fn (array $fieldRules, string $field) => ["{$path}.*.{$field}" => $fieldRules]))
+            ->all();
+
         return Validator::make(
             Arr::undot($values),
-            $rules->all(),
+            [...$rules->all(), ...$itemRules],
             $this->schema->messages(),
-            $rules->keys()->mapWithKeys(fn (string $key) => [$key => $key])->all(),
+            [...$rules->keys()->mapWithKeys(fn (string $key) => [$key => $key])->all(), ...$this->schema->itemAttributes()],
         )->errors()->all();
+    }
+
+    /**
+     * YAML reads an unquoted date such as a birth date as a date, not as the text in the file.
+     *
+     * @param  array<mixed>  $data
+     * @return array<mixed>
+     */
+    protected function datesAsText(array $data): array
+    {
+        return array_map(fn (mixed $value) => match (true) {
+            $value instanceof DateTimeInterface => $value->format('Y-m-d'),
+            is_array($value) => $this->datesAsText($value),
+            default => $value,
+        }, $data);
     }
 
     protected function keepAsLastValid(DataDisk $dataDisk, string $contents): void

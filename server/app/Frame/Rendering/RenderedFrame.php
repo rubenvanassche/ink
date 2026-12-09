@@ -2,6 +2,7 @@
 
 namespace App\Frame\Rendering;
 
+use App\Frame\Data\FrameData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 
@@ -100,6 +101,41 @@ class RenderedFrame
     {
         Storage::disk('frames')->deleteDirectory($this->directory);
         Storage::disk('frames')->makeDirectory($this->directory);
+    }
+
+    /*
+     * A frame rendered from live data keeps the data it showed, so the render can be replayed
+     * and a render of the same data is reused.
+     */
+    public function writeSnapshot(?FrameData $snapshot): void
+    {
+        if ($snapshot === null) {
+            return;
+        }
+
+        Storage::disk('frames')->put("{$this->directory}/snapshot.json", $snapshot->toJson(JSON_PRETTY_PRINT));
+    }
+
+    public function matchesSnapshot(?FrameData $snapshot): bool
+    {
+        if ($snapshot === null) {
+            return true;
+        }
+
+        if (! $this->has('snapshot.json')) {
+            return false;
+        }
+
+        return Storage::disk('frames')->get("{$this->directory}/snapshot.json") === $snapshot->toJson(JSON_PRETTY_PRINT);
+    }
+
+    public function snapshot(): ?FrameData
+    {
+        if (! $this->has('snapshot.json')) {
+            return null;
+        }
+
+        return FrameData::from(json_decode(Storage::disk('frames')->get("{$this->directory}/snapshot.json"), true));
     }
 
     /** @param array<string, mixed> $details */

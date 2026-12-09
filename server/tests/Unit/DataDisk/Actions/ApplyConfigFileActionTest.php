@@ -100,11 +100,11 @@ it('refuses unknown keys and suggests the key that was meant', function (string 
     ],
     'a typo at the top level' => [
         'timzone: Europe/Brussels',
-        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, storage. Did you mean timezone?',
+        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, storage, calendars, event_rules, birthdays. Did you mean timezone?',
     ],
     'a key of a later milestone' => [
-        "calendars:\n  - name: Familie",
-        'Unknown key calendars. Known keys at the top level: timezone, schedule, battery, storage.',
+        "widgets:\n  uv_from: 6",
+        'Unknown key widgets. Known keys at the top level: timezone, schedule, battery, storage, calendars, event_rules, birthdays.',
     ],
     'a group without keys' => [
         'schedule: 7',
@@ -215,3 +215,174 @@ it('reports unknown keys and broken values together', function () {
         'storage.keep_weeks must be between 1 and 52, not 0.',
     ]);
 });
+
+it('reads the calendars, the event rules and the birthdays', function () {
+    writeConfigFile(<<<'YAML'
+calendars:
+  - entity: calendar.thuis
+    label: Thuis
+    colour: black
+  - entity: calendar.oma_en_opa
+    label: Oma en opa
+    colour: yellow
+event_rules:
+  - match: '^PMD'
+    hide: true
+  - match: '^Ouderschapsverlof'
+    name: Ouderschapsverlof
+  - match: poets
+    icon: broom
+birthdays:
+  - name: Oma
+    date: 1950-01-20
+  - name: Nonkel Jan
+    date: 02-18
+  - name: Schrikkel
+    date: '02-29'
+YAML);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.calendars'))->toBe([
+            ['entity' => 'calendar.thuis', 'label' => 'Thuis', 'colour' => 'black'],
+            ['entity' => 'calendar.oma_en_opa', 'label' => 'Oma en opa', 'colour' => 'yellow'],
+        ])
+        ->and(config('frame.event_rules'))->toBe([
+            ['match' => '^PMD', 'hide' => true],
+            ['match' => '^Ouderschapsverlof', 'name' => 'Ouderschapsverlof'],
+            ['match' => 'poets', 'icon' => 'broom'],
+        ])
+        ->and(config('frame.birthdays'))->toBe([
+            ['name' => 'Oma', 'date' => '1950-01-20'],
+            ['name' => 'Nonkel Jan', 'date' => '02-18'],
+            ['name' => 'Schrikkel', 'date' => '02-29'],
+        ]);
+});
+
+it('accepts empty lists and keeps empty lists as the default', function () {
+    writeConfigFile("calendars: []\n");
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.calendars'))->toBe([])
+        ->and(config('frame.event_rules'))->toBe([])
+        ->and(config('frame.birthdays'))->toBe([]);
+});
+
+it('explains every broken list item with its position', function (string $yaml, string $error) {
+    writeConfigFile($yaml);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toContain($error);
+})->with([
+    'calendars without a list' => ['calendars:', 'calendars must be a list.'],
+    'calendars as a group' => ["calendars:\n  thuis: calendar.thuis", 'calendars must be a list.'],
+    'a calendar as a value' => ["calendars:\n  - calendar.thuis", 'Item 1 of calendars must hold keys: entity, label, colour.'],
+    'a typo in a calendar' => [
+        "calendars:\n  - entity: calendar.thuis\n    label: Thuis\n    color: black",
+        'Unknown key color in item 1 of calendars. Known keys: entity, label, colour. Did you mean colour?',
+    ],
+    'a calendar without an entity' => ["calendars:\n  - label: Thuis\n    colour: black", 'entity of item 1 in calendars needs a value.'],
+    'an entity that is not a calendar' => [
+        "calendars:\n  - entity: sensor.thuis\n    label: Thuis\n    colour: black",
+        'entity of item 1 in calendars must be a calendar entity id such as calendar.thuis, or a list of them, not "sensor.thuis".',
+    ],
+    'the same calendar twice' => [
+        "calendars:\n  - entity: calendar.thuis\n    label: Thuis\n    colour: black\n  - entity: calendar.thuis\n    label: Ook thuis\n    colour: red",
+        'The calendar entity calendar.thuis appears more than once in calendars.',
+    ],
+    'a colour the frame cannot draw' => [
+        "calendars:\n  - entity: calendar.thuis\n    label: Thuis\n    colour: purple",
+        'colour of item 1 in calendars must be one of black, blue, red, green, yellow, not "purple".',
+    ],
+    'a label as a number' => ["calendars:\n  - entity: calendar.thuis\n    label: 5\n    colour: black", 'label of item 1 in calendars must be text.'],
+    'a broken regular expression' => [
+        "event_rules:\n  - match: '(poets'\n    icon: broom",
+        'match of item 1 in event_rules is not a valid regular expression (missing closing parenthesis at offset 6).',
+    ],
+    'a rule without a pattern' => ["event_rules:\n  - hide: true", 'match of item 1 in event_rules needs a value.'],
+    'a rule that does nothing' => ["event_rules:\n  - match: poets", 'Item 1 of event_rules needs one of hide, name or icon.'],
+    'a rule that does two things' => ["event_rules:\n  - match: poets\n    hide: true\n    icon: broom", 'Item 1 of event_rules can only do one thing: hide, name or icon.'],
+    'a name and an icon' => ["event_rules:\n  - match: poets\n    name: Poets\n    icon: broom", 'Item 1 of event_rules can only do one thing: hide, name or icon.'],
+    'hide false' => ["event_rules:\n  - match: poets\n    hide: false", 'hide of item 1 in event_rules can only be true. Leave it out to keep the event.'],
+    'an icon the day cell cannot show' => [
+        "event_rules:\n  - match: poets\n    icon: bezem",
+        'icon of item 1 in event_rules must be one of broom, not "bezem".',
+    ],
+    'an empty short name' => ["event_rules:\n  - match: poets\n    name: ''", 'name of item 1 in event_rules needs a value.'],
+    'a birthday without a name' => ["birthdays:\n  - date: 01-20", 'name of item 1 in birthdays needs a value.'],
+    'a birthday in day month order' => [
+        "birthdays:\n  - name: Oma\n    date: 20-01-1950",
+        'date of item 1 in birthdays must be a date such as 1950-01-20, or 01-20 without the year.',
+    ],
+    'a birthday that does not exist' => ["birthdays:\n  - name: Oma\n    date: 02-30", 'date of item 1 in birthdays is not a real date: 02-30.'],
+    'a typo in a rule' => [
+        "event_rules:\n  - match: poets\n    icoon: broom",
+        'Unknown key icoon in item 1 of event_rules. Known keys: match, hide, name, icon, calendar. Did you mean icon?',
+    ],
+]);
+
+it('accepts a list of entities under one calendar and rules that name a calendar', function () {
+    writeConfigFile(<<<'YAML'
+calendars:
+  - entity: calendar.thuis
+    label: Thuis
+    colour: black
+  - entity:
+      - calendar.kind
+      - calendar.sportclub
+    label: Kind
+    colour: green
+event_rules:
+  - match: training
+    calendar: calendar.sportclub
+    name: Training
+  - match: '^Verlof'
+    calendar: Thuis
+    hide: true
+YAML);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.calendars.1.entity'))->toBe(['calendar.kind', 'calendar.sportclub'])
+        ->and(config('frame.event_rules.0.calendar'))->toBe('calendar.sportclub');
+});
+
+it('explains broken entity lists and calendar names', function (string $yaml, string $error) {
+    writeConfigFile($yaml);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toContain($error);
+})->with([
+    'an empty list of entities' => [
+        "calendars:\n  - entity: []\n    label: Kind\n    colour: green",
+        'entity of item 1 in calendars needs a value.',
+    ],
+    'a list with something else' => [
+        "calendars:\n  - entity:\n      - calendar.kind\n      - sensor.sport\n    label: Kind\n    colour: green",
+        'entity of item 1 in calendars must be a calendar entity id such as calendar.thuis, or a list of them, not "sensor.sport".',
+    ],
+    'an entity in two items' => [
+        "calendars:\n  - entity: calendar.kind\n    label: Kind\n    colour: green\n  - entity:\n      - calendar.sport\n      - calendar.kind\n    label: Sport\n    colour: red",
+        'The calendar entity calendar.kind appears more than once in calendars.',
+    ],
+    'an entity twice in one list' => [
+        "calendars:\n  - entity:\n      - calendar.kind\n      - calendar.kind\n    label: Kind\n    colour: green",
+        'The calendar entity calendar.kind appears more than once in calendars.',
+    ],
+    'the same label twice' => [
+        "calendars:\n  - entity: calendar.a\n    label: Kind\n    colour: green\n  - entity: calendar.b\n    label: Kind\n    colour: red",
+        'label of item 2 in calendars "Kind" appears twice.',
+    ],
+    'a label that looks like an entity id' => [
+        "calendars:\n  - entity: calendar.a\n    label: calendar.a\n    colour: green",
+        'label of item 1 in calendars may not start with calendar., so it never looks like an entity id.',
+    ],
+    'a rule for an unknown entity' => [
+        "calendars:\n  - entity: calendar.thuis\n    label: Thuis\n    colour: black\nevent_rules:\n  - match: x\n    calendar: calendar.weg\n    hide: true",
+        'calendar of item 1 in event_rules names "calendar.weg", which is not an entity id or a label under calendars.',
+    ],
+    'a rule for an unknown label' => [
+        "calendars:\n  - entity: calendar.thuis\n    label: Thuis\n    colour: black\nevent_rules:\n  - match: x\n    calendar: thuis\n    hide: true",
+        'calendar of item 1 in event_rules names "thuis", which is not an entity id or a label under calendars.',
+    ],
+    'a rule for a calendar without calendars' => [
+        "event_rules:\n  - match: x\n    calendar: Thuis\n    hide: true",
+        'calendar of item 1 in event_rules names "Thuis", which is not an entity id or a label under calendars.',
+    ],
+]);

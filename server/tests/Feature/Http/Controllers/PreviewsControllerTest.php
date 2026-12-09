@@ -1,6 +1,8 @@
 <?php
 
 use App\Frame\Scenarios\ScenarioRepository;
+use App\Models\Calendar;
+use App\Models\CalendarEvent;
 use App\Models\DeviceRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -101,4 +103,100 @@ it('says how to create a missing config.yaml', function () {
 
     $this->get(route('preview.index'))
         ->assertSee('There is no config.yaml in '.config('frame.data_path').'. Run `php artisan prepare-data-disk` to write the example.');
+});
+
+it('shows every calendar with its stored events, the last successful refresh and the last error', function () {
+    $this->travelTo(brussels('2026-12-08 15:20:00'));
+
+    config(['services.home_assistant' => ['url' => 'http://ha.test:8123', 'token' => 'secret-token', 'timeout' => 20]]);
+
+    writeConfigFile(<<<'YAML'
+calendars:
+  - entity: calendar.thuis
+    label: Thuis
+    colour: black
+  - entity: calendar.papa
+    label: Papa
+    colour: blue
+  - entity: calendar.nieuw
+    label: Nieuw
+    colour: yellow
+YAML);
+
+    $thuis = Calendar::query()->create([
+        'entity_id' => 'calendar.thuis',
+        'refreshed_at' => brussels('2026-12-08 15:15')->utc(),
+        'refreshed_from' => brussels('2026-11-30')->utc(),
+        'refreshed_until' => brussels('2027-06-07')->utc(),
+    ]);
+
+    foreach (['een', 'twee'] as $key) {
+        CalendarEvent::query()->create(['calendar_id' => $thuis->id, 'key' => $key, 'title' => $key, 'all_day' => true, 'starts_on' => '2026-12-10', 'ends_on' => '2026-12-11']);
+    }
+
+    Calendar::query()->create([
+        'entity_id' => 'calendar.papa',
+        'refreshed_at' => brussels('2026-12-08 14:00')->utc(),
+        'refreshed_from' => brussels('2026-11-30')->utc(),
+        'refreshed_until' => brussels('2027-06-07')->utc(),
+        'failed_at' => brussels('2026-12-08 15:15')->utc(),
+        'error' => 'Home Assistant at http://ha.test:8123 cannot be reached: timed out',
+    ]);
+
+    $this->get(route('preview.index'))
+        ->assertOk()
+        ->assertSeeInOrder(['<code>http://ha.test:8123</code>,', 'token set.'], false)
+        ->assertDontSee('secret-token')
+        ->assertSeeInOrder(['Thuis', 'calendar.thuis', '2', 'Tue 8 Dec 2026 15:15 (5 minutes ago), 30 Nov 2026 to 7 Jun 2027', 'None'])
+        ->assertSeeInOrder(['Papa', 'calendar.papa', '0', 'Tue 8 Dec 2026 14:00', '<td class="bad">Tue 8 Dec 2026 15:15: Home Assistant at http://ha.test:8123 cannot be reached: timed out</td>'], false)
+        ->assertSeeInOrder(['Nieuw', '(yellow)', 'calendar.nieuw', '0', '<td class="bad">Never</td>'], false);
+});
+
+it('shows an error that a later refresh solved without marking it', function () {
+    writeConfigFile("calendars:\n  - entity: calendar.thuis\n    label: Thuis\n    colour: black\n");
+
+    Calendar::query()->create([
+        'entity_id' => 'calendar.thuis',
+        'refreshed_at' => now(),
+        'refreshed_from' => now()->subWeek(),
+        'refreshed_until' => now()->addWeeks(26),
+        'failed_at' => now()->subHour(),
+        'error' => 'Home Assistant answered HTTP 500 for /api/calendars/calendar.thuis.',
+    ]);
+
+    $this->get(route('preview.index'))
+        ->assertSee('Home Assistant answered HTTP 500 for /api/calendars/calendar.thuis.')
+        ->assertDontSee('<td class="bad">', false);
+});
+
+it('says when no calendars are configured or Home Assistant is not set up', function () {
+    config(['services.home_assistant' => ['url' => null, 'token' => null, 'timeout' => 20]]);
+
+    writeConfigFile('');
+
+    $this->get(route('preview.index'))
+        ->assertSee('HOME_ASSISTANT_URL is not set.')
+        ->assertSee('HOME_ASSISTANT_TOKEN is not set.')
+        ->assertSee('config.yaml lists no calendars.');
+});
+
+it('shows one row per entity, labelled with its legend entry', function () {
+    writeConfigFile(<<<'YAML'
+calendars:
+  - entity:
+      - calendar.kind
+      - calendar.sportclub
+    label: Kind
+    colour: green
+YAML);
+
+    Calendar::query()->create([
+        'entity_id' => 'calendar.sportclub',
+        'failed_at' => now(),
+        'error' => 'Home Assistant does not know the calendar calendar.sportclub (HTTP 400).',
+    ]);
+
+    $this->get(route('preview.index'))
+        ->assertSeeInOrder(['Kind', '(green)', 'calendar.kind', '<td class="bad">Never</td>', 'None'], false)
+        ->assertSeeInOrder(['Kind', '(green)', 'calendar.sportclub', '<td class="bad">Never</td>', '<td class="bad">'], false);
 });

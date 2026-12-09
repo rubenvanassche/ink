@@ -31,3 +31,55 @@ battery:
 # not used for this many weeks.
 storage:
   keep_weeks: 4
+
+# The calendars on the frame, from Home Assistant. `entity` is the calendar entity id in
+# Home Assistant (`php artisan list-home-assistant-calendars` lists them), or a list of entity
+# ids that share one legend entry. `label` is the name in the footer legend and `colour` the
+# ink: black, blue, red, green or yellow (yellow is drawn with a black edge). Two calendars
+# may share an ink. The order here is the order of the legend; when the same event is in two
+# calendars, the one higher up gives it its colour.
+calendars:
+  - entity: calendar.thuis
+    label: Thuis
+    colour: black
+  - entity: calendar.papa
+    label: Papa
+    colour: blue
+  - entity: calendar.mama
+    label: Mama
+    colour: red
+  - entity:
+      - calendar.kind
+      - calendar.sportclub
+    label: Kind
+    colour: green
+  - entity: calendar.oma_en_opa
+    label: Oma en opa
+    colour: yellow
+
+# Rules on event titles. `match` is a regular expression; it ignores case unless the pattern
+# starts with (?-i). Each rule does one thing: `hide: true` hides the event, `name` shows a
+# short name, `icon: broom` shows the broom in the day cell instead of the event. The first
+# rule that matches wins. `calendar` limits a rule to one calendar: an entity id, or a label
+# from the list above for all of its entities.
+#
+# After the rules, the same title (ignoring case) on the same day shows once, and all day
+# events with the same title on days that follow each other become one bar.
+event_rules:
+  - match: '^(PMD|Papier)'
+    hide: true
+  - match: '^Ouderschapsverlof'
+    name: Ouderschapsverlof
+  - match: 'poets'
+    icon: broom
+  - match: '^Training'
+    calendar: calendar.sportclub
+    name: Training
+
+# Birthdays, shown with the small cake on the day. `date` is the birth date (1950-01-20),
+# or only the month and day (01-20).
+birthdays:
+  - name: Oma
+    date: 1950-01-20
+  - name: Nonkel Jan
+    date: 02-18

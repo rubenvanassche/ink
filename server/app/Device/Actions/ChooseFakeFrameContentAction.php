@@ -8,10 +8,11 @@ use App\Frame\Scenarios\ScenarioRepository;
 use Carbon\CarbonImmutable;
 
 /*
- * The only place that decides what a device frame shows while all data is fake. Every hour
- * moves one step through the scenarios and the sample photos, so consecutive frames differ.
+ * The only place that decides the fake parts of a device frame: the photo and the widgets
+ * (GatherFrameDataAction takes the rest from real data). Every hour moves one step through the
+ * scenarios, whose widgets it borrows, and the sample photos, so consecutive frames differ.
  * A button press keeps the scenario of its hour and shows another photo than the slot frame
- * of that hour. Milestones 4 to 8 replace this with real data.
+ * of that hour. Milestones 6 and 8 replace this with real data.
  */
 class ChooseFakeFrameContentAction
 {

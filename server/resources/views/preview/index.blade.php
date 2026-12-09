@@ -3,7 +3,7 @@
         table.status { border-collapse: collapse; background: #F4F2ED; max-width: 1200px; }
         table.status th, table.status td { padding: 5px 12px; border-bottom: 1px solid #D6D1C6; text-align: left; vertical-align: top; }
         table.status th { white-space: nowrap; }
-        table.status td.bad { color: #9B1C1C; font-weight: 700; }
+        table.status td.bad, .bad-text { color: #9B1C1C; font-weight: 700; }
     </style>
     <h1>Familieframe preview</h1>
     <p class="muted">The frames with fake data, the design pages and the state of this server.</p>
@@ -55,6 +55,45 @@
         </tr>
     </table>
 
+    <h2>Calendars</h2>
+    <p class="muted">
+        Home Assistant: @if(blank($homeAssistantUrl))<b class="bad-text">HOME_ASSISTANT_URL is not set.</b>@else<code>{{ $homeAssistantUrl }}</code>,@endif
+        @if($homeAssistantToken)token set.@else<b class="bad-text">HOME_ASSISTANT_TOKEN is not set.</b>@endif
+        The scheduler refreshes every 15 minutes. See any week on the <a href="{{ route('preview.timeTravel.show') }}">time travel page</a>.
+    </p>
+    @if($calendars === null)
+        <p class="note">The database is not ready, so the calendars cannot be shown. Run <code>php artisan prepare-data-disk</code>.</p>
+    @elseif($calendars === [])
+        <p class="note">config.yaml lists no calendars. Add them under <code>calendars:</code>, as in the example.</p>
+    @else
+        <table class="status calendars">
+            <tr>
+                <th>Calendar</th>
+                <th>Entity</th>
+                <th>Stored events</th>
+                <th>Last successful refresh</th>
+                <th>Last error</th>
+            </tr>
+            @foreach($calendars as $calendar)
+                <tr>
+                    <td>{{ $calendar->label }} <span class="muted">({{ $calendar->colour }})</span></td>
+                    <td><code>{{ $calendar->entity }}</code></td>
+                    <td>{{ $calendar->events }}</td>
+                    @if($calendar->refreshedAt === null)
+                        <td class="bad">Never</td>
+                    @else
+                        <td>{{ $calendar->refreshedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $calendar->refreshedAt->locale('en')->diffForHumans() }}), {{ $calendar->refreshedFrom->setTimezone($timezone)->format('j M Y') }} to {{ $calendar->refreshedUntil->setTimezone($timezone)->format('j M Y') }}</td>
+                    @endif
+                    @if($calendar->error === null)
+                        <td>None</td>
+                    @else
+                        <td @class(['bad' => $calendar->isFailing()])>{{ $calendar->failedAt->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $calendar->error }}</td>
+                    @endif
+                </tr>
+            @endforeach
+        </table>
+    @endif
+
     <h2>Frames</h2>
     <ul>
         @foreach($slugs as $slug)
@@ -64,6 +103,7 @@
 
     <h2>Other pages</h2>
     <ul>
+        <li><a href="{{ route('preview.timeTravel.show') }}">Time travel</a>: the frame for any date and hour, with the real calendar.</li>
         <li><a href="{{ route('preview.options.index') }}">Ink options</a>: every choice of the ink theme, rendered through the real pipeline.</li>
         <li><a href="{{ route('preview.catalogue.show') }}">Catalogue</a>: every date card and widget, in screen colours and in inks.</li>
         <li><a href="{{ route('preview.colourChart.show') }}">Colour chart</a>: the six inks, mixes of two inks and the named mixed colours, as a full frame.</li>

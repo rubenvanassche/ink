@@ -44,7 +44,7 @@ calendars, weather, Home Assistant, photos
 | Precedence by group | A priority number per card | The groups left out the fun cards and the Christmas steps. |
 | Birthdays as a calendar | A list in `config.yaml` | The frame shows names like "Oma", which no calendar or contact list holds. |
 | Garbage shown on Monday | The day before the collection day that Home Assistant reports | A moved collection after a public holiday then works too. |
-| Calendar feeds as ICS links | CalDAV with an app-specific password, public ICS links as fallback | Shared calendars work and nothing becomes public. |
+| Calendar feeds as ICS links | The calendar entities of Home Assistant, read over its REST API (milestone 4). This replaces the earlier plan of CalDAV with an app-specific password and ICS links as fallback | One integration and one token instead of two. Home Assistant already handles iCloud, the shared calendars and repeating events. The cost: the calendar depends on Home Assistant, we get no calendar colours (they are set in `config.yaml`), and we only get what its API returns. |
 | Firmware starter | Rewritten in milestone 2 (section 13) | It compiles, but it sends only four of the headers, sleeps other times after a failure and reads the battery without switching the divider on. |
 
 ## 3. Repository layout
@@ -139,22 +139,34 @@ Both protocols write to the same device log, with a `protocol` and an `endpoint`
 * `power` wakes are served like timer wakes.
 * A request whose `X-Battery-Mv` is below the battery cutoff (and at or above the plausible minimum, section 14) gets `X-Sleep-Seconds: 86400`, the longest sleep the firmware accepts, on every answer (`200`, `304` and `503`) and whatever the wake reason. Below the cutoff the device still connects on every wake without painting, so this keeps a nearly empty battery from spending its charge on hourly Wi-Fi connects. The server decides from the voltage of the request itself, so the first wake below the cutoff already sleeps 24 hours and the first wake after charging follows the schedule again. A missing or malformed voltage means the normal schedule. The rest of the answer stays the same.
 
-Until real data arrives (milestones 4 to 8), `App\Device\Actions\ChooseFakeFrameContentAction` is the only place that decides what a frame shows. Every hour moves one step through the six scenarios and the sample photos, so consecutive frames differ and the ETag changes. A button press keeps the scenario of its hour and picks another photo. The footer always shows the moment of the slot or of the button press.
+`App\Frame\Actions\GatherFrameDataAction` is the one place that mixes real and fake data. Since milestone 4 the calendar, the legend, the footer and a plain date card are real. Until milestones 6 and 8, `App\Device\Actions\ChooseFakeFrameContentAction` decides the photo and the widgets: every hour moves one step through the six scenarios (whose widgets it borrows) and the sample photos, so consecutive frames differ and the ETag changes. A button press keeps the scenario of its hour and picks another photo. The footer always shows the moment of the slot or of the button press.
 
 ## 6. Rendering pipeline
 
 1. **Snapshot.** The server collects all input for one frame (events, weather, widget values, chosen photo, date card) into one data object and stores it as JSON. Rendering reads only the snapshot. This makes every frame repeatable and makes replay possible.
 2. **Interface layer.** Browsershot asks a separate Chrome container to render the Blade view at 1200 by 1600 with a transparent background. Chrome loads the page and the fonts from the application over the compose network. Chrome is needed because the design relies on grid layout, `clip-path` and variable fonts.
 3. **Snap to inks.** Every pixel of the interface layer goes to the nearest ink without dithering. Half transparent edge pixels become fully visible or fully transparent. Text edges lose their smoothing, which is correct for this panel.
-4. **Photo layer.** Imagick decodes and crops the photo (section 9). The server raises contrast and saturation, then dithers with Floyd Steinberg error diffusion. Colour distances are measured in Oklab, a colour space that matches how the eye sees differences.
+4. **Photo layer.** The photo is decoded and cover cropped (section 9), then every colour gets a target colour the inks can mix and the photo is dithered to one ink per pixel. See "Photo dithering" below.
 5. **Combine and pack.** The interface layer goes on top of the photo layer. The result is packed to 4 bits per pixel and hashed for the ETag.
-6. **Store.** The data disk gets the packed frame, a PNG in simulated ink colours, a PNG in screen colours and the snapshot. Device frames (milestone 2) store only `frame.bin`, `ink-adapted.png` for the device log, the intermediate `interface.png` and `render.json`, in a folder per local day: `frames/device/2026-12-04/1500/` for a slot and `frames/device/2026-12-04/153112-button/` for a button press. Cleanup can remove old frames a whole day folder at a time.
+6. **Store.** The data disk gets the packed frame, a PNG in simulated ink colours, a PNG in screen colours and the snapshot. Device frames (milestone 2) store only `frame.bin`, `ink-adapted.png` for the device log, the intermediate `interface.png`, `render.json` and (since milestone 4) `snapshot.json`, the data Chrome rendered through `/snapshots/<folder>`, in a folder per local day: `frames/device/2026-12-04/1500/` for a slot and `frames/device/2026-12-04/153112-button/` for a button press. Cleanup can remove old frames a whole day folder at a time.
 
 The dithering is written in plain PHP. A frame may take a few seconds because it is rendered ahead of time.
 
 The catalogue page has no fixed height. Chrome takes a full page screenshot of it, and the preview sizes its viewer from the rendered picture, so new cards and widgets never fall off the bottom. For that screenshot Chrome first makes its window as tall as the page: the mix tiles are fixed backgrounds, so they sit on whole pixels from the page origin, and Chrome does not paint fixed backgrounds below the window.
 
 Three things keep rendering fast. The dithered photo layer is cached on the frames disk (`photo-cache/`), keyed by a hash of the photo contents, the target size, the palette and dither settings and the dither code, so only a changed input dithers again. A caller asks only for the files it needs: the device endpoint needs only `frame.bin` and the adapted ink picture for the device log, the options page only the adapted ink pictures, and skipping the screen render saves a Chrome call. `php artisan render-frames` renders 6 items at the same time, each in its own process. When several renders share Chrome, a transparent screenshot now and then comes back with a white background, so the server takes a transparent screenshot again when it has no transparent pixel.
+
+### Photo dithering
+
+`DitherPhotoAction` works in plain PHP and is deterministic. The settings live in `config/inks.php` under `dither`.
+
+1. **Tone.** Oklab lightness goes through a gentle S curve (`contrast`) and a mid tone lift (`midtone_lift`, the lightness added at 2/3, less towards black and white). The lift exists for skin: medium skin at the photo's own lightness can only be mixed with dark dots (black, or green as the palette's only mid grey). Lifted, white, red and yellow ink mix it. Colours that already use most of the chroma the inks reach at their hue (`lift_full_below_cusp_share`, `lift_none_above_cusp_share`) are not lifted, because a lighter red or green is only a paler one.
+2. **Gamut.** Chroma is scaled by `saturation` and added to the panel's own grey (black and white ink, slightly blue). When the inks cannot mix the result, it moves in a straight line at constant hue towards a grey at the lightness of the cusp, the most colourful mix at that hue. The cusp is searched on the real gamut once per degree of hue. Mixes of yellow and green ink are much darker than both inks, so the cusp of yellow green lies near the lightness of the green ink; an estimate between the two inks put it far too light and turned light greens grey.
+3. **Target table.** Tone and gamut are computed on a 33 by 33 by 33 grid of sRGB colours and interpolated in between.
+4. **Ink set.** Per grid point, `OpposedInkRule` leaves out every coloured ink whose hue lies more than `opposite_hue_angle` from the target's hue, when the other inks can still mix the target. Without it skin was half red and half green dots (they cancel into a muddy brown, which reads as grain) and meadows had red dots. Black and white always stay; near greys (`opposed_ink_minimum_chroma`) may use every ink.
+5. **Error diffusion.** Serpentine Stucki in linear light relative to the white ink. Each pixel takes the nearest ink of its ink set in Oklab (`chroma_weight`), and the error goes to the neighbours. The target plus the carried error stays within the range of the inks. Letting it run further mixes flat dark greens more exactly from green, black and yellow, but puts the black dots in rows across smooth backgrounds.
+
+Limits of the panel that tuning cannot fix: the green ink is a grey green (Oklab chroma 0.06), so greens stay muted unless their hue moves to yellow, which we do not do. Skin is a mix of red, yellow and white dots and looks redder up close than from a distance.
 
 ### Text on the coarse grid
 
@@ -196,7 +208,7 @@ Dark red, dark blue and dark green of the calendars map directly to the red, blu
 
 | Data | Source | Refresh | When the source fails |
 |---|---|---|---|
-| Calendars | iCloud over CalDAV from Ruben's account, with an app-specific password. Shared calendars are read through the same account **(unverified)**. Fallback: public ICS links. | Every 15 minutes | Keep the last good copy |
+| Calendars | The calendar entities of Home Assistant (which reads iCloud and the shared calendars), over its REST API with a long lived access token. Checked against Home Assistant 2026.12.1. | Every 15 minutes | Keep the last good copy, show the error on the preview index |
 | Public holidays | `spatie/holidays` for Belgium | Calculated | Not applicable |
 | Birthdays | List in `config.yaml` | On config change | Not applicable |
 | Forecast, wind, UV index | Open-Meteo | Before each render | Use the copy while it is under 3 hours old, then show empty values |
@@ -208,18 +220,27 @@ Dark red, dark blue and dark green of the calendars map directly to the red, blu
 | Garbage collection | Home Assistant | Daily | Widget disappears |
 | Photos | `photos/` on the data disk | Scanned daily | Keep the known list |
 
-* Events are stored in SQLite. `sabre/vobject` expands repeating events, including exceptions and time zones.
-* The source type is set per calendar in `config.yaml`, so CalDAV and ICS links can exist side by side.
-* The server reads Home Assistant through its API with a long-lived access token. The entity names are looked up in the Home Assistant milestone.
+* The server reads Home Assistant through its REST API with a long lived access token. `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_TOKEN` are environment variables, read in `config/services.php`; they are never in `config.yaml`. `App\HomeAssistant\HomeAssistantClient` holds the connection (timeouts, one try per request, clear errors for an address that cannot be reached, a refused token and an unknown entity), so groceries, garbage and notifications reuse it in milestone 7. `App\HomeAssistant\HomeAssistantCalendars` holds every assumption about the calendar endpoints: `GET /api/calendars` lists the entities, `GET /api/calendars/<entity>?start=&end=` gives the events that overlap a range, repeating events already expanded, with `start` and `end` as `dateTime` or as `date` (the end date of an all day event is the day after its last day). Checked against Home Assistant 2026.12.1: timed events come with the offset of the Home Assistant time zone; every key is present and null when unknown; an occurrence of a repeating event shares the `uid` of its series and has a `recurrence_id` (`rrule` stays null); integrations other than CalDAV may send no `uid` and events that end when they start; an unknown entity gives HTTP 400 with an empty body; a range of 27 weeks is answered in full, in up to about 6 seconds for a busy calendar, so a request may take 30 seconds (`HOME_ASSISTANT_TIMEOUT`).
+* `php artisan list-home-assistant-calendars` lists the calendar entities with their names, to copy into `config.yaml`.
+* `config.yaml` lists the calendars (entity, legend label, ink), so the legend and the colours come from there. An item may give one entity or a list of entities: they share its label, ink and legend entry (one entry in the legend). An entity may appear only once in the whole list, labels are unique and may not start with `calendar.`. Two items may share an ink. The refresh, the status block (one row per entity, labelled with its legend entry) and `list-home-assistant-calendars` (the legend entry an entity feeds) work per entity.
+* `php artisan refresh-calendars` runs every 15 minutes. It asks each calendar for the range from the Monday of last week to 26 weeks after the Monday of this week. Six weeks are on the frame; the week before keeps last week right for a while, and the rest lets the time travel page show the six weeks of any moment in the next 20 weeks.
+* Events are stored in SQLite (`calendars`, `calendar_events`). An all day event keeps its dates without a time zone, a timed event its two moments in UTC. A refresh deletes the stored events of that calendar that touch the range and inserts the new answer, both in one transaction, so a reader never sees an empty calendar. An event is identified by its `uid` (or its title when there is none), its `recurrence_id`, its start and its end: the same event twice in one answer is stored once, every occurrence of a repeating event apart. Events before the range stay as they were last stored.
+* When Home Assistant fails, the stored events stay and the calendar keeps the time and the message of the error. The preview index shows per calendar the stored events, the last successful refresh and the last error (in red while it is newer than the last success).
+* Public holidays come from `spatie/holidays` for Belgium, the ten official ones, as bold lines without a stripe. Three names are shortened as in the design: "Dag vd Arbeid", "Nat. feestdag" and "Hemelvaart". Days such as "2e kerstdag" or "Driekoningen" in the design came from a calendar; add such a calendar to show them.
+* Birthdays come from `config.yaml` (`name`, `date` as `1950-01-20` or `01-20`) and show with the small cake next to the day number, several names joined with a comma. A birthday on 29 February shows on 28 February in other years.
 * Open-Meteo is the only forecast source at the start. Buienradar is used for the rain widget only.
 
 ### Event rules
 
-`config.yaml` holds a list of rules that match event titles by regular expression. Each rule can do one of three things:
+`config.yaml` holds a list of rules (`event_rules`) that match event titles by regular expression. Each rule can do one of three things:
 
-* hide the event (garbage collection, which is a widget),
-* give it a short name ("Ouderschapsverlof"),
-* turn it into an icon in the day cell ("poets" becomes the broom).
+* hide the event (garbage collection, which is a widget): `hide: true`,
+* give it a short name ("Ouderschapsverlof"): `name: ...`,
+* turn it into an icon in the day cell ("poets" becomes the broom): `icon: broom`. The broom is the only icon the day cell can show.
+
+A rule with `calendar` applies only to the events of that calendar: an entity id (it starts with `calendar.`) for that entity, or a label of `calendars` for all of its entities. A name that is not under `calendars` is a config error. Rules without it apply to every calendar.
+
+The rules apply in order and the first match wins. A pattern matches anywhere in the title and ignores case, unless it starts with `(?-i)`. A pattern that does not compile is a config error with the reason from PCRE. The rules apply when the frame is built, not when events are stored, so a changed rule shows on the next render. They do not apply to public holidays.
 
 ### Calendar layout rules
 
@@ -227,6 +248,14 @@ Dark red, dark blue and dark green of the calendars map directly to the red, blu
 * A day shows at most three lines. With more events it shows two events and "+2".
 * All-day events of several days run as one bar across the days, in two bar tracks.
 * School holidays are normal events in a family calendar.
+* A day has room for three lines, and a bar or an empty bar track counts as a line. When the lines do not fit, the day shows one line less and "+N", the number of lines it does not show.
+* Bars get their track per week row: the bar that starts first gets the first track, then the longest. A bar that crosses a row boundary keeps flat ends there, continues on the next row and repeats its label at the start of that row. When a bar in the second track continues after the first track ends, the first track stays empty, so the bar keeps its line. A third bar that overlaps two others on a row becomes an ordinary line on each of its days in that row.
+* All other entries are lines: holidays first, then all day events, then timed events by start time, ties in the calendar order of `config.yaml`. A timed event shows on every day it touches; one that ends at midnight does not touch the next day.
+* Days are local days in the timezone of the schedule, so the clock changes and the turn of the year need no special handling. Titles are never shortened in PHP; the stylesheet cuts them with an ellipsis. Emoji are left out of titles (after the event rules), because the frame fonts cannot draw them; a title that is only emoji keeps them.
+* The same event is shown once. Two entries are the same event when their titles match after the event rules and the removal of emoji, trimmed and without regard to case. Hidden events never count; holidays and icons stay as they are. For one title the entries are taken in this order: all day before timed, longer before shorter, then the legend order of `config.yaml`, then the start. An entry is left out when every day it touches is already covered by an entry taken before it. So the same title twice on one day shows once in the colour of the calendar that comes first in `config.yaml`, an all day event covers a timed one with the same title on its day, and a bar covers a one day event with the same title inside it.
+* After that, all day events of one legend entry with the same title on days that directly follow each other (or overlap) join into one entry, which is drawn as one bar. Leave entered day by day becomes one bar this way. A day in between, a weekend included, gives two bars. Deduplication runs first, so the same days in two calendars also join into one bar. A joined bar is like any other bar: tracks, week rows and the third bar rule apply.
+* A bar label may run over every day of the bar in its week row, and is cut with an ellipsis only at the end of the bar in that row. A bar that continues on the next row repeats its label there, as the design does. The label is fixed positioned, so the day cells that clip their content do not cut it, and it sits above the cells it runs over; the solid bar keeps the weekend dot pattern away from the text.
+* `App\Calendar\Actions\LayOutCalendarAction` holds the layout rules, `CombineCalendarEntriesAction` the deduplication and the joining, and `BuildCalendarAction` feeds them the stored events, the holidays and the birthdays.
 * Six weeks stay, starting on the Monday of the current week. The frame is read from close by. A five week variant is only built if the real panel shows that the text is too small.
 
 ## 8. The data disk and `config.yaml`
@@ -246,8 +275,9 @@ Passwords and tokens are not in `config.yaml`. They go in the environment of the
 ### Loading and checking `config.yaml`
 
 * PHP starts fresh for every request and every command. A global middleware and a listener on the start of every command read the file each time, so an edit on the NAS applies to the next request and to the next run of the scheduler, without a restart. The file is small, so reading it costs about a millisecond.
-* Milestone 3 knows `timezone`, `schedule.first_hour`, `schedule.last_hour`, `schedule.interval_minutes`, `battery.cutoff_mv`, `battery.plausible_min_mv` and `storage.keep_weeks`. Every key is optional: a key that is left out keeps its built in default from `config/frame.php`.
+* Milestone 3 knows `timezone`, `schedule.first_hour`, `schedule.last_hour`, `schedule.interval_minutes`, `battery.cutoff_mv`, `battery.plausible_min_mv` and `storage.keep_weeks`. Milestone 4 adds three lists: `calendars` (each with `entity` (one id or a list), `label` and `colour`), `event_rules` (`match` plus one of `hide`, `name` or `icon`, and optionally `calendar`) and `birthdays` (`name` and `date`). Every key is optional: a key that is left out keeps its built in default from `config/frame.php` (an empty list for the lists).
 * `App\DataDisk\ConfigFileSchema` lists every key with the configuration value it fills and its rules (Laravel validation rules). A new key needs a line there, a default in `config/frame.php` and a line in the example.
+* A list item is checked key by key, and a message names its position ("colour of item 2 in calendars"). A calendar needs an entity id that starts with `calendar.`, appears once and has an ink the frame can draw: `black`, `blue`, `red`, `green` or `yellow` (the design's purple, drawn yellow with a black edge). An unknown key inside an item is an error with a suggestion, like at the top level. An unquoted date in YAML is read as the text in the file.
 * The checks: whole numbers must be whole numbers (`"7"` in quotes is text), hours between 0 and 23, `last_hour` later than `first_hour`, an interval between 5 and 1440 minutes, a real timezone, the plausible minimum lower than the cutoff, between 1 and 52 weeks of storage. A key the schema does not know is an error, with the known keys of its group and the nearest match ("Did you mean first_hour?"), so a typo is never ignored. A file that is not YAML gives the parser error with its line. All errors are shown together.
 * A valid file becomes the active configuration and is copied to `config.last-valid.yaml` when it differs from the copy.
 * When the file has an error or is missing, the server uses `config.last-valid.yaml` and every preview page shows a red banner with the errors and the time of that version. When there never was a valid version (or the copy no longer passes the checks after an update), the built in defaults apply and the banner says so.
@@ -266,7 +296,7 @@ It keeps the preview renders of the scenarios, the catalogue and the other desig
 
 ### Status
 
-The preview index shows the state of the deployment: the version (`FAMILIEFRAME_VERSION`, set by the image to the commit; "development" without it), the data folder, whether `config.yaml` is valid, the active schedule and timezone, the battery cutoff, the number of stored device frames, the size of the frames folder and the time of the last device request. A database without tables shows as an error in that block instead of breaking the page.
+The preview index shows the state of the deployment: the version (`FAMILIEFRAME_VERSION`, set by the image to the commit; "development" without it), the data folder, whether `config.yaml` is valid, the active schedule and timezone, the battery cutoff, the number of stored device frames, the size of the frames folder and the time of the last device request. A database without tables shows as an error in that block instead of breaking the page. Below it, the calendars block shows whether `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_TOKEN` are set (never the token) and per calendar of `config.yaml` the stored events, the last successful refresh with its range and the last error.
 
 ## 9. Photos
 
@@ -360,7 +390,7 @@ Rain has three cards, chosen by the amount forecast for the day (start values): 
 ## 12. Preview and testing without hardware
 
 * **Frame page.** Shows a frame in screen colours and in simulated ink colours, next to the design image where one exists.
-* **Time travel page.** Pick a date and an hour and see the frame. For the past, the stored snapshot is replayed, so the page shows exactly what the panel showed. For the future, the calendar is real and sources without data show empty values.
+* **Time travel page.** Pick a date and an hour and see the frame (`/preview/time-travel`). For the past, the stored snapshot is replayed, so the page shows exactly what the panel showed (milestone 6). For the future, the calendar is real and sources without data show empty values. Since milestone 4 the page shows the calendar of that moment from the stored events, the holidays and the birthdays, with a plain date card and the fake photo and widgets. It never asks Home Assistant: when the six weeks run past the stored range, or start before the range of the last refresh, the page says so above the frame. Each render keeps its data in `snapshot.json` next to it and is reused while that data stays the same.
 * **Year page.** Shows the date card for every day of a year.
 * **Scenarios.** Named sets of fake data. The six design frames are the first six. Others cover heavy rain, heat, a warning, a low battery and a short grocery list.
 * **Device log and battery page.** Requests, errors, voltage, awake time and predicted days left. The log page (`/preview/device-log`) exists since milestone 2. It lists every request newest first, marks rows that need attention in red (a `503`, a failed previous wake, a previous wake below the battery cutoff, a brownout reset, failed wakes above zero), says why a sleep is 24 hours (with the voltage of that request) or one hour and links to the picture of the frame served. The battery page comes in milestone 10.
@@ -468,7 +498,7 @@ The voltages are set in `config.yaml` and in the firmware after the battery is c
 | Starting palette values | Milestone 1, corrected in milestone 9 |
 | The firmware compiles against the real library | Done in milestone 2: both programs compile with the pinned versions |
 | Chrome runs well on the NAS | Milestone 3 |
-| CalDAV shows the shared calendars | Milestone 4 |
+| The answers of Home Assistant's calendar API (all day, timed and repeating events, time zones, an unknown entity, a wide range) and the shared iCloud calendars in Home Assistant | Done in milestone 4, against Home Assistant 2026.12.1 (section 7) |
 | Buienradar endpoint, MeteoAlarm feed | Milestone 6 |
 | Home Assistant entities for Bring! and garbage | Milestone 7 |
 | MediaPipe runs in headless Chrome | Milestone 8 |
