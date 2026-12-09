@@ -5,6 +5,7 @@ namespace App\Device;
 use App\Frame\Data\FrameData;
 use App\Frame\Rendering\RenderedFrame;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 
 /*
@@ -22,10 +23,8 @@ class DeviceFrames
         $local = $moment->setTimezone(config('frame.schedule.timezone'));
 
         foreach ([$local, $local->subDay()] as $day) {
-            $frame = collect(Storage::disk('frames')->directories("device/{$day->format('Y-m-d')}"))
-                ->mapWithKeys(fn (string $directory) => [$directory => $this->startsAt($day, basename($directory))])
-                ->filter(fn (?CarbonImmutable $start) => $start !== null && ($before ? $start->lessThan($local) : $start->lessThanOrEqualTo($local)))
-                ->sort()
+            $frame = $this->startingOn($day)
+                ->filter(fn (CarbonImmutable $start) => $before ? $start->lessThan($local) : $start->lessThanOrEqualTo($local))
                 ->keys()
                 ->map(fn (string $directory) => new RenderedFrame($directory))
                 ->filter(fn (RenderedFrame $frame) => $frame->has('snapshot.json'))
@@ -45,6 +44,22 @@ class DeviceFrames
     public function previousSnapshot(CarbonImmutable $moment): ?FrameData
     {
         return $this->shownAt($moment, before: true)?->snapshot();
+    }
+
+    /**
+     * The device frames stored for the local day of `$day`, by the moment each one starts,
+     * earliest first.
+     *
+     * @return Collection<string, CarbonImmutable>
+     */
+    public function startingOn(CarbonImmutable $day): Collection
+    {
+        $local = $day->setTimezone(config('frame.schedule.timezone'))->startOfDay();
+
+        return collect(Storage::disk('frames')->directories("device/{$local->format('Y-m-d')}"))
+            ->mapWithKeys(fn (string $directory) => [$directory => $this->startsAt($local, basename($directory))])
+            ->filter()
+            ->sort();
     }
 
     protected function startsAt(CarbonImmutable $day, string $name): ?CarbonImmutable

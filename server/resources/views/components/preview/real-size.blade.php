@@ -394,6 +394,7 @@ document.addEventListener('DOMContentLoaded', () => {
         zoomWarning.hidden = ! (real && zoomLooksWrong());
         status.textContent = `${current.label} (${(current.cssPixelsPerMm * 25.4).toFixed(1)} CSS pixels per inch).`;
         status.classList.toggle('uncalibrated', ! current.calibrated);
+        status.hidden = ! real;
         slider.value = current.cssPixelsPerMm * settings.cardWidthMm;
         card.style.width = `${current.cssPixelsPerMm * settings.cardWidthMm}px`;
         card.style.height = `${current.cssPixelsPerMm * settings.cardHeightMm}px`;

@@ -4,69 +4,94 @@ namespace App\Http\Controllers;
 
 use App\Calendar\Actions\GatherCalendarStatusAction;
 use App\Calendar\CalendarStatus;
-use App\Device\DeviceFrames;
-use App\Frame\Actions\GatherFrameDataAction;
-use App\Frame\Actions\RenderFrameAction;
-use App\Frame\Rendering\RenderedFrame;
+use App\Frame\Data\Enums\Layer;
+use App\Frame\Data\Enums\Theme;
+use App\Frame\Data\RenderSettingsData;
 use App\Frame\Rendering\RenderOutput;
+use App\Http\Requests\TimeTravelRequest;
+use App\Preview\TimeTravel\AdaptInkColoursAction;
+use App\Preview\TimeTravel\ExplainDateCardAction;
+use App\Preview\TimeTravel\ExplainWidgetsAction;
+use App\Preview\TimeTravel\GatherTimeTravelFrameAction;
+use App\Preview\TimeTravel\TimelineMoment;
+use App\Preview\TimeTravel\TimeTravelFrame;
+use App\Preview\TimeTravel\TimeTravelTimeline;
+use App\Preview\TimeTravel\WidgetVerdict;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /*
- * The frame for any date and hour. For a moment in the past that a device frame covered, it
- * replays the snapshot of that frame, so it shows exactly what the panel showed; a moment
- * after now only replays the frame of exactly that slot, rendered ahead. Otherwise it
- * builds the frame from the stored events, without weather (Weer shows empty values and only
- * the widgets that need no source appear) and with the fake photo.
+ * The frame for any moment, the moments around it, and why each widget is or is not in its
+ * band. A frame that was not rendered yet renders through PreviewTimeTravelFramesController,
+ * so the page and its explanations show at once and the picture follows when Chrome is done.
  */
 class PreviewTimeTravelController extends Controller
 {
     public function show(
-        Request $request,
-        GatherFrameDataAction $gatherFrameData,
-        DeviceFrames $deviceFrames,
+        TimeTravelRequest $request,
+        TimeTravelTimeline $timeline,
+        GatherTimeTravelFrameAction $gatherFrame,
+        ExplainWidgetsAction $explainWidgets,
+        ExplainDateCardAction $explainDateCard,
         GatherCalendarStatusAction $gatherCalendarStatus,
-        RenderFrameAction $renderFrame,
+        AdaptInkColoursAction $adaptInkColours,
     ): View {
-        $timezone = config('frame.schedule.timezone');
+        $now = $timeline->now();
 
-        $validated = $request->validate([
-            'date' => ['nullable', 'date_format:Y-m-d'],
-            'hour' => ['nullable', 'integer', 'between:0,23'],
-        ]);
+        $moment = $request->moment($timeline);
 
-        $now = CarbonImmutable::now($timezone);
+        $travel = $gatherFrame->execute($moment);
 
-        $moment = CarbonImmutable::parse($validated['date'] ?? $now->format('Y-m-d'), $timezone)
-            ->setTime((int) ($validated['hour'] ?? $now->hour), 0);
-
-        $replayed = $deviceFrames->shownAt($moment);
-
-        if ($moment->greaterThan($now) && $replayed?->directory !== RenderedFrame::forDeviceSlot($moment)->directory) {
-            $replayed = null;
-        }
-
-        $frame = $replayed?->snapshot() ?? $gatherFrameData->execute($moment);
-
-        set_time_limit(0);
-
-        $rendered = $renderFrame->execute(
-            $frame->slug,
-            outputs: [RenderOutput::Screen, RenderOutput::Ink, RenderOutput::InkAdapted],
-            updatedAt: $frame->updatedAt,
-            into: new RenderedFrame("time-travel/{$moment->format('Y-m-d')}/{$moment->format('Hi')}"),
-            snapshot: $frame,
-        );
+        $verdicts = $explainWidgets->execute($travel->frame, $travel->isReplayed());
 
         $from = $moment->startOfWeek(CarbonImmutable::MONDAY)->startOfDay();
 
+        $dateCardReason = $explainDateCard->execute($travel);
+
+        $sheet = [
+            'settings' => new RenderSettingsData(Theme::Ink, Layer::Full, collect(config('frame.ink_theme.options'))->map(fn (array $option) => $option['default'])->all()),
+            'cut' => $explainWidgets->cut($travel->frame),
+        ];
+
+        $folder = $travel->renderFolder();
+        $rendered = $folder->hasOutputs(TimeTravelFrame::outputs()) && $folder->matchesSnapshot($travel->frame);
+
+        $url = fn (string $file) => $rendered && $folder->has($file) && filemtime($folder->path($file)) >= filemtime($folder->path(TimeTravelFrame::fullFile($file)))
+            ? $folder->url($file)
+            : route('preview.timeTravelFrames.show', [...TimelineMoment::queryFor($moment), 'file' => $file]);
+
         return view('preview.time-travel', [
             'moment' => $moment,
-            'rendered' => $rendered,
-            'frame' => $frame,
-            'replayed' => $replayed,
-            'notes' => $replayed === null ? $this->coverageNotes($gatherCalendarStatus->execute(), $from, $from->addWeeks(6), $now) : [],
+            'frameUrls' => collect(TimeTravelFrame::pictures())->map(fn (RenderOutput $output) => $url($output->value))->all(),
+            'halfUrls' => collect(TimeTravelFrame::pictures())->map(fn (RenderOutput $output) => $url(TimeTravelFrame::halfFile($output)))->all(),
+            'now' => $now,
+            'travel' => $travel,
+            'frame' => $travel->frame,
+            'replayed' => $travel->replayed,
+            'current' => $timeline->day($moment)->first(fn (TimelineMoment $candidate) => $candidate->at->equalTo($moment)),
+            'previous' => $timeline->previous($moment),
+            'next' => $timeline->next($moment),
+            'previousChange' => $timeline->previousChange($moment),
+            'nextChange' => $timeline->nextChange($moment),
+            'week' => $timeline->week($moment),
+            'verdicts' => $verdicts,
+            'dateCardReason' => $dateCardReason,
+            'notes' => $travel->isReplayed() ? [] : $this->coverageNotes($gatherCalendarStatus->execute(), $from, $from->addWeeks(6), $now),
+            'bandSheet' => $adaptInkColours->execute(view('time-travel.widgets', [
+                ...$sheet,
+                'dateCard' => $travel->frame->dateCard,
+                'dateCardReason' => $dateCardReason,
+                'widgets' => $travel->frame->widgets,
+                'verdicts' => collect($verdicts)->filter(fn (WidgetVerdict $verdict) => $verdict->outcome->isShown())->values()->all(),
+            ])->render()),
+            'lostSheet' => $adaptInkColours->execute(view('time-travel.widgets', [
+                ...$sheet,
+                'verdicts' => collect($verdicts)->filter(fn (WidgetVerdict $verdict) => $verdict->candidate !== null && ! $verdict->candidate->shown)->values()->all(),
+            ])->render()),
+            'absentSheet' => $adaptInkColours->execute(view('time-travel.widgets', [
+                ...$sheet,
+                'verdicts' => collect($verdicts)->filter(fn (WidgetVerdict $verdict) => $verdict->candidate === null)->values()->all(),
+            ])->render()),
         ]);
     }
 

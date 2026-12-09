@@ -24,6 +24,7 @@ use App\Http\Controllers\PreviewIconsController;
 use App\Http\Controllers\PreviewPhotosController;
 use App\Http\Controllers\PreviewsController;
 use App\Http\Controllers\PreviewTimeTravelController;
+use App\Http\Controllers\PreviewTimeTravelFramesController;
 use App\Http\Controllers\PreviewYearController;
 use App\Http\Controllers\RenderedFilesController;
 use App\Http\Controllers\RendersController;
@@ -79,6 +80,7 @@ Route::prefix('preview')->name('preview.')->group(function () {
     Route::get('/date-cards', [PreviewDateCardsController::class, 'index'])->name('dateCards.index');
     Route::get('/device-log', [PreviewDeviceRequestsController::class, 'index'])->name('deviceRequests.index');
     Route::get('/time-travel', [PreviewTimeTravelController::class, 'show'])->name('timeTravel.show');
+    Route::get('/time-travel/frame', [PreviewTimeTravelFramesController::class, 'show'])->name('timeTravelFrames.show');
     Route::get('/year', [PreviewYearController::class, 'show'])->name('year.show');
     Route::get('/bands', [PreviewBandsController::class, 'index'])->name('bands.index');
     Route::post('/renders', [RendersController::class, 'store'])->name('renders.store');
