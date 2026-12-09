@@ -10,7 +10,6 @@ enum WeatherCondition: string
     case PartlyCloudyNight = 'partly-cloudy-night';
     case Cloudy = 'cloudy';
     case Fog = 'fog';
-    case Drizzle = 'drizzle';
     case Rain = 'rain';
     case Sleet = 'sleet';
     case Snow = 'snow';
@@ -67,7 +66,6 @@ enum WeatherCondition: string
             self::PartlyCloudyNight => 'half bewolkt, nacht',
             self::Cloudy => 'bewolkt',
             self::Fog => 'mist',
-            self::Drizzle => 'motregen',
             self::Rain => 'regen',
             self::Sleet => 'ijzel, natte sneeuw',
             self::Snow => 'sneeuw',

@@ -8,8 +8,8 @@ namespace App\Frame\DateCards;
  * inside the border) and grow with the band when a widget needs more, so the canvas is 196
  * high and nothing essential goes below row 184.
  *
- * The text sits on the left and the drawing keeps CardText::margin()
- * pixels away from the widest text it can meet on its days and months.
+ * The text sits on the left; the drawing keeps 6 pixels away from the widest text of the days
+ * and months it is made for (`days()` and `months()`, checked by DecorationTest).
  */
 abstract class DateCardDrawing
 {
@@ -30,35 +30,10 @@ abstract class DateCardDrawing
         return 'black';
     }
 
-    /** @return array{weekday: string, number: string, month: string} */
-    public function textColours(): array
-    {
-        $text = in_array($this->background(), ['white', 'yellow'], true) ? 'black' : 'white';
-
-        return ['weekday' => $text, 'number' => $text, 'month' => $text];
-    }
-
     /* A CSS clip-path (canvas pixels) of a light area where the text turns black, if any. */
     public function inverseClip(): ?string
     {
         return null;
-    }
-
-    /* Whether the drawing lies behind the text on purpose (the flag of 21 juli). */
-    public function coversText(): bool
-    {
-        return false;
-    }
-
-    /**
-     * The card edges the drawing runs off on purpose (ground, a flag, a hat brim). Every other
-     * edge keeps CardText::margin() pixels free, so nothing nearly touches the border.
-     *
-     * @return array<int, string> of top, right, bottom, left
-     */
-    public function bleeds(): array
-    {
-        return [];
     }
 
     /** @return array<int, int> the day numbers this card can show */
@@ -70,7 +45,7 @@ abstract class DateCardDrawing
     /** @return array<int, string> the months this card can show */
     public function months(): array
     {
-        return array_keys(CardText::months());
+        return ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
     }
 
     /* A heart `$width` wide whose lobes have their centres on row `$cy`. */

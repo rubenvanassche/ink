@@ -5,28 +5,27 @@ namespace App\Frame\Widgets\Providers;
 use App\Frame\Data\Enums\WidgetLayout;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
+use App\Frame\Widgets\NoWidget;
 use App\Frame\Widgets\Text;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Frame\Widgets\WidgetProvider;
 use App\Weather\Beaufort;
 use App\Weather\HourForecast;
 
 /*
- * Wind: the strongest wind now or in the next six hours, from `widgets.wind.from_beaufort`
- * (5). Relevant: 50 at the bound, 6 more per Beaufort above it, at most 79. The sub line names
- * the strongest gust when the source has gusts (KMI and Met.no have none; the gust sensor of
- * `weather.gust_entity` gives the gust now). A gust now only shows when the widget shows the
- * wind now: under a stronger wind forecast for later it would tell about another moment.
+ * Wind: the strongest wind now or in the next six hours. A gust now only shows when the widget
+ * shows the wind now: under a stronger wind forecast for later it would tell about another moment.
  */
 class WindWidget implements WidgetProvider
 {
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData|NoWidget
     {
         $weather = $context->weather;
 
         if ($weather === null) {
-            return null;
+            return NoWidget::missing('weather');
         }
 
         $readings = collect($weather->hoursBetween($context->moment, $context->moment->addHours(6)))
@@ -35,7 +34,7 @@ class WindWidget implements WidgetProvider
             ->filter(fn (array $reading) => $reading['speed'] !== null);
 
         if ($readings->isEmpty()) {
-            return null;
+            return new NoWidget(WidgetOutcome::NoData, 'The weather had no wind speed.');
         }
 
         $strongest = $readings->sortByDesc('speed')->first();
@@ -43,7 +42,7 @@ class WindWidget implements WidgetProvider
         $bound = (int) config('frame.widgets.wind.from_beaufort');
 
         if ($force < $bound) {
-            return null;
+            return new NoWidget(WidgetOutcome::BelowThreshold, "At most {$force} Bft now and in the next 6 hours. It shows from {$bound} Bft.");
         }
 
         $gust = $readings

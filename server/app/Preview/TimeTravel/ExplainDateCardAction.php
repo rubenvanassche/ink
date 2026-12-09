@@ -2,8 +2,6 @@
 
 namespace App\Preview\TimeTravel;
 
-use App\Frame\Actions\ChooseDateCardAction;
-use App\Frame\DateCards\Decoration;
 use App\Models\DateCard;
 
 /*
@@ -11,13 +9,11 @@ use App\Models\DateCard;
  */
 class ExplainDateCardAction
 {
-    public function __construct(protected ChooseDateCardAction $chooseDateCard) {}
-
     public function execute(TimeTravelFrame $frame): string
     {
-        $decoration = Decoration::tryFrom($frame->frame->dateCard->decoration ?? '');
+        $decoration = $frame->frame->dateCard->decoration;
 
-        $card = $decoration === null ? 'An ordinary day.' : "{$decoration->title()}.";
+        $card = $decoration === null ? 'An ordinary day.' : "Card {$decoration}.";
 
         if ($frame->isReplayed()) {
             return "{$card} The card the device frame showed.";
@@ -27,10 +23,8 @@ class ExplainDateCardAction
             return "{$card} The card a device frame stored for this day.";
         }
 
-        $choice = $this->chooseDateCard->execute($frame->moment);
-
-        return $choice->winner() === null
+        return $decoration === null
             ? "{$card} No date card rule applies on this day."
-            : "{$card} Rule {$choice->ruleName()}, priority {$choice->priority()}, chosen without weather.";
+            : "{$card} The card the rules give without weather.";
     }
 }

@@ -25,9 +25,4 @@ enum MoonPhase: string
             self::LastQuarter => 'Laatste kwartier',
         };
     }
-
-    public function isMain(): bool
-    {
-        return ! in_array($this, [self::Waxing, self::Waning], true);
-    }
 }

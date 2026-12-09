@@ -3,9 +3,8 @@
 namespace App\Photos\Faces;
 
 /*
- * A face the detector found, as a box relative to the photo: 0 to 1 of its width and height,
- * from the top left corner. The box of the MediaPipe detector runs from the eyebrows to the
- * chin; hair and forehead lie above it.
+ * A face box relative to the photo: 0 to 1 of its width and height, from the top left corner.
+ * The box of the MediaPipe detector runs from the eyebrows to the chin.
  */
 class Face
 {

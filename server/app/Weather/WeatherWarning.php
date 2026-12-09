@@ -3,16 +3,15 @@
 namespace App\Weather;
 
 use App\Weather\Enums\WarningLevel;
-use App\Weather\Enums\WarningType;
 use Carbon\CarbonImmutable;
 use Spatie\LaravelData\Data;
 
-/* A warning of the KMI, with the period it holds for. */
+/* A warning of the KMI, with the period it holds for and its type in Dutch ("wind"). */
 class WeatherWarning extends Data
 {
     public function __construct(
         public WarningLevel $level,
-        public WarningType $type,
+        public string $type,
         public CarbonImmutable $from,
         public ?CarbonImmutable $until = null,
     ) {}

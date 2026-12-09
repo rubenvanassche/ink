@@ -5,10 +5,7 @@ namespace App\DataDisk\Actions;
 use App\Calendar\EventRule;
 use App\DataDisk\ConfigFile;
 use App\Frame\Data\Enums\CalendarColor;
-use App\Frame\Data\Enums\PollenLevel;
 use App\Frame\DateCards\Decoration;
-use App\Weather\Enums\AirQualityScale;
-use App\Weather\Enums\Plant;
 use Carbon\CarbonImmutable;
 use Closure;
 use DateTimeInterface;
@@ -81,25 +78,17 @@ class ApplyConfigFileAction
             'weather.entity' => ['nullable', 'string', 'regex:/^weather\.\w+$/'],
             'weather.rain_entity' => ['nullable', 'string', 'regex:/^weather\.\w+$/'],
             'weather.warning_entity' => ['nullable', 'string', 'regex:/^binary_sensor\.\w+$/'],
-            'weather.uv_entity' => ['nullable', 'string', 'regex:/^(weather|sensor)\.\w+$/'],
+            'weather.uv_entity' => ['nullable', 'string', 'regex:/^weather\.\w+$/'],
             'weather.pollen' => ['array', 'list'],
-            'weather.pollen.*.plant' => ['required', Rule::enum(Plant::class), 'distinct'],
+            'weather.pollen.*.plant' => ['required', 'in:els,es,berk,gras,hazelaar,bijvoet,eik', 'distinct'],
             'weather.pollen.*.entity' => ['required', 'string', 'regex:/^sensor\.\w+$/'],
             'weather.air_quality_entity' => ['nullable', 'string', 'regex:/^sensor\.\w+$/'],
-            'weather.air_quality_scale' => ['string', Rule::enum(AirQualityScale::class)],
-            'weather.gust_entity' => ['nullable', 'string', 'regex:/^(sensor|weather)\.\w+$/'],
-            'weather.max_age_minutes' => ['integer:strict', 'between:10,1440'],
-            'widgets.wind.from_beaufort' => ['integer:strict', 'between:1,12'],
+            'weather.gust_entity' => ['nullable', 'string', 'regex:/^sensor\.\w+$/'],
             'widgets.uv_index.from_index' => ['integer:strict', 'between:1,15'],
             'widgets.air_quality.from_index' => ['integer:strict', 'between:1,500'],
-            'widgets.pollen.from_level' => ['string', Rule::enum(PollenLevel::class)],
-            'widgets.tomorrow.from_hour' => ['integer:strict', 'between:0,23'],
-            'widgets.rain.minimum_mm_per_hour' => ['numeric:strict', 'between:0.01,50'],
-            'widgets.rain.bar_minutes' => ['integer:strict', 'in:10,15'],
             'groceries.entity' => ['nullable', 'string', 'regex:/^todo\.\w+$/'],
             'groceries.minimum' => ['integer:strict', 'between:1,100'],
             'groceries.maximum' => ['integer:strict', 'between:1,100', 'gte:groceries.minimum'],
-            'groceries.max_age_minutes' => ['integer:strict', 'between:10,1440'],
             'garbage.entity' => ['nullable', 'string', 'regex:/^calendar\.\w+$/'],
             'garbage.days_before' => ['integer:strict', 'between:0,7'],
             'garbage.evening_from_hour' => ['integer:strict', 'between:0,23'],
@@ -107,7 +96,6 @@ class ApplyConfigFileAction
             'garbage.ignore.*' => ['string'],
             'garbage.names' => ['nullable', 'array'],
             'garbage.names.*' => ['string', 'max:40'],
-            'garbage.max_age_minutes' => ['integer:strict', 'between:60,10080'],
             'photos.albums' => ['nullable', 'array', 'list'],
             'photos.albums.*' => ['string', 'regex:~^https://photos\.icloud\.com/shared/album/[A-Za-z0-9_-]{10,64}/?$~'],
             'calendars' => ['array', 'list'],
@@ -132,12 +120,6 @@ class ApplyConfigFileAction
             'wedding_day' => ['nullable', 'string', $annualDate],
             'date_cards.off' => ['array', 'list'],
             'date_cards.off.*' => [Rule::enum(Decoration::class)],
-            'date_cards.moved' => ['array', 'list'],
-            'date_cards.moved.*.card' => ['required', Rule::in([Decoration::TourOfFlanders->value, Decoration::ParisRoubaix->value, Decoration::Carnival->value])],
-            'date_cards.moved.*.date' => ['required', 'string', 'date_format:Y-m-d'],
-            'date_cards.forced' => ['array', 'list'],
-            'date_cards.forced.*.card' => ['required', Rule::enum(Decoration::class)],
-            'date_cards.forced.*.date' => ['required', 'string', 'date_format:Y-m-d'],
             'date_cards.weather.frost_below_degrees' => ['numeric:strict', 'between:-30,10'],
             'date_cards.weather.light_rain_mm' => ['numeric:strict', 'between:0.1,200'],
             'date_cards.weather.rain_mm' => ['numeric:strict', 'between:0.1,200', 'gt:date_cards.weather.light_rain_mm'],

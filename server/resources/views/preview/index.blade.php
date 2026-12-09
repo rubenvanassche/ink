@@ -57,7 +57,7 @@
     </p>
     @if($calendars === null)
         <p class="note">The database is not ready, so the calendars cannot be shown. Run <code>php artisan prepare-data-disk</code>.</p>
-    @elseif($calendars === [])
+    @elseif($calendars->isEmpty())
         <p class="note">config.yaml lists no calendars. Add them under <code>calendars:</code>, as in the example.</p>
     @else
         <table class="status calendars">
@@ -70,116 +70,79 @@
             </tr>
             @foreach($calendars as $calendar)
                 <tr>
-                    <td>{{ $calendar->label }} <span class="muted">({{ $calendar->colour }})</span></td>
-                    <td><code>{{ $calendar->entity }}</code></td>
-                    <td>{{ $calendar->events }}</td>
-                    @if($calendar->refreshedAt === null)
+                    <td>{{ $calendar->source()->label }} <span class="muted">({{ $calendar->source()->color->inkName() }})</span></td>
+                    <td><code>{{ $calendar->entity_id }}</code></td>
+                    <td>{{ $calendar->events_count }}</td>
+                    @if($calendar->refreshed_at === null)
                         <td class="bad">Never</td>
                     @else
-                        <td>{{ $calendar->refreshedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $calendar->refreshedAt->locale('en')->diffForHumans() }}), {{ $calendar->refreshedFrom->setTimezone($timezone)->format('j M Y') }} to {{ $calendar->refreshedUntil->setTimezone($timezone)->format('j M Y') }}</td>
+                        <td>{{ $calendar->refreshed_at->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $calendar->refreshed_at->locale('en')->diffForHumans() }}), {{ $calendar->refreshed_from->setTimezone($timezone)->format('j M Y') }} to {{ $calendar->refreshed_until->setTimezone($timezone)->format('j M Y') }}</td>
                     @endif
                     @if($calendar->error === null)
                         <td>None</td>
                     @else
-                        <td @class(['bad' => $calendar->isFailing()])>{{ $calendar->failedAt->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $calendar->error }}</td>
+                        <td @class(['bad' => $calendar->isFailing()])>{{ $calendar->failed_at->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $calendar->error }}</td>
                     @endif
                 </tr>
             @endforeach
         </table>
     @endif
 
-    <h2>Weather</h2>
+    <h2>Weather, groceries and garbage</h2>
     <p class="muted">
-        From Home Assistant, asked before every device render (at most once in five minutes). The frame uses the last answer while it is younger than {{ config('frame.weather.max_age_minutes') }} minutes.
+        From Home Assistant, asked before every device render: the weather and the shopping list at most once in five minutes, the garbage collections at most once an hour.
+        When Home Assistant fails, the frame keeps the last answer for 3 hours (weather), 90 minutes (groceries) or two days (garbage). The log has the details of every failure.
+        Boodschappen appears from {{ config('frame.groceries.minimum') }} to {{ config('frame.groceries.maximum') }} items. Afval appears {{ config('frame.garbage.days_before') }} {{ config('frame.garbage.days_before') === 1 ? 'day' : 'days' }} before a collection (higher from {{ config('frame.garbage.evening_from_hour') }}:00).
     </p>
-    <table class="status weather">
-        <tr><th>Weather entity</th>
-            @if(blank(config('frame.weather.entity')))
-                <td><b class="bad-text">weather.entity is not set in config.yaml, so the frame has no weather.</b></td>
-            @else
-                <td><code>{{ config('frame.weather.entity') }}</code></td>
-            @endif
-        </tr>
-        <tr><th>Last answer</th>
-            @if($weather === null)
-                <td>None yet</td>
-            @else
-                <td>{{ $weather->fetchedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $weather->fetchedAt->locale('en')->diffForHumans() }}): {{ \App\Frame\Widgets\Text::degrees($weather->current?->temperature) }}, {{ count($weather->hours) }} hours, {{ count($weather->days) }} days, rain radar {{ $weather->rain === null ? 'unknown' : count($weather->rain->steps).' steps of '.$weather->rain->stepMinutes.' minutes' }}, warnings {{ $weather->warnings === null ? 'unknown' : count($weather->warnings) }}, pollen {{ $weather->pollen === null ? 'unknown' : count($weather->pollen).' plants' }}, air quality {{ $weather->airQualityIndex === null ? 'unknown' : "{$weather->airQualityIndex} on the European scale" }}, gust now {{ $weather->current?->windGust === null ? 'unknown' : round($weather->current->windGust).' km/h' }}</td>
-            @endif
-        </tr>
-        <tr><th>Problems</th><td @class(['bad' => $weather?->problems])>{{ $weather?->problems ? implode(' ', $weather->problems) : 'None' }}</td></tr>
-        <tr><th>Last error</th>
-            @if($weatherError === null)
-                <td>None</td>
-            @else
-                <td class="bad">{{ \Carbon\CarbonImmutable::parse($weatherError['at'])->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $weatherError['message'] }}</td>
-            @endif
-        </tr>
-    </table>
-
-    <h2>Groceries</h2>
-    <p class="muted">
-        The open items of a to-do list in Home Assistant, asked before every device render (at most once in five minutes). The frame uses the last answer while it is younger than {{ config('frame.groceries.max_age_minutes') }} minutes.
-        Boodschappen appears from {{ config('frame.groceries.minimum') }} to {{ config('frame.groceries.maximum') }} items: up to three by name, more as a count.
-    </p>
-    <table class="status groceries">
-        <tr><th>To-do entity</th>
-            @if(blank(config('frame.groceries.entity')))
-                <td><b class="bad-text">groceries.entity is not set in config.yaml, so Boodschappen does not appear.</b></td>
-            @else
-                <td><code>{{ config('frame.groceries.entity') }}</code></td>
-            @endif
-        </tr>
-        <tr><th>Last answer</th>
-            @if($groceries === null)
-                <td>None yet</td>
-            @else
-                <td>{{ $groceries->fetchedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $groceries->fetchedAt->locale('en')->diffForHumans() }}): {{ count($groceries->items) }} open items in <code>{{ $groceries->entity }}</code></td>
-            @endif
-        </tr>
-        <tr><th>Last error</th>
-            @if($groceriesError === null)
-                <td>None</td>
-            @else
-                <td class="bad">{{ \Carbon\CarbonImmutable::parse($groceriesError['at'])->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $groceriesError['message'] }}</td>
-            @endif
-        </tr>
-    </table>
-
-    <h2>Garbage</h2>
-    <p class="muted">
-        The collections of the next two weeks from a calendar in Home Assistant, asked before a device render at most once an hour. The frame uses the last answer while it is younger than {{ intdiv(config('frame.garbage.max_age_minutes'), 60) }} hours.
-        Afval appears {{ config('frame.garbage.days_before') }} {{ config('frame.garbage.days_before') === 1 ? 'day' : 'days' }} before a collection (higher from {{ config('frame.garbage.evening_from_hour') }}:00), never on the collection day itself.
-    </p>
-    <table class="status garbage">
-        <tr><th>Calendar entity</th>
-            @if(blank(config('frame.garbage.entity')))
-                <td><b class="bad-text">garbage.entity is not set in config.yaml, so Afval does not appear.</b></td>
-            @else
-                <td><code>{{ config('frame.garbage.entity') }}</code>@if(config('frame.garbage.ignore') !== []), leaving out {{ implode(', ', config('frame.garbage.ignore')) }}@endif</td>
-            @endif
-        </tr>
-        <tr><th>Last answer</th>
-            @if($garbage === null)
-                <td>None yet</td>
-            @else
-                <td>{{ $garbage->fetchedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $garbage->fetchedAt->locale('en')->diffForHumans() }}):
-                    @forelse(collect($garbage->collections)->groupBy('date') as $date => $collections)
-                        {{ \Carbon\CarbonImmutable::parse($date)->format('D j M') }} {{ $collections->map(fn ($collection) => $collection->isIgnored() ? "({$collection->type})" : $collection->name())->implode(', ') }}@if(! $loop->last);@endif
-                    @empty
-                        no collections in the next two weeks
-                    @endforelse
-                </td>
-            @endif
-        </tr>
-        <tr><th>Last error</th>
-            @if($garbageError === null)
-                <td>None</td>
-            @else
-                <td class="bad">{{ \Carbon\CarbonImmutable::parse($garbageError['at'])->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $garbageError['message'] }}</td>
-            @endif
-        </tr>
-    </table>
+    @if($sources === [])
+        <p class="note">The database is not ready, so the answers of Home Assistant cannot be shown. Run <code>php artisan prepare-data-disk</code>.</p>
+    @else
+        <table class="status sources">
+            <tr>
+                <th>Source</th>
+                <th>Entity</th>
+                <th>Last answer</th>
+                <th>Last error</th>
+            </tr>
+            @foreach($sources as $name => $source)
+                @php($entity = config('frame.'.strtolower($name).'.entity'))
+                @php($answer = $source['answer'])
+                <tr>
+                    <td>{{ $name }}</td>
+                    @if(blank($entity))
+                        <td><b class="bad-text">{{ strtolower($name) }}.entity is not set in config.yaml.</b></td>
+                    @else
+                        <td><code>{{ $entity }}</code></td>
+                    @endif
+                    @if($answer === null)
+                        <td>None</td>
+                    @else
+                        <td>{{ $answer->fetchedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $answer->fetchedAt->locale('en')->diffForHumans() }}):
+                            @switch($name)
+                                @case('Weather')
+                                    {{ \App\Frame\Widgets\Text::degrees($answer->current?->temperature) }}, {{ count($answer->hours) }} hours, {{ count($answer->days) }} days, rain radar {{ $answer->rain === null ? 'unknown' : count($answer->rain->steps).' steps' }}, warnings {{ $answer->warnings === null ? 'unknown' : count($answer->warnings) }}, pollen {{ $answer->pollen === null ? 'unknown' : count($answer->pollen).' plants' }}, air quality {{ $answer->airQualityIndex ?? 'unknown' }}, gust now {{ $answer->current?->windGust === null ? 'unknown' : round($answer->current->windGust).' km/h' }}
+                                    @break
+                                @case('Groceries')
+                                    {{ count($answer->items) }} open items
+                                    @break
+                                @default
+                                    @forelse(collect($answer->collections)->groupBy('date') as $date => $collections)
+                                        {{ \Carbon\CarbonImmutable::parse($date)->format('D j M') }} {{ $collections->map(fn ($collection) => $collection->isIgnored() ? "({$collection->type})" : $collection->name())->implode(', ') }}@if(! $loop->last);@endif
+                                    @empty
+                                        no collections in the next two weeks
+                                    @endforelse
+                            @endswitch
+                        </td>
+                    @endif
+                    @if($source['error'] === null)
+                        <td>None</td>
+                    @else
+                        <td class="bad">{{ \Carbon\CarbonImmutable::parse($source['error']['at'])->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $source['error']['message'] }}</td>
+                    @endif
+                </tr>
+            @endforeach
+        </table>
+    @endif
 
     <h2>Contacts</h2>
     @php($list = config('frame.contacts.list'))
@@ -200,38 +163,22 @@
             <tr>
                 <th>Account</th>
                 <th>Stored birthdays</th>
-                <th>Found at the last change</th>
                 <th>Last successful sync</th>
                 <th>Last error</th>
             </tr>
             @foreach($contacts as $account)
                 <tr>
-                    <td>Account {{ $account->number }}</td>
-                    @if($account->missingVariables !== [])
-                        <td class="bad" colspan="4">{{ implode(' and ', $account->missingVariables) }} {{ count($account->missingVariables) === 1 ? 'is' : 'are' }} not set.</td>
+                    <td>Account {{ $account['number'] }}</td>
+                    <td>{{ $account['birthdays'] }}</td>
+                    @if($account['synced_at'] === null)
+                        <td class="bad">Never</td>
                     @else
-                        <td>{{ $account->birthdays }}</td>
-                        @if($account->changedAt === null)
-                            <td>Nothing yet</td>
-                        @else
-                            <td @class(['bad' => $account->problems !== [] || $account->skippedBirthdays > 0])>{{ implode(' ', array_filter([
-                                "{$account->cardsWithBirthday} contacts with a birthday.",
-                                filled($list) ? "{$list}: {$account->listMembers} members, {$account->listBirthdays} with a birthday." : null,
-                                filled($familyList) ? "{$familyList}: {$account->familyListMembers} members, {$account->familyListBirthdays} with a birthday." : null,
-                                $account->skippedBirthdays > 0 ? "{$account->skippedBirthdays} birthdays could not be read (see the log)." : null,
-                                ...$account->problems,
-                            ])) }}</td>
-                        @endif
-                        @if($account->syncedAt === null)
-                            <td class="bad">Never</td>
-                        @else
-                            <td>{{ $account->syncedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $account->syncedAt->locale('en')->diffForHumans() }}), last change stored {{ $account->changedAt->setTimezone($timezone)->format('j M Y H:i') }}</td>
-                        @endif
-                        @if($account->error === null)
-                            <td>None</td>
-                        @else
-                            <td @class(['bad' => $account->isFailing()])>{{ $account->failedAt->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $account->error }}</td>
-                        @endif
+                        <td>{{ \Carbon\CarbonImmutable::parse($account['synced_at'])->setTimezone($timezone)->format('D j M Y H:i') }}</td>
+                    @endif
+                    @if($account['error'] === null)
+                        <td>None</td>
+                    @else
+                        <td class="bad">{{ \Carbon\CarbonImmutable::parse($account['failed_at'])->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $account['error'] }}</td>
                     @endif
                 </tr>
             @endforeach
@@ -241,13 +188,13 @@
     <h2>Photos</h2>
     <p class="muted">
         The photos at the top of the frame come from the iCloud shared albums of <code>photos.albums</code> in config.yaml, mirrored to the photos folder of the data disk.
-        A device frame draws a random photo, every usable photo once before any repeats; the same picture in two albums counts once. Videos are skipped.
-        <a href="{{ route('preview.photos.index') }}">Photos</a> shows every photo with its faces, its crop, why it is skipped and the "never show" button.
+        Every usable photo shows once in a random order before any repeats; the same picture in two albums counts once. Videos are skipped.
+        <a href="{{ route('preview.photos.index') }}">Photos</a> shows every photo with its faces, its crop and the "never show" button.
         The scheduler syncs every night at 04:30; <code>php artisan sync-photos</code> syncs now.
     </p>
     @if($photos === null)
         <p class="note">The database is not ready, so the photos cannot be shown. Run <code>php artisan prepare-data-disk</code>.</p>
-    @elseif($photos === [])
+    @elseif($photos->isEmpty())
         <p class="note">No album is set in <code>photos.albums</code>, so the frame shows the sample photos.</p>
     @else
         <table class="status photos">
@@ -259,28 +206,21 @@
             </tr>
             @foreach($photos as $album)
                 <tr>
-                    <td>{{ $album->label() }}</td>
-                    <td>{{ implode(' ', array_filter([
-                        "{$album->photos} photos.",
-                        $album->skippedVideos > 0 ? "{$album->skippedVideos} videos skipped." : null,
-                        $album->skippedUnreadable > 0 ? "{$album->skippedUnreadable} without a readable JPEG skipped." : null,
-                    ])) }}</td>
-                    @if($album->syncedAt === null)
+                    <td>{{ $album->name ?? "Album {$loop->iteration}" }}</td>
+                    <td>{{ $album->photos_count ?? 0 }}</td>
+                    @if($album->synced_at === null)
                         <td class="bad">Never</td>
                     @else
-                        <td>{{ $album->syncedAt->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $album->syncedAt->locale('en')->diffForHumans() }})@if($album->changedAt !== null), last change {{ $album->changedAt->setTimezone($timezone)->format('j M Y H:i') }}@endif</td>
+                        <td>{{ $album->synced_at->setTimezone($timezone)->format('D j M Y H:i') }} ({{ $album->synced_at->locale('en')->diffForHumans() }})</td>
                     @endif
                     @if($album->error === null)
                         <td>None</td>
                     @else
-                        <td @class(['bad' => $album->isFailing()])>{{ $album->failedAt->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $album->error }}</td>
+                        <td @class(['bad' => $album->isFailing()])>{{ $album->failed_at->setTimezone($timezone)->format('D j M Y H:i') }}: {{ $album->error }}</td>
                     @endif
                 </tr>
             @endforeach
         </table>
-    @endif
-    @if($photosWaitingForCleanup > 0)
-        <p class="note">{{ $photosWaitingForCleanup }} photos of albums no longer in config.yaml are deleted by the next sync that reads every album.</p>
     @endif
 
     <h2>How to read the ink pictures</h2>

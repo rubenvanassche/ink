@@ -2,30 +2,39 @@
 
 namespace App\Photos\Crop;
 
-use App\Models\PhotoFaces;
 use App\Photos\Faces\Face;
 use App\Photos\FramePhoto;
-use Illuminate\Database\QueryException;
+use App\Photos\FramePhotos;
 
 /*
- * The crop of a frame photo, from its size and its stored faces. A photo whose faces were not
- * searched yet (or whose file changed since) is cropped without faces. Reading the faces never
- * fails a render: a database without the table counts as no faces.
- *
- * The photo area of the frame is about 1200 by 690 pixels; its height follows the band and
- * the calendar (684 to 705 pixels in the stored renders). The band covers its bottom 106
+ * The crop of a frame photo from its size and its faces. The photo area is about 1200 by 690
+ * pixels (its height follows the band and the calendar) and the band covers its bottom 106
  * pixels. The choice and the photo page judge a photo at 1200 by 690, a render crops at the
  * height it measured.
  */
 class FramePhotoCrops
 {
-    public function __construct(protected PhotoCropper $cropper) {}
+    public function __construct(
+        protected PhotoCropper $cropper,
+        protected FramePhotos $framePhotos,
+    ) {}
+
+    public function crop(FramePhoto $photo, int $width = 1200, int $height = 690): PhotoCrop
+    {
+        return $this->cropper->crop($photo->width, $photo->height, $photo->faces, $width, $height, 106);
+    }
 
     public function forPhoto(string $name, int $width = 1200, int $height = 690): PhotoCrop
     {
-        $size = @getimagesize(FramePhoto::pathOf($name)) ?: [$width, $height];
+        return $this->crop($this->framePhotos->find($name), $width, $height);
+    }
 
-        return $this->cropper->crop($size[0], $size[1], $this->faces($name), $width, $height, 106);
+    /** @return array<int, Face> the faces a crop of the photo kept, for the dithering */
+    public function keptFaces(string $name, PhotoCrop $crop): array
+    {
+        $faces = $this->framePhotos->find($name)->faces ?? [];
+
+        return array_values(array_filter(array_map(fn (int $index) => $faces[$index] ?? null, $crop->kept)));
     }
 
     /*
@@ -35,13 +44,13 @@ class FramePhotoCrops
      */
     public function style(string $name): string
     {
-        $size = @getimagesize(FramePhoto::pathOf($name));
+        $photo = $this->framePhotos->find($name);
 
-        if ($size === false) {
+        if (! is_file($photo->path())) {
             return '';
         }
 
-        $crop = $this->forPhoto($name);
+        $crop = $this->crop($photo);
 
         $percent = fn (float $value) => round($value * 100, 3).'%';
 
@@ -49,51 +58,8 @@ class FramePhotoCrops
             'object-fit: fill',
             "left: {$percent(-$crop->x / $crop->width)}",
             "top: {$percent(-$crop->y / $crop->height)}",
-            "width: {$percent($size[0] / $crop->width)}",
-            "height: {$percent($size[1] / $crop->height)}",
+            "width: {$percent($photo->width / $crop->width)}",
+            "height: {$percent($photo->height / $crop->height)}",
         ]);
-    }
-
-    /** @param ?array<int, Face> $faces */
-    public function forSize(int $photoWidth, int $photoHeight, ?array $faces, int $width = 1200, int $height = 690): PhotoCrop
-    {
-        return $this->cropper->crop($photoWidth, $photoHeight, $faces, $width, $height, 106);
-    }
-
-    /**
-     * The faces a crop of the photo kept, for the dithering.
-     *
-     * @return array<int, Face>
-     */
-    public function keptFaces(string $name, PhotoCrop $crop): array
-    {
-        $faces = $this->faces($name) ?? [];
-
-        return array_values(array_filter(array_map(fn (int $index) => $faces[$index] ?? null, $crop->kept)));
-    }
-
-    /** @return ?array<int, Face> null when the photo has no faces of its current file */
-    public function faces(string $name): ?array
-    {
-        $stored = $this->stored($name);
-
-        if ($stored === null) {
-            return null;
-        }
-
-        if ($stored->file_signature !== FramePhoto::signatureOf($name)) {
-            return null;
-        }
-
-        return $stored->faceList();
-    }
-
-    public function stored(string $name): ?PhotoFaces
-    {
-        try {
-            return PhotoFaces::query()->where('photo', $name)->first();
-        } catch (QueryException) {
-            return null;
-        }
     }
 }

@@ -32,22 +32,13 @@ class Moon
             : MoonPhase::Waning;
     }
 
-    /*
-     * The next moment of a main phase from `$moment` on.
-     */
-    public function next(MoonPhase $phase, CarbonImmutable $moment): CarbonImmutable
-    {
-        return collect($this->phasesAround($moment))
-            ->first(fn (array $item) => $item[1] === $phase && $item[0]->greaterThanOrEqualTo($moment))[0];
-    }
-
     /**
      * The main phases from about 40 days before to 40 days after `$moment`, in order, in the
      * timezone of `$moment`.
      *
      * @return array<int, array{CarbonImmutable, MoonPhase}>
      */
-    public function phasesAround(CarbonImmutable $moment): array
+    protected function phasesAround(CarbonImmutable $moment): array
     {
         $year = $moment->year + ($moment->dayOfYear - 1) / ($moment->isLeapYear() ? 366 : 365);
 

@@ -11,14 +11,9 @@ use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
 use App\Frame\Widgets\WidgetProvider;
 
-/*
- * Weer: always there, in the first column. The temperature now, and the lowest and highest
- * temperature of today (the daily forecast, widened by the temperature now, because the KMI
- * minimum of a day is the minimum of the coming night). Without weather it shows dashes.
- */
 class WeatherWidget implements WidgetProvider
 {
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData
     {
         $current = $context->weather?->current;
         $today = $context->weather?->day($context->moment);

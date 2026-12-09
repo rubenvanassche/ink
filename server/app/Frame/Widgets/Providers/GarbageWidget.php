@@ -5,27 +5,32 @@ namespace App\Frame\Widgets\Providers;
 use App\Frame\Data\Enums\WidgetLayout;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
+use App\Frame\Widgets\NoWidget;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Frame\Widgets\WidgetProvider;
 use App\Garbage\GarbageCollection;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /*
- * Afval: the waste types of the next collection day, from `garbage.days_before` days before it
- * (1: the day before), so the family sees what goes out the evening before. Never on the
- * collection day itself: then the next collection day counts. Urgent: 80 the day before, 90
- * from `garbage.evening_from_hour` (18:00), when the bins go out. Earlier days of `days_before`
- * score 60. Types of `garbage.ignore` never show. Several types on one day show together,
- * joined with a comma.
+ * Afval: the next collection day from `garbage.days_before` days before it, never on the
+ * collection day itself. Days are counted on dates, so the clock change needs nothing.
  */
 class GarbageWidget implements WidgetProvider
 {
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData|NoWidget
     {
-        $days = collect($context->garbage?->collections ?? [])
+        if ($context->garbage === null) {
+            return NoWidget::missing('garbage collections');
+        }
+
+        $today = $context->moment->format('Y-m-d');
+
+        $days = collect($context->garbage->collections)
             ->reject(fn (GarbageCollection $collection) => $collection->isIgnored())
+            ->filter(fn (GarbageCollection $collection) => $collection->date >= $today)
             ->groupBy(fn (GarbageCollection $collection) => $collection->date)
             ->sortKeys();
 
@@ -44,13 +49,9 @@ class GarbageWidget implements WidgetProvider
             ));
         }
 
-        return null;
+        return $this->reason($context, $days);
     }
 
-    /*
-     * Days are counted on dates, not on hours, so a day of 23 or 25 hours (the clock change)
-     * counts as one day.
-     */
     protected function score(CarbonImmutable $moment, string $date): ?int
     {
         $daysAhead = (int) CarbonImmutable::createFromFormat('!Y-m-d', $moment->format('Y-m-d'), 'UTC')
@@ -65,6 +66,28 @@ class GarbageWidget implements WidgetProvider
         }
 
         return $moment->hour >= config('frame.garbage.evening_from_hour') ? 90 : 80;
+    }
+
+    /** @param Collection<string, Collection<int, GarbageCollection>> $days */
+    protected function reason(WidgetContext $context, Collection $days): NoWidget
+    {
+        if ($days->isEmpty()) {
+            return new NoWidget(WidgetOutcome::NothingToReport, 'No collection in the schedule.');
+        }
+
+        $today = $context->moment->format('Y-m-d');
+        $daysBefore = (int) config('frame.garbage.days_before');
+        $next = $days->keys()->first(fn (string $date) => $date > $today);
+
+        $upcoming = $next === null
+            ? ''
+            : ' Next: '.$this->names($days[$next]).' on '.CarbonImmutable::parse($next, $context->moment->timezone)->format('D j M').', it shows from '.($daysBefore === 1 ? 'the day before' : "{$daysBefore} days before").'.';
+
+        if ($days->has($today)) {
+            return new NoWidget(WidgetOutcome::OutsideItsTime, 'Collected today ('.$this->names($days[$today]).'): the bins are out, so it no longer shows.'.$upcoming);
+        }
+
+        return new NoWidget(WidgetOutcome::OutsideItsTime, ltrim($upcoming));
     }
 
     /** @param Collection<int, GarbageCollection> $collections */

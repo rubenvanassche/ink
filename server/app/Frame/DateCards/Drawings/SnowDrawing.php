@@ -24,11 +24,6 @@ class SnowDrawing extends DateCardDrawing
         $this->snowflake($canvas, 104, 170, 7, 'white', 2);
     }
 
-    public function bleeds(): array
-    {
-        return ['right', 'bottom', 'left'];
-    }
-
     public function months(): array
     {
         return ['november', 'december', 'januari', 'februari', 'maart'];

@@ -2,163 +2,106 @@
 
 namespace App\Photos\Actions;
 
-use App\Models\PhotoShowing;
+use App\Device\SlotSchedule;
+use App\Photos\Crop\FramePhotoCrops;
 use App\Photos\FramePhoto;
 use App\Photos\FramePhotos;
-use App\Photos\PhotoReview;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\QueryException;
 use Random\Engine\Xoshiro256StarStar;
 use Random\Randomizer;
 
 /*
- * The only place that decides the photo of a frame (docs/ARCHITECTURE.md, section 9).
- *
- * The photos are the usable ones of FramePhotos: not hidden, not skipped by the crop rule.
- * When no album photo is usable, the usable sample photos; when none of those either, every
- * sample photo, so a frame always has a photo.
- *
- * A device frame (`record`) draws without repeats: a round shows every usable photo once in a
- * random order, then the next round starts, never with the photo shown last. The draw is
- * stored per slot (PhotoShowing), so the same slot rendered again shows the same photo, and
- * it is seeded by the slot, so the same history gives the same draw. A photo added during a
- * round joins that round; a removed or hidden photo drops out. When the stored photo of a slot
- * became unusable, the slot draws again. A button press is a draw of its own, never the photo
- * of the slot frame of that hour when there is another one.
- *
- * Other callers (the time travel page) never store anything: they get the photo a device
- * frame showed in that slot, or else step through the usable photos by the hour.
+ * The only place that decides the photo of a frame. The slots are numbered since 1970; each
+ * round of as many slots as there are usable photos shows every usable photo once, in an order
+ * seeded by the round. So the same slot always gives the same photo for the same photos, and
+ * the time travel page shows what the device showed. A button press shows another photo than
+ * its slot.
  */
 class ChooseFramePhotoAction
 {
     public function __construct(
         protected FramePhotos $framePhotos,
-        protected ReviewFramePhotosAction $reviewFramePhotos,
+        protected FramePhotoCrops $crops,
+        protected SlotSchedule $schedule,
     ) {}
 
-    public function execute(CarbonImmutable $moment, bool $buttonPress = false, bool $record = false): string
+    public function execute(CarbonImmutable $moment, bool $buttonPress = false): string
     {
-        $moment = $moment->utc();
-
         $photos = $this->usable();
 
-        $slot = ($buttonPress ? 'button:' : 'slot:').$moment->format('Y-m-d\TH:i:s\Z');
+        $slotPhoto = $this->slotPhoto($photos, $this->schedule->slotAt($moment));
 
-        $byName = collect($photos)->keyBy('name');
-
-        $stored = $this->showing($slot);
-
-        if ($stored !== null && $byName->has($stored->photo)) {
-            return $stored->photo;
+        if (! $buttonPress || count($photos) === 1) {
+            return $slotPhoto;
         }
 
-        if (! $record) {
-            return $photos[intdiv($moment->getTimestamp(), 3600) % count($photos)]->name;
-        }
+        $others = array_values(array_diff($photos, [$slotPhoto]));
 
-        $round = (int) PhotoShowing::query()->where('slot', '!=', $slot)->max('round');
-
-        $shownInRound = PhotoShowing::query()
-            ->where('round', $round)
-            ->where('slot', '!=', $slot)
-            ->pluck('photo_key')
-            ->all();
-
-        $avoid = $buttonPress ? $this->slotPhotoBefore($moment) : null;
-
-        $candidates = $this->without($photos, [...$shownInRound, $avoid]);
-
-        if ($candidates === []) {
-            $round++;
-
-            $candidates = $this->without($photos, [$this->lastShownKey($slot), $avoid]);
-        }
-
-        if ($candidates === []) {
-            $candidates = $photos;
-        }
-
-        $randomizer = new Randomizer(new Xoshiro256StarStar(hash('sha256', $slot, binary: true)));
-
-        $photo = $candidates[$randomizer->pickArrayKeys($candidates, 1)[0]];
-
-        PhotoShowing::query()->updateOrCreate(['slot' => $slot], [
-            'photo' => $photo->name,
-            'photo_key' => $photo->key,
-            'round' => $round,
-            'shown_at' => $moment,
-        ]);
-
-        return $photo->name;
-    }
-
-    /** @return array<int, FramePhoto> sorted by key, so the draw does not depend on the order of the albums */
-    protected function usable(): array
-    {
-        $usable = $this->reviewed($this->framePhotos->albumFramePhotos());
-
-        if ($usable === []) {
-            $usable = $this->reviewed($this->framePhotos->samples());
-        }
-
-        if ($usable === []) {
-            $usable = $this->framePhotos->samples();
-        }
-
-        usort($usable, fn (FramePhoto $a, FramePhoto $b) => strcmp($a->key, $b->key));
-
-        return $usable;
+        return $others[$this->randomizer("button {$moment->getTimestamp()}")->getInt(0, count($others) - 1)];
     }
 
     /**
-     * @param  array<int, FramePhoto>  $photos
-     * @return array<int, FramePhoto>
-     */
-    protected function reviewed(array $photos): array
-    {
-        return collect($this->reviewFramePhotos->execute($photos))
-            ->filter(fn (PhotoReview $review) => $review->usable())
-            ->map(fn (PhotoReview $review) => $review->photo)
-            ->values()
-            ->all();
-    }
-
-    /**
-     * Never the only photo away: with one candidate left the avoided photo shows anyway.
+     * The album photos that are not hidden and not skipped by the crop rule. Without any, the
+     * usable sample photos, or else every sample photo, so a frame always has a photo.
      *
-     * @param  array<int, FramePhoto>  $photos
-     * @param  array<int, ?string>  $keys
-     * @return array<int, FramePhoto>
+     * @return array<int, string> by name
      */
-    protected function without(array $photos, array $keys): array
+    public function usable(): array
     {
-        return array_values(array_filter($photos, fn (FramePhoto $photo) => ! in_array($photo->key, $keys, true)));
+        $usable = fn (array $photos) => collect($photos)
+            ->reject(fn (FramePhoto $photo) => $photo->hidden() || $this->crops->crop($photo)->skipped)
+            ->map(fn (FramePhoto $photo) => $photo->name)
+            ->all();
+
+        $samples = $this->framePhotos->samples();
+
+        $names = $usable($this->framePhotos->album()) ?: $usable($samples) ?: array_map(fn (FramePhoto $photo) => $photo->name, $samples);
+
+        sort($names);
+
+        return $names;
     }
 
-    protected function showing(string $slot): ?PhotoShowing
+    /** @param array<int, string> $photos */
+    protected function slotPhoto(array $photos, CarbonImmutable $slot): string
     {
-        try {
-            return PhotoShowing::query()->where('slot', $slot)->first();
-        } catch (QueryException) {
-            return null;
+        $slotsOfTheDay = $this->schedule->slotsOn($slot);
+
+        $day = intdiv(CarbonImmutable::parse($slot->toDateString(), 'UTC')->getTimestamp(), 86400);
+
+        $number = $day * $slotsOfTheDay->count() + (int) $slotsOfTheDay->search(fn (CarbonImmutable $other) => $other->equalTo($slot));
+
+        $round = intdiv($number, count($photos));
+
+        return $this->order($photos, $round)[$number % count($photos)];
+    }
+
+    /**
+     * A shuffle per round that never starts with the photo that ended the round before. Two
+     * photos simply alternate.
+     *
+     * @param  array<int, string>  $photos
+     * @return array<int, string>
+     */
+    protected function order(array $photos, int $round): array
+    {
+        if (count($photos) <= 2) {
+            return $photos;
         }
+
+        $order = $this->randomizer("round {$round}")->shuffleArray($photos);
+
+        $before = $this->randomizer('round '.($round - 1))->shuffleArray($photos);
+
+        if ($order[0] === end($before)) {
+            [$order[0], $order[1]] = [$order[1], $order[0]];
+        }
+
+        return $order;
     }
 
-    protected function slotPhotoBefore(CarbonImmutable $moment): ?string
+    protected function randomizer(string $seed): Randomizer
     {
-        return PhotoShowing::query()
-            ->where('slot', 'like', 'slot:%')
-            ->where('shown_at', '<=', $moment)
-            ->orderByDesc('shown_at')
-            ->value('photo_key');
-    }
-
-    protected function lastShownKey(string $slot): ?string
-    {
-        return PhotoShowing::query()
-            ->where('slot', '!=', $slot)
-            ->orderByDesc('shown_at')
-            ->orderByDesc('id')
-            ->value('photo_key');
+        return new Randomizer(new Xoshiro256StarStar(hash('sha256', $seed, binary: true)));
     }
 }

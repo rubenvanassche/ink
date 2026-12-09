@@ -14,11 +14,6 @@ class HalloweenDrawing extends DateCardDrawing
         $this->pumpkin($canvas, 160, 158, 44, 36);
     }
 
-    public function bleeds(): array
-    {
-        return ['right', 'bottom'];
-    }
-
     public function days(): array
     {
         return range(25, 31);

@@ -5,24 +5,22 @@ namespace App\Frame\Widgets\Providers;
 use App\Frame\Data\Enums\WidgetLayout;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
+use App\Frame\Widgets\NoWidget;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Frame\Widgets\WidgetProvider;
 use App\Weather\HourForecast;
 
-/*
- * Zonkracht: the highest UV index of the rest of today (now and the hours until midnight), from
- * `widgets.uv_index.from_index` (6). A morning frame already warns for noon. Relevant: 50 at
- * the bound, 5 more per step above it, at most 79.
- */
+/* Zonkracht: the highest UV index of now and the rest of today, from `widgets.uv_index.from_index`. */
 class UvIndexWidget implements WidgetProvider
 {
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData|NoWidget
     {
         $weather = $context->weather;
 
         if ($weather === null) {
-            return null;
+            return NoWidget::missing('weather');
         }
 
         $highest = collect($weather->hoursBetween($context->moment, $context->moment->addDay()->startOfDay()))
@@ -32,14 +30,14 @@ class UvIndexWidget implements WidgetProvider
             ->max();
 
         if ($highest === null) {
-            return null;
+            return new NoWidget(WidgetOutcome::NoData, 'The weather had no UV index.');
         }
 
         $index = (int) round($highest);
         $bound = (int) config('frame.widgets.uv_index.from_index');
 
         if ($index < $bound) {
-            return null;
+            return new NoWidget(WidgetOutcome::BelowThreshold, "UV index at most {$index} for the rest of today. It shows from {$bound}.");
         }
 
         return new WidgetCandidateData(WidgetKind::UvIndex, min(79, 50 + 5 * ($index - $bound)), new WidgetData(

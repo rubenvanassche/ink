@@ -51,7 +51,7 @@ function buildDays(string $moment): array
     $weeks = app(BuildCalendarAction::class)->execute(brussels($moment));
 
     return collect($weeks->days)
-        ->mapWithKeys(fn (DayData $day, int $index) => [$weeks->from->addDays($index)->format('Y-m-d') => $day])
+        ->mapWithKeys(fn (DayData $day, int $index) => [brussels($moment)->startOfWeek()->addDays($index)->format('Y-m-d') => $day])
         ->all();
 }
 
@@ -64,9 +64,8 @@ function buildTitles(DayData $day): array
 it('lays out the six weeks of the moment with the legend of config.yaml', function () {
     $weeks = app(BuildCalendarAction::class)->execute(brussels('2027-01-14 07:00'));
 
-    expect($weeks->from->format('Y-m-d H:i e'))->toBe('2027-01-11 00:00 Europe/Brussels')
-        ->and($weeks->until->format('Y-m-d'))->toBe('2027-02-22')
-        ->and($weeks->days)->toHaveCount(42)
+    expect($weeks->days)->toHaveCount(42)
+        ->and($weeks->days[0]->label)->toBe('11')
         ->and($weeks->days[3]->today)->toBeTrue()
         ->and($weeks->legend)->toEqual([
             new LegendItemData('Thuis', CalendarColor::Black),

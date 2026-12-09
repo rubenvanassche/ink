@@ -6,16 +6,16 @@ use App\Frame\Data\Enums\WidgetAccent;
 use App\Frame\Data\Enums\WidgetLayout;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Icons\WeatherCondition;
+use App\Frame\Widgets\NoWidget;
 use App\Frame\Widgets\Text;
 use App\Frame\Widgets\WidgetContext;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Garbage\GarbageCollection;
 use App\Garbage\GarbageSchedule;
 use App\Groceries\GroceryList;
 use App\Weather\CurrentWeather;
 use App\Weather\DayForecast;
-use App\Weather\Enums\Plant;
 use App\Weather\Enums\WarningLevel;
-use App\Weather\Enums\WarningType;
 use App\Weather\HourForecast;
 use App\Weather\PollenReading;
 use App\Weather\RainForecast;
@@ -106,8 +106,8 @@ describe('Weer', function () {
 describe('Waarschuwing', function () {
     it('shows the most severe warning of the next 24 hours, above everything else', function (WarningLevel $level, int $score, string $value, WidgetAccent $accent) {
         $warning = candidates('2027-03-16 15:00', weatherAt('2027-03-16 15:00', ['warnings' => [
-            new WeatherWarning(WarningLevel::Yellow, WarningType::Rain, brussels('2027-03-16 12:00'), brussels('2027-03-16 20:00')),
-            new WeatherWarning($level, WarningType::Wind, brussels('2027-03-16 18:00'), brussels('2027-03-17 04:00')),
+            new WeatherWarning(WarningLevel::Yellow, 'regen', brussels('2027-03-16 12:00'), brussels('2027-03-16 20:00')),
+            new WeatherWarning($level, 'wind', brussels('2027-03-16 18:00'), brussels('2027-03-17 04:00')),
         ]]))['waarschuwing'];
 
         expect($warning->score)->toBe($score)
@@ -122,7 +122,7 @@ describe('Waarschuwing', function () {
 
     it('says when the warning starts or ends', function (string $from, ?string $until, string $sub) {
         $warning = candidates('2027-03-16 15:00', weatherAt('2027-03-16 15:00', ['warnings' => [
-            new WeatherWarning(WarningLevel::Yellow, WarningType::Thunder, brussels($from), $until === null ? null : brussels($until)),
+            new WeatherWarning(WarningLevel::Yellow, 'onweer', brussels($from), $until === null ? null : brussels($until)),
         ]]))['waarschuwing'];
 
         expect($warning->score)->toBe(95)
@@ -137,8 +137,8 @@ describe('Waarschuwing', function () {
 
     it('leaves out warnings that ended or start more than 24 hours later', function () {
         $candidates = candidates('2027-03-16 15:00', weatherAt('2027-03-16 15:00', ['warnings' => [
-            new WeatherWarning(WarningLevel::Red, WarningType::Wind, brussels('2027-03-16 06:00'), brussels('2027-03-16 15:00')),
-            new WeatherWarning(WarningLevel::Red, WarningType::Wind, brussels('2027-03-17 15:00'), brussels('2027-03-17 18:00')),
+            new WeatherWarning(WarningLevel::Red, 'wind', brussels('2027-03-16 06:00'), brussels('2027-03-16 15:00')),
+            new WeatherWarning(WarningLevel::Red, 'wind', brussels('2027-03-17 15:00'), brussels('2027-03-17 18:00')),
         ]]));
 
         expect($candidates)->not->toHaveKey('waarschuwing');
@@ -146,19 +146,13 @@ describe('Waarschuwing', function () {
 });
 
 describe('Regen', function () {
-    it('shows when the rain of the next two hours starts and stops, with 8 bars of 15 minutes', function () {
-        config(['frame.widgets.rain.bar_minutes' => 15]);
-
-        // A radar step of 10 minutes overlaps two bars of 15 minutes; each bar shows its heaviest step.
+    it('shows when the rain of the next two hours starts and stops', function () {
         $rain = candidates('2027-03-16 15:00', weatherAt('2027-03-16 15:00', ['rain' => radar('2027-03-16 14:50', [0, 0, 0, 0.3, 1.5, 6, 0.8])]))['regen'];
 
         expect($rain->score)->toBe(89)
             ->and($rain->widget->value)->toBe("15:20\u{00A0}–\u{2060}\u{00A0}16:00")
             ->and($rain->widget->rain->from)->toBe("15\u{00A0}u")
-            ->and($rain->widget->rain->to)->toBe("17\u{00A0}u")
-            ->and(collect($rain->widget->rain->bars)->map(fn ($bar) => [$bar->height, $bar->high])->all())->toBe([
-                [5, false], [8, false], [27, true], [27, true], [5, false], [5, false], [5, false], [5, false],
-            ]);
+            ->and($rain->widget->rain->to)->toBe("17\u{00A0}u");
     });
 
     it('shows 12 bars of 10 minutes by default', function () {
@@ -174,10 +168,8 @@ describe('Regen', function () {
         expect(candidates('2027-03-16 15:00', weatherAt('2027-03-16 15:00', ['rain' => radar('2027-03-16 15:00', [0, 0.1])]))['regen']->score)->toBe(80);
     });
 
-    it('stays away when the two hours stay dry or under the minimum of config.yaml', function () {
-        config(['frame.widgets.rain.minimum_mm_per_hour' => 0.5]);
-
-        expect(candidates('2027-03-16 15:00', weatherAt('2027-03-16 15:00', ['rain' => radar('2027-03-16 15:00', [0, 0.3])])))->not->toHaveKey('regen')
+    it('stays away when the two hours stay dry or under 0.1 mm per hour', function () {
+        expect(candidates('2027-03-16 15:00', weatherAt('2027-03-16 15:00', ['rain' => radar('2027-03-16 15:00', [0, 0.05])])))->not->toHaveKey('regen')
             ->and(candidates('2027-03-16 15:00', weatherAt('2027-03-16 15:00', ['rain' => radar('2027-03-16 15:00', array_fill(12, 3, 5) + array_fill(0, 12, 0))])))->not->toHaveKey('regen');
     });
 
@@ -311,25 +303,21 @@ describe('Lucht', function () {
 describe('Pollen', function () {
     it('names the plants at the highest level from hoog', function () {
         $pollen = candidates('2027-05-25 09:00', weatherAt('2027-05-25 09:00', ['pollen' => [
-            new PollenReading(Plant::Birch, PollenLevel::High),
-            new PollenReading(Plant::Grass, PollenLevel::High),
-            new PollenReading(Plant::Oak, PollenLevel::Moderate),
+            new PollenReading('berk', PollenLevel::High),
+            new PollenReading('gras', PollenLevel::High),
+            new PollenReading('eik', PollenLevel::Moderate),
         ]]))['pollen'];
 
         expect($pollen->widget->value)->toBe('Berk, gras: hoog')
             ->and($pollen->widget->accent)->toBe(WidgetAccent::Red)
             ->and($pollen->score)->toBe(55)
-            ->and(candidates('2027-05-25 09:00', weatherAt('2027-05-25 09:00', ['pollen' => [new PollenReading(Plant::Grass, PollenLevel::VeryHigh)]]))['pollen']->score)->toBe(65);
+            ->and(candidates('2027-05-25 09:00', weatherAt('2027-05-25 09:00', ['pollen' => [new PollenReading('gras', PollenLevel::VeryHigh)]]))['pollen']->score)->toBe(65);
     });
 
-    it('stays away under the level of config.yaml', function () {
-        $weather = weatherAt('2027-05-25 09:00', ['pollen' => [new PollenReading(Plant::Grass, PollenLevel::Moderate), new PollenReading(Plant::Oak, null)]]);
+    it('stays away under hoog', function () {
+        $weather = weatherAt('2027-05-25 09:00', ['pollen' => [new PollenReading('gras', PollenLevel::Moderate), new PollenReading('eik', null)]]);
 
         expect(candidates('2027-05-25 09:00', $weather))->not->toHaveKey('pollen');
-
-        config(['frame.widgets.pollen.from_level' => 'matig']);
-
-        expect(candidates('2027-05-25 09:00', $weather)['pollen']->widget->value)->toBe('Gras: matig');
     });
 });
 
@@ -389,13 +377,13 @@ describe('Batterij', function () {
 /** @param array<int, string> $items */
 function groceryList(array $items): GroceryList
 {
-    return new GroceryList('todo.boodschappen', brussels('2027-03-16 09:55'), $items);
+    return new GroceryList(brussels('2027-03-16 09:55'), $items);
 }
 
 /** @param array<string, array<int, string>> $days */
 function garbageSchedule(array $days): GarbageSchedule
 {
-    return new GarbageSchedule('calendar.afval', brussels('2027-03-08 06:00'), collect($days)
+    return new GarbageSchedule(brussels('2027-03-08 06:00'), collect($days)
         ->flatMap(fn (array $types, string $date) => collect($types)->map(fn (string $type) => new GarbageCollection($date, $type)))
         ->values()
         ->all());
@@ -521,4 +509,23 @@ describe('Afval', function () {
     it('does not appear without collections', function () {
         expect(candidates('2027-03-08 19:00'))->not->toHaveKey('afval');
     });
+});
+
+describe('Why a widget has nothing', function () {
+    it('gives the reason of its provider', function (string $moment, ?Closure $weather, string $kind, WidgetOutcome $outcome, string $reason) {
+        $answer = app(GatherWidgetCandidatesAction::class)->outcomes(new WidgetContext(brussels($moment), $weather?->__invoke($moment), groceries: groceryList([]), garbage: garbageSchedule(['2027-03-16' => ['PMD'], '2027-03-23' => ['Papier']])))[$kind];
+
+        expect($answer)->toBeInstanceOf(NoWidget::class)
+            ->and($answer->outcome)->toBe($outcome)
+            ->and($answer->reason)->toBe($reason);
+    })->with([
+        'no weather' => ['2027-03-16 15:00', null, 'regen', WidgetOutcome::SourceMissing, 'weather'],
+        'a dry radar' => ['2027-03-16 15:00', fn (string $moment) => weatherAt($moment, ['rain' => radar($moment, [])]), 'regen', WidgetOutcome::NothingToReport, 'Dry on the radar for the next 2 hours.'],
+        'light wind' => ['2027-03-16 15:00', fn (string $moment) => weatherAt($moment), 'wind', WidgetOutcome::BelowThreshold, 'At most 2 Bft now and in the next 6 hours. It shows from 5 Bft.'],
+        'before 17:00' => ['2027-03-16 15:00', fn (string $moment) => weatherAt($moment), 'morgen', WidgetOutcome::OutsideItsTime, 'Shows from 17:00.'],
+        'an empty list' => ['2027-03-16 15:00', null, 'boodschappen', WidgetOutcome::NothingToReport, 'The shopping list was empty.'],
+        'collected today' => ['2027-03-16 08:00', null, 'afval', WidgetOutcome::OutsideItsTime, 'Collected today (PMD): the bins are out, so it no longer shows. Next: Papier en karton on Tue 23 Mar, it shows from the day before.'],
+        'no battery voltage' => ['2027-03-16 15:00', null, 'batterij', WidgetOutcome::SourceMissing, 'battery voltage'],
+        'Vanavond' => ['2027-03-16 15:00', null, 'vanavond', WidgetOutcome::NotConnected, 'Not connected to any source yet.'],
+    ]);
 });

@@ -9,8 +9,6 @@ use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Rendering\RenderOutput;
 use App\Frame\Scenarios\ScenarioRepository;
-use App\Models\PhotoFaces;
-use App\Photos\FramePhoto;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -169,20 +167,18 @@ it('renders live data through its snapshot and reuses the render only for the sa
         ->and($rendered->snapshot()->days[0]->events[0]->title)->toBe('Nieuw');
 });
 
-it('crops the photo around its stored faces at the photo height it measured', function () {
-    $photo = 'people/portrait-woman-full-length-field.jpg';
+it('crops the photo around its faces at the photo height it measured', function () {
+    configureAlbums('0AbCdEfGhIjKlMnOpQrStUvWx');
+
+    [$stored] = storeAlbumPhotos('0AbCdEfGhIjKlMnOpQrStUvWx', 1, width: 1600, height: 2400, picture: 'people/portrait-woman-full-length-field.jpg');
+
+    $photo = $stored->framePhoto()->name;
 
     $this->chrome->photoHeight = 300;
 
     $centred = app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', photo: $photo)->details()['photo_crop'];
 
-    PhotoFaces::query()->create([
-        'photo' => $photo,
-        'file_signature' => FramePhoto::signatureOf($photo),
-        'detector' => 'fake-detector-1',
-        'faces' => [['x' => 0.45, 'y' => 0.7, 'width' => 0.1, 'height' => 0.07, 'score' => 0.9]],
-        'detected_at' => now(),
-    ]);
+    $stored->update(['faces' => [['x' => 0.45, 'y' => 0.7, 'width' => 0.1, 'height' => 0.07, 'score' => 0.9]]]);
 
     $crop = app(RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', photo: $photo, fresh: true)->details()['photo_crop'];
 
@@ -193,14 +189,6 @@ it('crops the photo around its stored faces at the photo height it measured', fu
 
 it('dithers the photo with the faces the crop kept', function () {
     $photo = 'people/portrait-woman-close-smiling.jpg';
-
-    PhotoFaces::query()->create([
-        'photo' => $photo,
-        'file_signature' => FramePhoto::signatureOf($photo),
-        'detector' => 'fake-detector-1',
-        'faces' => [['x' => 0.4, 'y' => 0.25, 'width' => 0.15, 'height' => 0.2, 'score' => 0.9]],
-        'detected_at' => now(),
-    ]);
 
     $this->mock(DitherPhotoWithCacheAction::class)
         ->shouldReceive('execute')

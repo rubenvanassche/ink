@@ -18,18 +18,18 @@ class KeepDateCardAction
 
     public function execute(CarbonImmutable $moment, ?DayWeatherData $weather = null): DateCardData
     {
-        $choice = $this->chooseDateCard->execute($moment, $weather);
+        $day = $moment->setTimezone(config('frame.schedule.timezone'))->startOfDay();
 
-        DateCard::query()->insertOrIgnore([
-            'date' => $choice->day->format('Y-m-d'),
-            'decoration' => $choice->decoration()?->value,
-            'rule' => $choice->ruleName(),
-            'priority' => $choice->priority(),
-            'weather' => $weather?->toJson(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $stored = DateCard::forDay($day)?->card();
 
-        return DateCard::forDay($choice->day)->card();
+        if ($stored !== null) {
+            return $stored;
+        }
+
+        $card = $this->chooseDateCard->execute($day, $weather);
+
+        DateCard::query()->updateOrCreate(['date' => $day->format('Y-m-d')], ['decoration' => $card->decoration]);
+
+        return $card;
     }
 }

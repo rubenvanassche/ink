@@ -7,19 +7,17 @@ use App\Calendar\Birthday;
 use App\Frame\Data\Enums\WidgetLayout;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
+use App\Frame\Widgets\NoWidget;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Frame\Widgets\WidgetProvider;
 
-/*
- * Jarig: everyone of the birthdays (config.yaml and the contacts) who has a birthday today.
- * Relevant, 70.
- */
 class BirthdayWidget implements WidgetProvider
 {
     public function __construct(protected GatherBirthdaysAction $gatherBirthdays) {}
 
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData|NoWidget
     {
         $names = $this->gatherBirthdays
             ->execute()
@@ -27,7 +25,7 @@ class BirthdayWidget implements WidgetProvider
             ->map(fn (Birthday $birthday) => $birthday->name);
 
         if ($names->isEmpty()) {
-            return null;
+            return new NoWidget(WidgetOutcome::NothingToReport, 'Nobody in the list has a birthday today.');
         }
 
         return new WidgetCandidateData(WidgetKind::Birthday, 70, new WidgetData(

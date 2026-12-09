@@ -45,6 +45,13 @@ return [
             'report' => false,
         ],
 
+        'photos' => [
+            'driver' => 'local',
+            'root' => rtrim(env('FAMILIEFRAME_DATA_PATH', storage_path('app/data')), '/').'/photos',
+            'throw' => false,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

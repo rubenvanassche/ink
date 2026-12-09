@@ -13,16 +13,11 @@ use App\Frame\Widgets\WidgetKind;
 use App\Frame\Widgets\WidgetProvider;
 use App\Weather\HourForecast;
 
-/*
- * Maan: the phase of today. A filler: 35 on the day of full and new moon, 20 on the day of a
- * quarter, 10 otherwise. On the day of full moon the sub line says "heldere nacht" when the
- * forecast for the evening (21:00 to midnight) is clear.
- */
 class MoonWidget implements WidgetProvider
 {
     public function __construct(protected Moon $moon) {}
 
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData
     {
         $phase = $this->moon->phaseOn($context->moment);
 

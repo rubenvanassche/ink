@@ -65,15 +65,6 @@ it('shows a contact and an entry of config.yaml with the same name on the same d
     expect(gatheredBirthdays())->toBe(['lotte  2016-06-12 family']);
 });
 
-it('keeps the first year when two copies have different years', function () {
-    iCloudAccounts(1, 2);
-
-    storeContactBirthday(1, 'Jan Peeters', '1970-02-18');
-    storeContactBirthday(2, 'Jan Peeters', '1971-02-18');
-
-    expect(gatheredBirthdays())->toBe(['Jan 1970-02-18']);
-});
-
 it('keeps two people with the same first name on different days', function () {
     iCloudAccounts(1);
 
@@ -81,16 +72,6 @@ it('keeps two people with the same first name on different days', function () {
     storeContactBirthday(1, 'Jan Claes', '09-30');
 
     expect(gatheredBirthdays())->toBe(['Jan 09-30', 'Jan 02-18']);
-});
-
-it('shows the full names when two different people share a first name and a birthday', function () {
-    iCloudAccounts(1, 2);
-
-    storeContactBirthday(1, 'Jan Peeters', '02-18');
-    storeContactBirthday(1, 'Jan Claes', '02-18');
-    storeContactBirthday(2, 'Jan Peeters', '1970-02-18');
-
-    expect(gatheredBirthdays())->toBe(['Jan Claes 02-18', 'Jan Peeters 1970-02-18']);
 });
 
 it('uses the label of config.yaml for a full name, without regard to case', function () {
@@ -104,28 +85,6 @@ it('uses the label of config.yaml for a full name, without regard to case', func
     expect(gatheredBirthdays())->toBe(['Jan 09-30', 'Nonkel Jan 02-18']);
 });
 
-it('gives the label to every contact with that full name', function () {
-    iCloudAccounts(1, 2);
-
-    config(['frame.contacts.labels' => [['contact' => 'Jan Peeters', 'label' => 'Nonkel Jan']]]);
-
-    storeContactBirthday(1, 'Jan Peeters', '02-18');
-    storeContactBirthday(2, 'Jan Peeters', '1970-02-18');
-
-    expect(gatheredBirthdays())->toBe(['Nonkel Jan 1970-02-18']);
-});
-
-it('lets a label solve a shared first name without the full names', function () {
-    iCloudAccounts(1);
-
-    config(['frame.contacts.labels' => [['contact' => 'Jan Claes', 'label' => 'Peter Jan']]]);
-
-    storeContactBirthday(1, 'Jan Peeters', '02-18');
-    storeContactBirthday(1, 'Jan Claes', '02-18');
-
-    expect(gatheredBirthdays())->toBe(['Peter Jan 02-18', 'Jan 02-18']);
-});
-
 it('merges a labelled contact with the entry of config.yaml it replaces', function () {
     iCloudAccounts(1);
 
@@ -137,4 +96,13 @@ it('merges a labelled contact with the entry of config.yaml it replaces', functi
     storeContactBirthday(1, 'Jan Peeters', '1970-02-18');
 
     expect(gatheredBirthdays())->toBe(['Nonkel Jan 1970-02-18']);
+});
+
+it('shows two people with the same first name on the same day once', function () {
+    iCloudAccounts(1);
+
+    storeContactBirthday(1, 'Jan Peeters', '02-18');
+    storeContactBirthday(1, 'Jan Claes', '02-18', family: true);
+
+    expect(gatheredBirthdays())->toBe(['Jan 02-18 family']);
 });

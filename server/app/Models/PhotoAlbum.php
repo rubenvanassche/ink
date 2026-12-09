@@ -2,14 +2,14 @@
 
 namespace App\Models;
 
+use App\Photos\AlbumLink;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /*
- * One iCloud shared album of `photos.albums` and the state of its last sync. The album is
- * known by `key`, a hash of the code in its link (App\Photos\AlbumLink); the link itself is
- * never stored. Its photos live in `photos/<key>/` on the data disk. The photos of the last
- * successful sync stay while later syncs fail.
+ * One shared album of `photos.albums`, known by a hash of its link (AlbumLink::key()), and its
+ * last sync. The link itself is never stored.
  */
 class PhotoAlbum extends Model
 {
@@ -19,7 +19,6 @@ class PhotoAlbum extends Model
     {
         return [
             'synced_at' => 'immutable_datetime',
-            'changed_at' => 'immutable_datetime',
             'failed_at' => 'immutable_datetime',
         ];
     }
@@ -28,5 +27,25 @@ class PhotoAlbum extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(Photo::class);
+    }
+
+    /** @return Collection<int, self> the albums of config.yaml in its order, also those that never synced */
+    public static function configured(): Collection
+    {
+        $stored = self::query()->withCount('photos')->get()->keyBy('key');
+
+        return new Collection(array_map(
+            fn (string $link) => $stored->get(AlbumLink::key($link)) ?? new self(['key' => AlbumLink::key($link)]),
+            AlbumLink::configured(),
+        ));
+    }
+
+    public function isFailing(): bool
+    {
+        if ($this->failed_at === null) {
+            return false;
+        }
+
+        return $this->synced_at === null || $this->failed_at->greaterThan($this->synced_at);
     }
 }

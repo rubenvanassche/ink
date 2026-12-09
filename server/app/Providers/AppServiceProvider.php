@@ -3,32 +3,16 @@
 namespace App\Providers;
 
 use App\Astronomy\Sun;
-use App\Contacts\CardDavClient;
 use App\DataDisk\Actions\ApplyConfigFileAction;
 use App\DataDisk\ConfigFile;
-use App\HomeAssistant\HomeAssistantClient;
-use App\HomeAssistant\HomeAssistantWeather;
-use App\Photos\Faces\ChromeFaceDetector;
-use App\Photos\Faces\FaceDetector;
-use App\Photos\ICloudSharedAlbum;
-use App\Photos\SharedAlbumReader;
-use App\Weather\WeatherSource;
+use App\HomeAssistant\HomeAssistantException;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(HomeAssistantClient::class, fn () => HomeAssistantClient::fromConfig());
-
-        $this->app->bind(CardDavClient::class, fn () => CardDavClient::fromConfig());
-
-        $this->app->bind(WeatherSource::class, HomeAssistantWeather::class);
-
-        $this->app->bind(SharedAlbumReader::class, fn () => ICloudSharedAlbum::fromConfig());
-
-        $this->app->bind(FaceDetector::class, ChromeFaceDetector::class);
-
         $this->app->bind(Sun::class, fn () => Sun::fromConfig());
 
         $this->app->singleton(ApplyConfigFileAction::class);
@@ -38,6 +22,23 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        /*
+         * Home Assistant's REST API. A request is tried once: every caller runs on a schedule and
+         * tries again on the next run.
+         */
+        Http::macro('homeAssistant', function () {
+            if (blank(config('services.home_assistant.url')) || blank(config('services.home_assistant.token'))) {
+                throw new HomeAssistantException('HOME_ASSISTANT_URL and HOME_ASSISTANT_TOKEN must be set in the environment of the web and scheduler services.');
+            }
+
+            return Http::baseUrl(rtrim(config('services.home_assistant.url'), '/'))
+                ->withToken(config('services.home_assistant.token'))
+                ->acceptJson()
+                ->connectTimeout(5)
+                ->timeout(config('services.home_assistant.timeout'))
+                ->throw();
+        });
+
         /*
          * PHP starts fresh for every request and command (FrankenPHP in classic mode), so an edit
          * of config.yaml applies to the next one. Tests apply their own file, and the config

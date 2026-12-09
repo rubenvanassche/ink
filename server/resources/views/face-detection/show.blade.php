@@ -6,23 +6,17 @@
 </head>
 <body>
 {{--
-    The page Chrome opens to find faces (App\Photos\Faces\ChromeFaceDetector). Everything it
-    loads comes from this app: the MediaPipe script and runtime from the npm package, the model
-    from resources/face-detection. The photos only travel from this app to the Chrome container.
-
-    The full range BlazeFace model sees a face of about 4% of the photo at best. It runs on the
-    whole photo and on overlapping square tiles of 60% and 35% of the short side, so the faces
-    of people further away are found too. The hits of all runs are joined: boxes that overlap
-    are one face, with the mean box weighted by score and the best score.
+    The page Chrome opens to find faces (App\Photos\Faces\ChromeFaceDetector). The MediaPipe
+    script, its runtime and the model come from public/mediapipe of this app. The model
+    runs on the whole photo and on overlapping square tiles of 60% and 35% of the short side,
+    so faces further away are found too; overlapping hits are one face.
 --}}
 <script type="module">
-    import { FaceDetector, FilesetResolver } from '{{ route('faceDetectionFiles.show', ['file' => 'vision_bundle.mjs'], false) }}';
+    import { FaceDetector, FilesetResolver } from '/mediapipe/tasks-vision/vision_bundle.mjs';
 
-    const files = '{{ rtrim(route('faceDetectionFiles.show', ['file' => '-'], false), '-') }}';
-
-    const detector = await FaceDetector.createFromOptions(await FilesetResolver.forVisionTasks(`${files}wasm`), {
+    const detector = await FaceDetector.createFromOptions(await FilesetResolver.forVisionTasks('/mediapipe/tasks-vision/wasm'), {
         baseOptions: {
-            modelAssetPath: `${files}blaze_face_full_range.tflite`,
+            modelAssetPath: '/mediapipe/blaze_face_full_range.tflite',
             delegate: 'CPU',
         },
         runningMode: 'IMAGE',

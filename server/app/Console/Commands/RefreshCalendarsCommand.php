@@ -4,9 +4,9 @@ namespace App\Console\Commands;
 
 use App\Calendar\Actions\RefreshCalendarAction;
 use App\Calendar\CalendarSource;
-use App\HomeAssistant\HomeAssistantException;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Str;
 
 class RefreshCalendarsCommand extends Command
@@ -40,7 +40,7 @@ class RefreshCalendarsCommand extends Command
                 $events = $refreshCalendar->execute($entity, $now);
 
                 $this->line("  Stored {$events} ".Str::plural('event', $events).'.');
-            } catch (HomeAssistantException $exception) {
+            } catch (HttpClientException $exception) {
                 $failed++;
 
                 $this->error("  {$exception->getMessage()} The stored events stay.");

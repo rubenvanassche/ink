@@ -30,17 +30,14 @@ location:
 # entities). `entity` is the weather entity with the current weather and the forecast, best
 # the one of the KMI integration (irm_kmi). `rain_entity` is a weather entity of irm_kmi, for
 # the rain radar of the next two hours. `warning_entity` is the warning binary
-# sensor of irm_kmi. `uv_entity` gives the UV index: a weather entity with a UV index in its
-# hourly forecast (KMI has none in its forecast, Met.no has), or a sensor with the UV index
-# now. `pollen` lists a pollen sensor of irm_kmi per plant: els, es, berk, gras, hazelaar,
-# bijvoet or eik. `air_quality_entity` is a sensor with an air quality index for the Lucht
-# widget, such as the one of the OpenWeatherMap integration in mode air_pollution;
-# `air_quality_scale` names its scale: openweathermap (1 good to 5 very poor) or european (the
-# European Air Quality Index, 0 to 100 and more). `gust_entity` is a sensor with the wind gust
-# now, such as the one of OpenWeatherMap in mode current, or a weather entity with gusts; the
-# Wind widget then names the gusts. Leave a key out and its widget (or line) does not appear.
-# When Home Assistant does not answer, the frame keeps the last weather for max_age_minutes;
-# then Weer shows dashes and the other weather widgets disappear.
+# sensor of irm_kmi. `uv_entity` is a weather entity with a UV index in its hourly forecast
+# (KMI has none, Met.no has). `pollen` lists a pollen sensor of irm_kmi per plant: els, es,
+# berk, gras, hazelaar, bijvoet or eik. `air_quality_entity` is the air quality index sensor
+# of the OpenWeatherMap integration in mode air_pollution, for the Lucht widget. `gust_entity`
+# is the wind gust sensor of OpenWeatherMap in mode current; the Wind widget then names the
+# gusts. Leave a key out and its widget (or line) does not appear. When Home Assistant does not
+# answer, the frame keeps the last weather for 3 hours; then Weer shows dashes and the other
+# weather widgets disappear.
 weather:
   entity: weather.thuis
   rain_entity: weather.thuis
@@ -52,30 +49,15 @@ weather:
     - plant: berk
       entity: sensor.thuis_berkenpollen
   air_quality_entity: sensor.thuis_luchtkwaliteitsindex
-  air_quality_scale: openweathermap
   gust_entity: sensor.thuis_windvlaagsnelheid
-  max_age_minutes: 180
 
-# When a widget appears in the band. Wind from from_beaufort, Zonkracht from a UV index of
-# from_index, Lucht from an air quality index of from_index (61 is "slecht" on the European
-# scale; OpenWeatherMap's 4 and 5 reach it), Pollen from the level from_level (laag, matig,
-# hoog or zeer hoog), Morgen from the hour from_hour. Regen appears when the radar shows at least
-# minimum_mm_per_hour in the next two hours, and draws a bar per bar_minutes (10 gives 12 bars,
-# one per step of the KMI radar; 15 gives 8 bars, as in the design).
+# When Zonkracht and Lucht appear: from a UV index of from_index, and from an air quality index
+# of from_index (61 is "slecht" on the European scale; OpenWeatherMap's 4 and 5 reach it).
 widgets:
-  wind:
-    from_beaufort: 5
   uv_index:
     from_index: 6
   air_quality:
     from_index: 61
-  pollen:
-    from_level: hoog
-  tomorrow:
-    from_hour: 17
-  rain:
-    minimum_mm_per_hour: 0.1
-    bar_minutes: 10
 
 # The shopping list for the Boodschappen widget: a to-do entity of Home Assistant, such as the
 # list of the Bring! integration.
@@ -83,12 +65,11 @@ widgets:
 # A short list scores higher than a long one: a long list means the shopping trip is planned,
 # a short one holds what the shop did not have. Up to three items show by name, more as a
 # count ("12 op de lijst"). When Home Assistant does not answer, the frame keeps the last list
-# for max_age_minutes; then Boodschappen disappears.
+# for 90 minutes; then Boodschappen disappears.
 groceries:
   entity: todo.boodschappen
   minimum: 1
   maximum: 15
-  max_age_minutes: 90
 
 # The garbage collections for the Afval widget: a calendar entity of Home Assistant with an
 # all day event per waste type and collection day, such as the calendar of the afvalbeheer or
@@ -99,7 +80,7 @@ groceries:
 # Home Assistant; restafval, PMD, papier, GFT and glas already have one, and a type without a
 # name shows as Home Assistant names it. Hide the garbage events from the calendars with an
 # event rule, because garbage is a widget. When Home Assistant does not answer, the frame keeps
-# the last collections for max_age_minutes (two days); then Afval disappears.
+# the last collections for two days; then Afval disappears.
 garbage:
   entity: calendar.afval
   days_before: 1
@@ -109,7 +90,6 @@ garbage:
   names:
     Papier: Papier en karton
     Kerstbomen: Kerstboom
-  max_age_minutes: 2880
 
 # The photos at the top of the frame come from iCloud shared albums. In the Photos app, turn
 # on "Public Website" for the album and copy its link (Share album, Copy link). Anyone with the
@@ -200,32 +180,17 @@ contacts:
 # Leave it out for no card.
 wedding_day: 2012-09-11
 
-# The date card. Every card has a rule and a priority (docs/ARCHITECTURE.md section 11).
-# A device frame keeps the card of its first render of the day, so a change here shows from
-# the next day on.
+# The date card. The cards and their order of precedence are in docs/ARCHITECTURE.md
+# section 11. A device frame keeps the card of its first render of the day, so a change here
+# shows from the next day on.
 #
 # `off` lists cards that never show, by their name in docs/ARCHITECTURE.md section 11.
-# Every card is one day, except the Christmas steps (7 to 30 December) and New Year
-# (31 December and 1 January).
-# `moved` gives the real date of a race, or of carnival, in a year where the calculation is
-# wrong: ronde-van-vlaanderen (first Sunday of April), parijs-roubaix (one week later; it
-# follows a moved Ronde) or carnaval (carnival Sunday, 49 days before Easter). The date must
-# fit the drawing: the Ronde 1 to 7 April, Parijs-Roubaix 8 to 14 April, carnival in
-# February or March.
-# `forced` shows a card on a date whatever else applies. The date must fit the drawing too,
-# or the drawing may cover the day number.
 # `weather` sets when a weather card applies: snow forecast or a maximum below
 # frost_below_degrees (November to March), rain from light_rain_mm, rain_mm and
 # heavy_rain_mm in the day, a maximum above hot_above_degrees (May to September), wind from
 # autumn_wind_beaufort (September to November).
 date_cards:
   off: []
-  moved:
-    - card: parijs-roubaix
-      date: 2030-04-13
-  forced:
-    - card: verjaardag-in-huis
-      date: 2027-07-03
   weather:
     frost_below_degrees: 0
     light_rain_mm: 5

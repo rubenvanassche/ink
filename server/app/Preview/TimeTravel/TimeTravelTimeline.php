@@ -270,7 +270,7 @@ class TimeTravelTimeline
     {
         $candidates = $this->chooseBand->execute($this->gatherWidgetCandidates->execute(new WidgetContext($moment)));
 
-        $card = DateCard::forDay($moment)?->card() ?? $this->chooseDateCard->execute($moment)->card();
+        $card = DateCard::forDay($moment)?->card() ?? $this->chooseDateCard->execute($moment);
 
         return [
             'band' => collect(ChooseBandAction::columns($candidates))->map(fn (WidgetCandidateData $candidate) => $candidate->widget->title)->all(),

@@ -4,64 +4,59 @@ namespace App\Photos;
 
 use App\Frame\Rendering\SamplePhotos;
 use App\Models\Photo;
-use Illuminate\Database\QueryException;
+use App\Photos\Faces\Face;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /*
- * The photos a device frame chooses from: the synced photos of the albums in config.yaml, in
- * the order they were taken. The same picture in two albums (the same fingerprint) counts
- * once. Without synced photos (no album yet, or the first sync has not run) the frame keeps
- * the sample photos.
+ * The photos the frame chooses from: the synced photos of the albums in config.yaml, in the
+ * order they were taken, the same picture in two albums once. Without them the frame shows
+ * the sample photos, whose faces live in `resources/scenarios/photos/faces.json`
+ * (`detect-faces --samples`).
  */
 class FramePhotos
 {
     public function __construct(protected SamplePhotos $samplePhotos) {}
 
     /** @return array<int, FramePhoto> */
-    public function photos(): array
+    public function album(): array
     {
-        $albumPhotos = $this->albumFramePhotos();
+        $keys = array_map(AlbumLink::key(...), AlbumLink::configured());
 
-        return $albumPhotos === [] ? $this->samples() : $albumPhotos;
+        return Photo::query()
+            ->whereHas('album', fn ($query) => $query->whereIn('key', $keys))
+            ->orderBy('taken_at')
+            ->orderBy('id')
+            ->get()
+            ->unique('fingerprint')
+            ->filter(fn (Photo $photo) => Storage::disk('photos')->exists($photo->file))
+            ->map(fn (Photo $photo) => $photo->framePhoto())
+            ->values()
+            ->all();
     }
 
     /** @return array<int, FramePhoto> */
     public function samples(): array
     {
-        return array_map(fn (string $path) => FramePhoto::sample($path), $this->samplePhotos->all());
+        return array_map($this->sample(...), $this->samplePhotos->all());
     }
 
-    /** @return array<int, string> photos as FrameData names them */
-    public function albumPhotos(): array
+    public function find(string $name): FramePhoto
     {
-        return array_map(fn (FramePhoto $photo) => $photo->name, $this->albumFramePhotos());
+        $photo = FramePhoto::isAlbumPhoto($name)
+            ? Photo::query()->where('file', Str::after($name, 'album/'))->first()
+            : null;
+
+        return $photo?->framePhoto() ?? $this->sample($name);
     }
 
-    /** @return array<int, FramePhoto> */
-    public function albumFramePhotos(): array
+    protected function sample(string $name): FramePhoto
     {
-        $keys = array_map(fn (string $link) => AlbumLink::key($link), AlbumLink::configured());
+        $size = @getimagesize(FramePhoto::pathOf($name)) ?: [1200, 690];
 
-        if ($keys === []) {
-            return [];
-        }
+        $faces = once(fn () => File::json(resource_path('scenarios/photos/faces.json')))[$name] ?? null;
 
-        try {
-            $photos = Photo::query()
-                ->whereHas('album', fn ($query) => $query->whereIn('key', $keys))
-                ->orderBy('taken_at')
-                ->orderBy('id')
-                ->get();
-        } catch (QueryException) {
-            return [];
-        }
-
-        $root = config('frame.data_path').'/photos';
-
-        return $photos
-            ->unique('fingerprint')
-            ->filter(fn (Photo $photo) => is_file("{$root}/{$photo->file}"))
-            ->map(fn (Photo $photo) => new FramePhoto($photo->framePhoto(), "album:{$photo->fingerprint}", $photo->width, $photo->height, $photo->taken_at?->toIso8601String()))
-            ->values()
-            ->all();
+        return new FramePhoto($name, $size[0], $size[1], $faces === null ? null : array_map(Face::fromArray(...), $faces));
     }
 }

@@ -6,7 +6,7 @@ use App\Astronomy\MoonPhase;
 /*
  * Every main phase of 2027 in Brussels time, from timeanddate.com (rounded to the minute).
  */
-it('gives the moments of the main phases within two minutes', function () {
+it('names the day of every main phase of 2027', function () {
     $reference = [
         'new-moon' => ['2027-01-07 21:24', '2027-02-06 16:56', '2027-03-08 10:29', '2027-04-07 01:51', '2027-05-06 12:58', '2027-06-04 21:40', '2027-07-04 05:02', '2027-08-02 12:05', '2027-08-31 19:41', '2027-09-30 04:36', '2027-10-29 15:36', '2027-11-28 04:24', '2027-12-27 21:12'],
         'first-quarter' => ['2027-01-15 21:34', '2027-02-14 08:58', '2027-03-15 17:25', '2027-04-14 00:56', '2027-05-13 06:43', '2027-06-11 12:56', '2027-07-10 20:39', '2027-08-09 06:54', '2027-09-07 20:31', '2027-10-07 13:47', '2027-11-06 08:59', '2027-12-06 06:22'],
@@ -16,10 +16,7 @@ it('gives the moments of the main phases within two minutes', function () {
 
     foreach ($reference as $phase => $moments) {
         foreach ($moments as $moment) {
-            $expected = brussels($moment);
-            $calculated = app(Moon::class)->next(MoonPhase::from($phase), $expected->subDays(3));
-
-            expect(abs($calculated->diffInSeconds($expected)))->toBeLessThanOrEqual(120, "{$phase} of {$moment}, calculated {$calculated}");
+            expect(app(Moon::class)->phaseOn(brussels($moment)))->toBe(MoonPhase::from($phase), "{$phase} of {$moment}");
         }
     }
 });

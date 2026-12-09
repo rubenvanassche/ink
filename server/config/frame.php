@@ -42,9 +42,7 @@ return [
         'uv_entity' => null,
         'pollen' => [],
         'air_quality_entity' => null,
-        'air_quality_scale' => 'openweathermap',
         'gust_entity' => null,
-        'max_age_minutes' => 180,
     ],
 
     'widgets' => [
@@ -57,23 +55,12 @@ return [
         'air_quality' => [
             'from_index' => 61,
         ],
-        'pollen' => [
-            'from_level' => 'hoog',
-        ],
-        'tomorrow' => [
-            'from_hour' => 17,
-        ],
-        'rain' => [
-            'minimum_mm_per_hour' => 0.1,
-            'bar_minutes' => 10,
-        ],
     ],
 
     'groceries' => [
         'entity' => null,
         'minimum' => 1,
         'maximum' => 15,
-        'max_age_minutes' => 90,
     ],
 
     'garbage' => [
@@ -96,7 +83,6 @@ return [
             'grofvuil' => 'Grofvuil',
             'snoeiafval' => 'Snoeiafval',
         ],
-        'max_age_minutes' => 2880,
     ],
 
     'photos' => [
@@ -119,8 +105,6 @@ return [
 
     'date_cards' => [
         'off' => [],
-        'moved' => [],
-        'forced' => [],
         'weather' => [
             'frost_below_degrees' => 0,
             'light_rain_mm' => 5,

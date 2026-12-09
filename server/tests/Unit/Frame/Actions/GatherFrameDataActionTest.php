@@ -8,19 +8,17 @@ use App\Frame\Data\LegendItemData;
 use App\Frame\Icons\WeatherCondition;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Widgets\WidgetKind;
+use App\HomeAssistant\HomeAssistantWeather;
 use App\Models\Calendar;
 use App\Models\CalendarEvent;
 use App\Models\DateCard;
 use App\Models\DeviceRequest;
-use App\Models\PhotoShowing;
 use App\Photos\Actions\ChooseFramePhotoAction;
 use App\Weather\CurrentWeather;
 use App\Weather\DayForecast;
-use App\Weather\FakeWeatherSource;
 use App\Weather\RainForecast;
 use App\Weather\RainStep;
 use App\Weather\WeatherReport;
-use App\Weather\WeatherSource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -52,31 +50,25 @@ it('takes the calendar, the legend, the date card and the moment from real data'
         ->and($frame->days[3]->events[0]->title)->toBe('Kapper');
 });
 
-it('takes the photo of the slot from the photo choice and stores it only for a device frame', function () {
+it('takes the photo of the slot from the photo choice, the same for a device frame and the time travel page', function () {
     $moment = brussels('2026-12-08 15:00');
 
     expect(app(GatherFrameDataAction::class)->execute($moment)->photo)->toBe(app(ChooseFramePhotoAction::class)->execute($moment))
-        ->and(PhotoShowing::query()->count())->toBe(0);
-
-    $frame = app(GatherFrameDataAction::class)->execute($moment, forDevice: true);
-
-    expect(PhotoShowing::query()->sole()->photo)->toBe($frame->photo)
-        ->and(app(GatherFrameDataAction::class)->execute($moment)->photo)->toBe($frame->photo);
+        ->and(app(GatherFrameDataAction::class)->execute($moment, forDevice: true)->photo)->toBe(app(ChooseFramePhotoAction::class)->execute($moment));
 });
 
 it('shows Weer with empty values and the widgets that need no weather on the time travel page', function () {
-    app()->instance(WeatherSource::class, new FakeWeatherSource(situationReport('2027-03-14 15:00')));
+    fakeWeather(situationReport('2027-03-14 15:00'));
 
     $frame = app(GatherFrameDataAction::class)->execute(brussels('2027-03-14 15:00'));
 
     expect(collect($frame->widgets)->pluck('title')->all())->toBe(['Weer', 'Zon', 'Maan', 'Daglicht'])
         ->and($frame->widgets[0]->value)->toBe('–')
-        ->and($frame->weatherReport)->toBeNull()
-        ->and(app(WeatherSource::class)->calls)->toBe(0);
+        ->and($frame->weatherReport)->toBeNull();
 });
 
 it('builds the band of a device frame from the weather, and keeps it with the scores in the frame', function () {
-    app()->instance(WeatherSource::class, new FakeWeatherSource(situationReport('2027-03-14 15:00', rain: [0, 2, 4, 1])));
+    fakeWeather(situationReport('2027-03-14 15:00', rain: [0, 2, 4, 1]));
 
     $frame = app(GatherFrameDataAction::class)->execute(brussels('2027-03-14 15:00'), forDevice: true);
 
@@ -93,16 +85,16 @@ it('builds the band of a device frame from the weather, and keeps it with the sc
 });
 
 it('gives the date card of a device frame the forecast of its day', function () {
-    app()->instance(WeatherSource::class, new FakeWeatherSource(situationReport('2027-03-16 15:00', dayRain: 12)));
+    fakeWeather(situationReport('2027-03-16 15:00', dayRain: 12));
 
     $frame = app(GatherFrameDataAction::class)->execute(brussels('2027-03-16 15:00'), forDevice: true);
 
     expect($frame->dateCard->decoration)->toBe('regendag')
-        ->and(DateCard::forDay(brussels('2027-03-16'))->weather->precipitationMm)->toBe(12.0);
+        ->and(DateCard::forDay(brussels('2027-03-16'))->decoration)->toBe('regendag');
 });
 
 it('gives the widgets of the previous device frame the stability bonus', function () {
-    app()->instance(WeatherSource::class, new FakeWeatherSource(situationReport('2027-03-14 15:00')));
+    fakeWeather(situationReport('2027-03-14 15:00'));
 
     $previous = app(GatherFrameDataAction::class)->execute(brussels('2027-03-14 14:00'), forDevice: true);
     $previous->candidates = collect($previous->candidates)->each(fn ($candidate) => $candidate->shown = $candidate->kind !== WidgetKind::Moon)->all();
@@ -115,7 +107,7 @@ it('gives the widgets of the previous device frame the stability bonus', functio
 });
 
 it('shows the battery widget from the voltage the device reported last', function () {
-    app()->instance(WeatherSource::class, new FakeWeatherSource(situationReport('2027-03-14 15:00')));
+    fakeWeather(situationReport('2027-03-14 15:00'));
 
     DeviceRequest::factory()->create(['requested_at' => brussels('2027-03-14 13:00'), 'battery_mv' => 3410]);
     DeviceRequest::factory()->create(['requested_at' => brussels('2027-03-14 14:00'), 'battery_mv' => null]);
@@ -126,6 +118,19 @@ it('shows the battery widget from the voltage the device reported last', functio
         ->and(app(GatherFrameDataAction::class)->execute(brussels('2027-03-14 15:00'))->widgets)->toHaveCount(4)
         ->and(collect(app(GatherFrameDataAction::class)->execute(brussels('2027-03-14 15:00'))->widgets)->pluck('title'))->not->toContain('Batterij');
 });
+
+function fakeWeather(WeatherReport $report): void
+{
+    app()->instance(HomeAssistantWeather::class, new class($report) extends HomeAssistantWeather
+    {
+        public function __construct(protected WeatherReport $report) {}
+
+        public function fresh(): WeatherReport
+        {
+            return $this->report;
+        }
+    });
+}
 
 /** @param array<int, float> $rain */
 function situationReport(string $moment, array $rain = [], float $dayRain = 0): WeatherReport
@@ -149,7 +154,7 @@ it('shows the date card the rules give, without storing it', function () {
 });
 
 it('keeps the date card of the day for device frames, and shows the kept card afterwards', function () {
-    DateCard::query()->create(['date' => '2027-03-14', 'decoration' => 'regendag', 'rule' => 'regendag', 'priority' => 24]);
+    DateCard::query()->create(['date' => '2027-03-14', 'decoration' => 'regendag']);
 
     $kept = app(GatherFrameDataAction::class)->execute(brussels('2027-03-14 15:00'), forDevice: true);
     $travel = app(GatherFrameDataAction::class)->execute(brussels('2027-03-14 18:00'));
@@ -174,7 +179,7 @@ it('reads the shopping list and the garbage collections for a device frame, and 
         ? Http::response(['changed_states' => [], 'service_response' => ['todo.boodschappen' => ['items' => [['uid' => '1', 'summary' => 'Kokosmelk', 'status' => 'needs_action']]]]])
         : Http::response([['start' => ['date' => '2027-03-15'], 'end' => ['date' => '2027-03-16'], 'summary' => 'PMD', 'description' => '', 'location' => '', 'uid' => null, 'recurrence_id' => null, 'rrule' => null]]));
 
-    app()->instance(WeatherSource::class, new FakeWeatherSource(situationReport('2027-03-14 19:00')));
+    fakeWeather(situationReport('2027-03-14 19:00'));
 
     $this->travelTo(brussels('2027-03-14 18:55'));
 

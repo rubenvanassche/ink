@@ -4,10 +4,10 @@ namespace App\Calendar\Actions;
 
 use App\HomeAssistant\HomeAssistantCalendars;
 use App\HomeAssistant\HomeAssistantEvent;
-use App\HomeAssistant\HomeAssistantException;
 use App\Models\Calendar;
 use App\Models\CalendarEvent;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -24,7 +24,7 @@ class RefreshCalendarAction
     /**
      * @return int the number of events stored for the range
      *
-     * @throws HomeAssistantException
+     * @throws HttpClientException
      */
     public function execute(string $entityId, CarbonImmutable $now): int
     {
@@ -34,7 +34,7 @@ class RefreshCalendarAction
 
         try {
             $events = $this->homeAssistant->events($entityId, $from, $until);
-        } catch (HomeAssistantException $exception) {
+        } catch (HttpClientException $exception) {
             $calendar->update(['failed_at' => $now->utc(), 'error' => $exception->getMessage()]);
 
             throw $exception;

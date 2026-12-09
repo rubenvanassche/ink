@@ -2,17 +2,17 @@
 
 namespace Tests\Support;
 
-use App\Photos\Faces\DetectedFaces;
-use App\Photos\Faces\FaceDetector;
+use App\Photos\Faces\ChromeFaceDetector;
+use App\Photos\Faces\Face;
 use RuntimeException;
 
 /*
  * A face detector for tests that never asks Chrome. It answers the faces set per photo name
- * (none by default), or an error, and remembers which photos it was asked about.
+ * (none by default, null for a failed search) and remembers which photos it was asked about.
  */
-class FakeFaceDetector implements FaceDetector
+class FakeFaceDetector extends ChromeFaceDetector
 {
-    /** @var array<string, DetectedFaces> */
+    /** @var array<string, ?array<int, Face>> */
     public array $answers = [];
 
     /** @var array<int, string> */
@@ -20,12 +20,7 @@ class FakeFaceDetector implements FaceDetector
 
     public ?string $unreachable = null;
 
-    public function __construct(public string $detector = 'fake-detector-1') {}
-
-    public function version(): string
-    {
-        return $this->detector;
-    }
+    public function __construct() {}
 
     public function detect(array $photos): array
     {
@@ -35,8 +30,6 @@ class FakeFaceDetector implements FaceDetector
 
         $this->asked = [...$this->asked, ...array_keys($photos)];
 
-        return collect($photos)
-            ->map(fn (string $url, string $name) => $this->answers[$name] ?? new DetectedFaces(1200, 800, [], 5))
-            ->all();
+        return collect($photos)->map(fn (string $url, string $name) => array_key_exists($name, $this->answers) ? $this->answers[$name] : [])->all();
     }
 }

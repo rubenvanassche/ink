@@ -10,10 +10,9 @@ use App\Weather\WeatherReport;
 use Carbon\CarbonImmutable;
 
 /*
- * What a widget provider gets: the local moment of the frame, the weather (null when there is
- * none, or when it is too old), the battery voltage the device reported last (null outside
- * device frames), the shopping list and the garbage collections (null when there are none,
- * they are too old, or outside device frames).
+ * What a widget provider gets: the moment of the frame in local time, and the weather, the last
+ * battery voltage, the shopping list and the garbage collections of a device frame (null when
+ * the frame has none).
  */
 class WidgetContext
 {
@@ -23,9 +22,7 @@ class WidgetContext
         public ?int $batteryMv = null,
         public ?GroceryList $groceries = null,
         public ?GarbageSchedule $garbage = null,
-    ) {
-        $this->moment = $moment->setTimezone(config('frame.schedule.timezone'));
-    }
+    ) {}
 
     public function sunTimes(?CarbonImmutable $day = null): SunTimes
     {

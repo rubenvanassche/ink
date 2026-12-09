@@ -5,25 +5,8 @@ namespace App\Photos\Crop;
 use App\Photos\Faces\Face;
 
 /*
- * The crop rule and the portrait rule (docs/ARCHITECTURE.md, section 9).
- *
- * The crop is always the largest window of the photo area's shape that fits in the photo:
- * the full width of a portrait photo, the full height of a wide one. The photos are already
- * barely larger than the area (1536 pixels wide for 1200), so zooming in would mean
- * upscaling; the rule only chooses where the window sits.
- *
- * - Faces smaller than 3% of the photo's short side are ignored (people far away, and nearly
- *   all false hits of the detector).
- * - The main faces are those of at least 40% of the area of the largest face. Each gets a
- *   head box: the face box plus room for hair above and the chin below. The window holds
- *   every head box above the band, with 40% of the free height above the faces and 60%
- *   below them, so a face sits in the upper half and the band never covers it.
- * - When the head boxes do not fit, the bare face boxes are tried (less headroom). When the
- *   main faces still do not fit, the photo is skipped: two people far apart in a portrait
- *   photo, or one face larger than the area.
- * - Smaller faces join when they still fit; the others are left out of the crop.
- * - Without faces the window is centred and sits a little above the middle.
- * - A photo whose window is narrower than the area divided by 1.25 is skipped as too small.
+ * The crop rule (docs/ARCHITECTURE.md section 9): the largest window of the photo area's shape
+ * that fits in the photo, placed so the main faces with room for hair sit above the band.
  */
 class PhotoCropper
 {
@@ -34,20 +17,12 @@ class PhotoCropper
 
         $safeHeight = $height * ($targetHeight - $bandHeight) / $targetHeight;
 
-        $ignored = [];
-        $counted = [];
-
-        foreach ($faces ?? [] as $index => $face) {
-            if (min($face->width * $photoWidth, $face->height * $photoHeight) < 0.03 * min($photoWidth, $photoHeight)) {
-                $ignored[] = $index;
-
-                continue;
-            }
-
-            $counted[$index] = $face;
-        }
-
         $tooSmall = $width < $targetWidth / 1.25;
+
+        $counted = array_filter(
+            $faces ?? [],
+            fn (Face $face) => min($face->width * $photoWidth, $face->height * $photoHeight) >= 0.03 * min($photoWidth, $photoHeight),
+        );
 
         if ($counted === []) {
             return new PhotoCrop(
@@ -55,8 +30,7 @@ class PhotoCropper
                 y: (int) round(($photoHeight - $height) * 0.35),
                 width: $width,
                 height: $height,
-                skipReason: $tooSmall ? SkipReason::TooSmall : null,
-                ignored: $ignored,
+                skipped: $tooSmall,
             );
         }
 
@@ -82,28 +56,15 @@ class PhotoCropper
 
             [$x, $y] = $fit([$first => $counted[$first]], false) ?? $this->around($counted[$first], $photoWidth, $photoHeight, $width, $height, $safeHeight);
 
-            return new PhotoCrop(
-                x: $x,
-                y: $y,
-                width: $width,
-                height: $height,
-                skipReason: $tooSmall ? SkipReason::TooSmall : (count($main) > 1 ? SkipReason::FacesTooFarApart : SkipReason::FaceTooLarge),
-                kept: [$first],
-                dropped: array_values(array_diff(array_keys($counted), [$first])),
-                ignored: $ignored,
-                withFaces: true,
-            );
+            return new PhotoCrop($x, $y, $width, $height, skipped: true, kept: [$first]);
         }
 
         $group = $main;
-        $dropped = [];
 
         foreach ($others as $index => $face) {
             $with = $fit($group + [$index => $face], $headroom);
 
             if ($with === null) {
-                $dropped[] = $index;
-
                 continue;
             }
 
@@ -111,17 +72,7 @@ class PhotoCropper
             $place = $with;
         }
 
-        return new PhotoCrop(
-            x: $place[0],
-            y: $place[1],
-            width: $width,
-            height: $height,
-            skipReason: $tooSmall ? SkipReason::TooSmall : null,
-            kept: array_keys($group),
-            dropped: $dropped,
-            ignored: $ignored,
-            withFaces: true,
-        );
+        return new PhotoCrop($place[0], $place[1], $width, $height, skipped: $tooSmall, kept: array_keys($group));
     }
 
     /** @return array{0: int, 1: int} the largest window of the target's shape inside the photo */
@@ -135,7 +86,8 @@ class PhotoCropper
     }
 
     /**
-     * The window position that holds every face of the group above the band, or null.
+     * The window position that holds every face of the group above the band, with 40% of the
+     * free height above the faces, or null.
      *
      * @param  array<int, Face>  $group
      * @return ?array{0: int, 1: int}
@@ -180,7 +132,11 @@ class PhotoCropper
         ];
     }
 
-    /** @return array{0: float, 1: float, 2: float, 3: float} left, top, right, bottom in pixels, inside the photo */
+    /**
+     * The face box in pixels, with room for hair above and the chin below when `$headroom`.
+     *
+     * @return array{0: float, 1: float, 2: float, 3: float} left, top, right, bottom
+     */
     private function box(Face $face, bool $headroom, int $photoWidth, int $photoHeight): array
     {
         $left = $face->x * $photoWidth;

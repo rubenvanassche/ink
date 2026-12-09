@@ -2,116 +2,70 @@
 
 namespace App\Photos\Actions;
 
-use App\Models\PhotoFaces;
-use App\Photos\Faces\DetectedFaces;
+use App\Photos\Faces\ChromeFaceDetector;
 use App\Photos\Faces\Face;
-use App\Photos\Faces\FaceDetector;
 use App\Photos\FramePhoto;
 use App\Photos\FramePhotos;
-use Carbon\CarbonImmutable;
 use Closure;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\File;
 
 /*
- * Searches faces in the photos that need it and stores them (PhotoFaces): the synced album
- * photos and the sample photos without faces of their current file, of the current detector,
- * or with a failed search. With `$all` every photo is searched again. Batches of four photos
- * share one page in Chrome. Nothing here runs during a frame render: a photo without faces is
- * cropped without them.
+ * Searches the faces of the album photos that were not searched yet (or of every one with
+ * `$all`), four photos per page in Chrome, and stores them on the photo. With `$samples` it
+ * searches the sample photos instead and writes their faces to the tracked faces.json.
  */
 class DetectFacesAction
 {
     public function __construct(
         protected FramePhotos $framePhotos,
-        protected FaceDetector $detector,
+        protected ChromeFaceDetector $detector,
     ) {}
 
     /**
-     * @param  ?Closure(string): void  $output
-     * @return array{searched: int, failed: int, faces: int}
+     * @param  Closure(string): void  $report
+     * @return array{searched: int, failed: int}
      */
-    public function execute(bool $all = false, ?Closure $output = null): array
+    public function execute(Closure $report, bool $all = false, bool $samples = false): array
     {
-        $output ??= fn (string $line) => null;
+        $photos = collect($samples ? $this->framePhotos->samples() : $this->framePhotos->album())
+            ->filter(fn (FramePhoto $photo) => $all || $photo->faces === null);
 
-        $photos = collect([...$this->framePhotos->albumFramePhotos(), ...$this->framePhotos->samples()])
-            ->filter(fn (FramePhoto $photo) => $all || $this->needsSearch($photo))
-            ->values();
-
-        $summary = ['searched' => 0, 'failed' => 0, 'faces' => 0];
+        $failed = 0;
 
         foreach ($photos->chunk(4) as $batch) {
-            foreach ($batch as $photo) {
-                $output("Searching faces in {$this->label($photo)}...");
-            }
+            $report("Searching faces in {$batch->count()} photos...");
 
             $found = $this->detector->detect($batch->mapWithKeys(fn (FramePhoto $photo) => [$photo->name => $photo->urlPath()])->all());
 
             foreach ($batch as $photo) {
-                $result = $found[$photo->name] ?? new DetectedFaces(error: 'The detector gave no answer for this photo.');
+                $faces = $found[$photo->name] ?? null;
 
-                $this->store($photo, $result);
-
-                $summary['searched']++;
-
-                if ($result->error !== null) {
-                    $summary['failed']++;
-
-                    $output("  {$this->label($photo)}: failed: {$result->error}");
+                if ($faces === null) {
+                    $failed++;
 
                     continue;
                 }
 
-                $summary['faces'] += count($result->faces);
-
-                $faces = count($result->faces);
-
-                $output("  {$this->label($photo)}: {$faces} ".Str::plural('face', $faces)." in {$result->milliseconds} ms.");
+                $this->store($photo, array_map(fn (Face $face) => $face->toArray(), $faces));
             }
         }
 
-        return $summary;
+        return ['searched' => $photos->count(), 'failed' => $failed];
     }
 
-    protected function needsSearch(FramePhoto $photo): bool
+    /** @param array<int, array<string, float>> $faces */
+    protected function store(FramePhoto $photo, array $faces): void
     {
-        $stored = PhotoFaces::query()->where('photo', $photo->name)->first();
+        if ($photo->photo !== null) {
+            $photo->photo->update(['faces' => $faces]);
 
-        if ($stored === null) {
-            return true;
+            return;
         }
 
-        if ($stored->error !== null) {
-            return true;
-        }
+        $path = resource_path('scenarios/photos/faces.json');
 
-        if ($stored->detector !== $this->detector->version()) {
-            return true;
-        }
+        $all = collect(File::json($path))->put($photo->name, $faces)->sortKeys()->all();
 
-        return $stored->file_signature !== $photo->signature();
-    }
-
-    protected function store(FramePhoto $photo, DetectedFaces $result): void
-    {
-        PhotoFaces::query()->updateOrCreate(['photo' => $photo->name], [
-            'file_signature' => $photo->signature() ?? '',
-            'detector' => $this->detector->version(),
-            'width' => $result->error === null ? $result->width : null,
-            'height' => $result->error === null ? $result->height : null,
-            'faces' => $result->error === null ? array_map(fn (Face $face) => $face->toArray(), $result->faces) : null,
-            'duration_ms' => $result->milliseconds,
-            'error' => $result->error,
-            'detected_at' => CarbonImmutable::now(),
-        ]);
-    }
-
-    /*
-     * A sample photo by its path; an album photo only by its number in the list, because its
-     * file name is the id of a private photo.
-     */
-    protected function label(FramePhoto $photo): string
-    {
-        return $photo->isSample() ? "sample photo {$photo->name}" : 'album photo '.substr(md5($photo->key), 0, 8);
+        File::put($path, json_encode($all, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION)."\n");
     }
 }

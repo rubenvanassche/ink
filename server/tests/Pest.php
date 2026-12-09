@@ -3,7 +3,6 @@
 use App\DataDisk\Actions\ApplyConfigFileAction;
 use App\DataDisk\ConfigFile;
 use App\Frame\Rendering\RenderedFrame;
-use App\Models\ContactAccount;
 use App\Models\ContactBirthday;
 use App\Models\Photo;
 use App\Models\PhotoAlbum;
@@ -79,17 +78,10 @@ function iCloudAccounts(int ...$numbers): void
  */
 function storeContactBirthday(int $account, string $fullName, string $date, bool $family = false, ?string $firstName = null): ContactBirthday
 {
-    $model = ContactAccount::query()->firstOrCreate(['number' => $account], [
-        'username_hash' => hash('sha256', "person{$account}@example.com"),
-        'synced_at' => now(),
-        'changed_at' => now(),
-    ]);
-
     $parts = array_map(intval(...), explode('-', $date));
 
     return ContactBirthday::query()->create([
-        'contact_account_id' => $model->id,
-        'uid_hash' => hash('sha256', Str::random()),
+        'account' => $account,
         'first_name' => $firstName ?? explode(' ', $fullName)[0],
         'full_name' => $fullName,
         'month' => $parts[count($parts) - 2],
@@ -123,24 +115,16 @@ function storeAlbumPhotos(string $code, int $count, int $width = 2048, int $heig
 
     return array_map(function (int $number) use ($album, $width, $height, $picture) {
         $file = "{$album->key}/photo-{$number}.jpg";
-        $path = config('frame.data_path')."/photos/{$file}";
 
-        File::ensureDirectoryExists(dirname($path));
-
-        $picture === null
-            ? File::put($path, 'jpeg')
-            : File::copy(resource_path("scenarios/photos/{$picture}"), $path);
+        Storage::disk('photos')->put($file, $picture === null ? 'jpeg' : File::get(resource_path("scenarios/photos/{$picture}")));
 
         return Photo::query()->updateOrCreate(['photo_album_id' => $album->id, 'asset_id' => "asset-{$number}"], [
             'fingerprint' => "fingerprint-{$number}",
             'file' => $file,
-            'rendition' => 'jpeg-medium',
             'checksum' => "checksum-{$number}",
             'width' => $width,
             'height' => $height,
-            'bytes' => 4,
             'taken_at' => now()->subDays(10 - $number),
-            'first_seen_at' => now(),
         ]);
     }, range(1, $count));
 }

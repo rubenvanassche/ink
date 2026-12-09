@@ -7,10 +7,8 @@ use Carbon\CarbonImmutable;
 use Spatie\LaravelData\Data;
 
 /*
- * Everything the widgets and the date card know about the weather, in our own terms. A source
- * (Home Assistant, a fake) fills it; nothing else reads a source's field names. A part the
- * source does not have is null: `rain`, `warnings`, `pollen` or `airQualityIndex` unknown is
- * not the same as no rain, no warnings, no pollen or clean air.
+ * Everything the widgets and the date card know about the weather. A part that is unknown is
+ * null, which is not the same as no rain, no warnings or no pollen.
  */
 class WeatherReport extends Data
 {
@@ -19,7 +17,6 @@ class WeatherReport extends Data
      * @param  array<int, HourForecast>  $hours
      * @param  ?array<int, WeatherWarning>  $warnings
      * @param  ?array<int, PollenReading>  $pollen
-     * @param  array<int, string>  $problems  parts the source could not give, for the preview index
      */
     public function __construct(
         public CarbonImmutable $fetchedAt,
@@ -30,7 +27,6 @@ class WeatherReport extends Data
         public ?array $warnings = null,
         public ?array $pollen = null,
         public ?int $airQualityIndex = null,
-        public array $problems = [],
     ) {}
 
     public function day(CarbonImmutable $date): ?DayForecast

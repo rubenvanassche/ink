@@ -9,10 +9,10 @@ use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
 use App\Frame\Rendering\RenderedFrame;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Models\Calendar;
 use App\Models\CalendarEvent;
 use App\Models\DateCard;
-use App\Preview\TimeTravel\WidgetOutcome;
 use App\Preview\TimeTravel\WidgetVerdict;
 use App\Weather\CurrentWeather;
 use App\Weather\WeatherReport;
@@ -238,12 +238,12 @@ it('is in the preview navigation', function () {
     $this->get(route('preview.index'))->assertSee(route('preview.timeTravel.show'), false);
 });
 
-it('shows the date card of that day without storing it, and the rule that chose it', function () {
+it('shows the date card of that day without storing it, and where it comes from', function () {
     storeRefreshedCalendar();
 
     $this->get(route('preview.timeTravel.show', ['date' => '2027-03-28', 'hour' => 10]))
         ->assertOk()
-        ->assertViewHas('dateCardReason', fn (string $reason) => str_starts_with($reason, 'Pasen. Rule pasen, priority'));
+        ->assertViewHas('dateCardReason', fn (string $reason) => $reason === 'Card pasen. The card the rules give without weather.');
 
     $this->get(route('preview.timeTravelFrames.show', ['date' => '2027-03-28', 'time' => '10:00', 'file' => 'screen.png']));
 
@@ -415,9 +415,9 @@ it('says a built frame has no sources, and why the weather widgets are missing',
     $byKind = verdictsByKind($response->viewData('verdicts'));
 
     expect($byKind['regen']->outcome)->toBe(WidgetOutcome::SourceMissing)
-        ->and($byKind['regen']->reason)->toBe('Built frames have no weather: this page never asks Home Assistant.')
+        ->and($byKind['regen']->reason)->toBe('Built frames have no weather: only a device frame asks for it.')
         ->and($byKind['morgen']->outcome)->toBe(WidgetOutcome::SourceMissing)
-        ->and($byKind['batterij']->reason)->toBe('Only a device frame knows the battery voltage.')
+        ->and($byKind['batterij']->reason)->toBe('Built frames have no battery voltage: only a device frame asks for it.')
         ->and($byKind['jarig']->reason)->toBe('Nobody in the list has a birthday today.')
         ->and($byKind['zon']->outcome)->toBe(WidgetOutcome::Won);
 });

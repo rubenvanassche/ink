@@ -4,36 +4,21 @@ namespace App\Console\Commands;
 
 use App\Photos\Actions\DetectFacesAction;
 use Illuminate\Console\Command;
-use Throwable;
 
 class DetectFacesCommand extends Command
 {
-    protected $signature = 'detect-faces {--all : Search every photo again, also those with faces of the current detector}';
+    protected $signature = 'detect-faces
+        {--all : Search every photo again}
+        {--samples : Search the sample photos and write their faces to resources/scenarios/photos/faces.json}';
 
-    protected $description = 'Find the faces in the album and sample photos with the face detector in the Chrome container.';
+    protected $description = 'Find the faces in the album photos with the face detector in the Chrome container.';
 
     public function handle(DetectFacesAction $detectFaces): int
     {
-        $started = hrtime(true);
+        $summary = $detectFaces->execute(fn (string $line) => $this->line($line), (bool) $this->option('all'), (bool) $this->option('samples'));
 
-        try {
-            $summary = $detectFaces->execute((bool) $this->option('all'), fn (string $line) => $this->line($line));
-        } catch (Throwable $exception) {
-            $this->error("The face detector could not run: {$exception->getMessage()}");
+        $this->comment("Searched {$summary['searched']} photos, {$summary['failed']} failed.");
 
-            return self::FAILURE;
-        }
-
-        $seconds = round((hrtime(true) - $started) / 1e9, 1);
-
-        if ($summary['searched'] === 0) {
-            $this->comment('Every photo already has its faces.');
-
-            return self::SUCCESS;
-        }
-
-        $this->comment("Searched {$summary['searched']} photos, found {$summary['faces']} faces, {$summary['failed']} failed ({$seconds} s).");
-
-        return $summary['failed'] > 0 ? self::FAILURE : self::SUCCESS;
+        return $summary['failed'] === 0 ? self::SUCCESS : self::FAILURE;
     }
 }

@@ -113,7 +113,7 @@ Open `.env` (for example with `vi .env`) and set:
 * `HOME_ASSISTANT_URL`: the address of Home Assistant as the containers reach it, for example `http://192.168.1.10:8123`. The calendars come from there.
 * `HOME_ASSISTANT_TOKEN`: a long lived access token. Make it in Home Assistant on your profile page, under Security, "Long-lived access tokens". Home Assistant shows it once.
 * `ICLOUD_1_USERNAME` and `ICLOUD_1_APP_PASSWORD`: the Apple ID and an app-specific password of the iCloud account whose contacts hold the birthdays. Make the password at account.apple.com, under Sign-In and Security, "App-Specific Passwords". Leave both empty to take the birthdays from `config.yaml` only.
-* `ICLOUD_2_USERNAME` and `ICLOUD_2_APP_PASSWORD`: a second account (for example of your partner), the same way. Each account is read on its own: when one fails, the other still counts, and the preview index shows which one fails and why. For a third account, add `ICLOUD_3_USERNAME` and `ICLOUD_3_APP_PASSWORD` to `.env` and to the `environment` list in `docker-compose.yml` (up to 9).
+* `ICLOUD_2_USERNAME` and `ICLOUD_2_APP_PASSWORD`: a second account (for example of your partner), the same way. Each account is read on its own: when one fails, the other still counts, and the preview index shows which one fails and why. A failed sync never removes the birthdays stored before. Two accounts is the most.
 
 Warning: an app-specific password gives full access to that iCloud account: mail, calendars and contacts, including changing and deleting them. Apple has no way to limit it to reading contacts. The server only reads, and only sends the password to Apple's contacts servers, but treat the password like the account password. When it leaks, revoke it at account.apple.com; the preview index then shows that iCloud refused it.
 
@@ -163,11 +163,11 @@ The weather comes from Home Assistant too: the KMI integration (`irm_kmi`, from 
 * `weather.warning_entity`: the warning binary sensor of `irm_kmi`.
 * `weather.uv_entity`: the weather entity of Met.no.
 * `weather.pollen`: the pollen sensors of `irm_kmi` you care about, each with its plant (`els`, `es`, `berk`, `gras`, `hazelaar`, `bijvoet`, `eik`).
-* `weather.air_quality_entity`: the air quality index sensor of the OpenWeatherMap integration in mode `air_pollution` (its state is 1 for good to 5 for very poor), with `weather.air_quality_scale: openweathermap`. The Lucht widget appears from index 4.
+* `weather.air_quality_entity`: the air quality index sensor of the OpenWeatherMap integration in mode `air_pollution` (its state is 1 for good to 5 for very poor). The Lucht widget appears from index 4.
 * `weather.gust_entity`: the wind gust sensor of the OpenWeatherMap integration in mode `current`. OpenWeatherMap often reports no gust (the state is then `unknown`); the Wind widget then has no gust line.
-* `widgets`: when each widget appears. The example lists the defaults.
+* `widgets`: from which UV index Zonkracht appears and from which air quality index Lucht appears. The example lists the defaults.
 
-The server asks Home Assistant before each device render, at most once in five minutes. The Weather block on the preview index shows the last answer, the parts that failed and the last error. When Home Assistant is down, the frame keeps the last weather for three hours, then shows dashes for the temperature. The time travel page explains for every moment why the band holds its widgets.
+The server asks Home Assistant before each device render, at most once in five minutes. The preview index shows the last answer and the last error; the log of `ink-web` and `ink-scheduler` says which part failed. When Home Assistant is down, the frame keeps the last weather for three hours, then shows dashes for the temperature. The time travel page explains for every moment why the band holds its widgets.
 
 ## 6d. Connect the shopping list and the garbage
 
@@ -198,15 +198,15 @@ photos:
 sudo docker compose exec ink-web php artisan sync-photos
 ```
 
-It prints a line per photo it downloads and a summary per album. After that `ink-scheduler` syncs every night at 04:30. The Photos block on the preview index shows each album by name with its photos, the last sync and the last error; it never shows the link. Photos removed from an album disappear at the next sync. To stop using an album, remove its line; its photos are deleted at the next sync that reads every other album. Keep the link out of chats, issues and repositories.
+It prints a line per album and per photo it downloads. After that `ink-scheduler` syncs every night at 04:30. The Photos block on the preview index shows each album by name with its photos, the last sync and the last error; it never shows the link. Photos removed from an album disappear at the next sync. To stop using an album, remove its line; its photos are deleted at the next sync. Keep the link out of chats, issues and repositories.
 
-After the sync it searches the faces in the new photos with the face detector in the `chrome` service, so the crop keeps the faces in view. Nothing leaves the NAS for this. To search every photo again (for example after an update that changes the detector), run:
+After the sync it searches the faces in the photos that have none yet with the face detector in the `chrome` service, so the crop keeps the faces in view. Nothing leaves the NAS for this. To search every photo again (for example after an update that changes the detector), run:
 
 ```sh
 sudo docker compose exec ink-web php artisan detect-faces --all
 ```
 
-Open `/preview/photos` to see every photo with its faces, its crop, why a photo is skipped, and the "Never show this photo" button.
+Open `/preview/photos` to see every photo with its faces, its crop, whether it is skipped, and the "Never show this photo" button.
 
 ## 7. Walk through a wake by hand
 
@@ -287,7 +287,7 @@ The containers run in UTC, and that is correct. The app works out every slot in 
 
 **A frame shows the wrong hour, or renders an hour off.** Check the NAS clock (`date -u` over SSH must show the real UTC time) and the `timezone` in `config.yaml`. Do not set `TZ` on the containers: the app does not need it.
 
-**The frame shows dashes for the temperature.** The frame has had no weather for three hours. The Weather block on the preview index shows the last error; check that `weather.entity` still exists in Home Assistant. After an update of `irm_kmi` that renamed its entities, copy the new names.
+**The frame shows dashes for the temperature.** The frame has had no weather for three hours. The preview index shows the last error of the weather; check that `weather.entity` still exists in Home Assistant. After an update of `irm_kmi` that renamed its entities, copy the new names.
 
 **The preview shows a `config.yaml` error.** The server keeps the last valid version until you fix the file. The error message names the key.
 

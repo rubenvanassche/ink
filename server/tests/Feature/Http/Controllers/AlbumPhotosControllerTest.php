@@ -1,25 +1,16 @@
 <?php
 
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 
-beforeEach(function () {
-    $folder = config('frame.data_path').'/photos/0123456789abcdef';
-
-    File::ensureDirectoryExists($folder);
-    File::copy(resource_path('scenarios/photos/foto-23.jpg'), "{$folder}/photo.jpg");
+it('serves a synced album photo and nothing outside the photos folder', function (string $path, int $status) {
+    Storage::disk('photos')->put('0123456789abcdef/photo.jpg', File::get(resource_path('scenarios/photos/foto-23.jpg')));
     File::put(config('frame.data_path').'/config.yaml', 'timezone: Europe/Brussels');
-});
 
-it('serves a synced album photo', function () {
-    $this->get(route('albumPhotos.show', ['path' => '0123456789abcdef/photo.jpg']))
-        ->assertOk()
-        ->assertHeader('content-type', 'image/jpeg');
-});
-
-it('does not serve files outside the photos folder', function (string $path) {
-    $this->get("/album-photos/{$path}")->assertNotFound();
+    $this->get("/album-photos/{$path}")->assertStatus($status);
 })->with([
-    '../config.yaml',
-    '../../../.env',
-    '0123456789abcdef/missing.jpg',
+    ['0123456789abcdef/photo.jpg', 200],
+    ['0123456789abcdef/missing.jpg', 404],
+    ['../config.yaml', 404],
+    ['0123456789abcdef/../../config.yaml', 404],
 ]);

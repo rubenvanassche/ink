@@ -20,16 +20,6 @@ class NationalDayDrawing extends DateCardDrawing
         return 'inset(0 65px 0 65px)';
     }
 
-    public function coversText(): bool
-    {
-        return true;
-    }
-
-    public function bleeds(): array
-    {
-        return ['top', 'right', 'bottom', 'left'];
-    }
-
     public function days(): array
     {
         return [21];

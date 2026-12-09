@@ -31,11 +31,6 @@ class LabourDayDrawing extends DateCardDrawing
         return 'red';
     }
 
-    public function bleeds(): array
-    {
-        return ['right'];
-    }
-
     public function days(): array
     {
         return [1];

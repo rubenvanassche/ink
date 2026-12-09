@@ -3,12 +3,13 @@
 use App\Garbage\GarbageCollection;
 use App\Garbage\GarbageSchedule;
 use App\Groceries\GroceryList;
+use App\HomeAssistant\HomeAssistantGarbage;
+use App\HomeAssistant\HomeAssistantGroceries;
+use App\HomeAssistant\HomeAssistantWeather;
 use App\Models\Calendar;
 use App\Models\CalendarEvent;
-use App\Models\ContactAccount;
 use App\Models\DeviceRequest;
 use App\Models\PhotoAlbum;
-use App\Photos\AlbumLink;
 use App\Weather\CurrentWeather;
 use App\Weather\WeatherReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -203,28 +204,17 @@ YAML);
         ->assertSeeInOrder(['Kind', '(green)', 'calendar.sportclub', '<td class="bad">Never</td>', '<td class="bad">'], false);
 });
 
-it('shows the last weather answer, its problems and the last error', function () {
+it('shows the last weather answer and the last error', function () {
     config(['frame.weather.entity' => 'weather.thuis']);
 
-    Cache::forever('weather:report', (new WeatherReport(
-        now()->toImmutable(),
-        new CurrentWeather(7.4),
-        problems: ['Rain radar: Home Assistant answered HTTP 500.'],
-    ))->toJson());
-    Cache::forever('weather:error', ['message' => 'Home Assistant at http://ha.test cannot be reached: timeout', 'at' => now()->toIso8601String()]);
+    app(HomeAssistantWeather::class)->stored()->fresh(fn () => new WeatherReport(now()->toImmutable(), new CurrentWeather(7.4)));
+    Cache::forever('home-assistant:weather:weather.thuis:error', ['message' => 'Home Assistant at http://ha.test cannot be reached: timeout', 'at' => now()->toIso8601String()]);
 
     $this->get(route('preview.index'))
         ->assertOk()
         ->assertSee('weather.thuis')
         ->assertSee('7°, 0 hours, 0 days, rain radar unknown, warnings unknown, pollen unknown, air quality unknown, gust now unknown')
-        ->assertSee('Rain radar: Home Assistant answered HTTP 500.')
         ->assertSee('Home Assistant at http://ha.test cannot be reached: timeout');
-});
-
-it('says when no weather entity is set', function () {
-    $this->get(route('preview.index'))
-        ->assertSee('weather.entity is not set in config.yaml, so the frame has no weather.')
-        ->assertSee('None yet');
 });
 
 it('shows every iCloud account with its birthdays, the last successful sync and the last error', function () {
@@ -232,82 +222,44 @@ it('shows every iCloud account with its birthdays, the last successful sync and 
 
     writeConfigFile("contacts:\n  list: Ink\n  family_list: Ink Gezin\nbirthdays:\n  - name: Oma\n    date: 01-20\n");
 
-    config(['services.icloud.accounts' => [
-        ['number' => 1, 'username' => 'person1@example.com', 'app_password' => 'abcd-efgh-ijkl-mno1'],
-        ['number' => 2, 'username' => 'person2@example.com', 'app_password' => 'abcd-efgh-ijkl-mno2'],
-        ['number' => 3, 'username' => 'person3@example.com', 'app_password' => null],
-    ]]);
+    iCloudAccounts(1, 2);
 
     storeContactBirthday(1, 'Jan Peeters', '02-18');
     storeContactBirthday(1, 'Lotte Janssens', '2016-06-12', family: true);
 
-    ContactAccount::query()->where('number', 1)->update([
-        'cards_with_birthday' => 81,
-        'list_members' => 48,
-        'list_birthdays' => 37,
-        'family_list_members' => 2,
-        'family_list_birthdays' => 2,
-        'synced_at' => brussels('2026-12-10 04:00')->utc(),
-        'changed_at' => brussels('2026-12-09 04:00')->utc(),
-        'failed_at' => brussels('2026-12-08 04:00')->utc(),
-        'error' => 'iCloud answered HTTP 503 when asked for the cards with a birthday.',
-    ]);
-
-    ContactAccount::query()->create([
-        'number' => 2,
-        'username_hash' => 'x',
-        'failed_at' => brussels('2026-12-10 04:00')->utc(),
-        'error' => 'iCloud refused the app-specific password (HTTP 401). It may have been revoked, or the Apple ID is wrong. Make a new app-specific password at account.apple.com and set ICLOUD_2_APP_PASSWORD.',
-    ]);
+    Cache::forever('contacts:1', ['synced_at' => brussels('2026-12-10 04:00')->toIso8601String(), 'error' => null, 'failed_at' => null]);
+    Cache::forever('contacts:2', ['synced_at' => null, 'error' => 'iCloud refused the app-specific password (HTTP 401).', 'failed_at' => brussels('2026-12-10 04:00')->toIso8601String()]);
 
     $this->get(route('preview.index'))
         ->assertOk()
         ->assertSeeInOrder(['Weather', 'Contacts', 'Photos'])
         ->assertSee('the members of the list <b>Ink</b> show with the cake', false)
-        ->assertSee('The 1 birthdays under <code>birthdays:</code> in config.yaml show as well', false)
-        ->assertSeeInOrder(['Account 1', '<td>2</td>', '81 contacts with a birthday. Ink: 48 members, 37 with a birthday. Ink Gezin: 2 members, 2 with a birthday.', 'Thu 10 Dec 2026 04:00 (5 hours ago), last change stored 9 Dec 2026 04:00', '>Tue 8 Dec 2026 04:00: iCloud answered HTTP 503 when asked for the cards with a birthday.</td>'], false)
-        ->assertDontSee('<td class="bad">Tue 8 Dec 2026', false)
-        ->assertSeeInOrder(['Account 2', '<td>0</td>', 'Nothing yet', '<td class="bad">Never</td>', '<td class="bad">Thu 10 Dec 2026 04:00: iCloud refused the app-specific password (HTTP 401). It may have been revoked'], false)
-        ->assertSeeInOrder(['Account 3', '<td class="bad" colspan="4">ICLOUD_3_APP_PASSWORD is not set.</td>'], false)
+        ->assertSeeInOrder(['Account 1', '<td>2</td>', 'Thu 10 Dec 2026 04:00', '<td>None</td>'], false)
+        ->assertSeeInOrder(['Account 2', '<td>0</td>', '<td class="bad">Never</td>', '<td class="bad">Thu 10 Dec 2026 04:00: iCloud refused the app-specific password (HTTP 401).</td>'], false)
         ->assertDontSee('person1@example.com')
         ->assertDontSee('abcd-efgh')
-        ->assertDontSee('Jan Peeters')
-        ->assertDontSee('Lotte');
+        ->assertDontSee('Jan Peeters');
 });
 
 it('shows every album with its photos, the last successful sync and the last error, never the link', function () {
     $this->travelTo(brussels('2026-12-10 09:00'));
 
-    writeConfigFile("photos:\n  albums:\n    - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx\n    - https://photos.icloud.com/shared/album/0ZyXwVuTsRqPoNmLkJiHgFeDc\n");
+    configureAlbums('0AbCdEfGhIjKlMnOpQrStUvWx', '0ZyXwVuTsRqPoNmLkJiHgFeDc');
 
-    $album = PhotoAlbum::query()->create([
-        'key' => AlbumLink::key('https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx'),
-        'name' => 'Vakantie',
-        'skipped_videos' => 2,
+    storeAlbumPhotos('0AbCdEfGhIjKlMnOpQrStUvWx', 1);
+
+    PhotoAlbum::query()->update([
         'synced_at' => brussels('2026-12-10 04:30')->utc(),
-        'changed_at' => brussels('2026-12-09 04:30')->utc(),
         'failed_at' => brussels('2026-12-08 04:30')->utc(),
-        'error' => 'iCloud answered HTTP 503 (INTERNAL_ERROR) when asked for the album.',
-    ]);
-
-    $album->photos()->create([
-        'asset_id' => 'asset-1', 'fingerprint' => 'fingerprint-1', 'file' => "{$album->key}/asset-1.jpg", 'rendition' => 'jpeg-medium',
-        'checksum' => 'checksum-1', 'width' => 2048, 'height' => 1536, 'bytes' => 1000, 'first_seen_at' => now(),
-    ]);
-
-    PhotoAlbum::query()->create([
-        'key' => AlbumLink::key('https://photos.icloud.com/shared/album/0ZyXwVuTsRqPoNmLkJiHgFeDc'),
-        'failed_at' => brussels('2026-12-10 04:30')->utc(),
-        'error' => 'iCloud does not know this album link.',
+        'error' => 'iCloud answered HTTP 503.',
     ]);
 
     $this->get(route('preview.index'))
         ->assertOk()
-        ->assertSeeInOrder(['Contacts', 'Photos', 'How to read the ink pictures'])
-        ->assertSeeInOrder(['Vakantie', '1 photos. 2 videos skipped.', 'Thu 10 Dec 2026 04:30 (4 hours ago), last change 9 Dec 2026 04:30', '>Tue 8 Dec 2026 04:30: iCloud answered HTTP 503 (INTERNAL_ERROR) when asked for the album.</td>'], false)
-        ->assertSeeInOrder(['Album 2', '0 photos.', '<td class="bad">Never</td>', '<td class="bad">Thu 10 Dec 2026 04:30: iCloud does not know this album link.</td>'], false)
+        ->assertSeeInOrder(['Vakantie', '<td>1</td>', 'Thu 10 Dec 2026 04:30 (4 hours ago)', '>Tue 8 Dec 2026 04:30: iCloud answered HTTP 503.</td>'], false)
+        ->assertDontSee('<td class="bad">Tue 8 Dec 2026', false)
+        ->assertSeeInOrder(['Album 2', '<td>0</td>', '<td class="bad">Never</td>'], false)
         ->assertDontSee('0AbCdEfGhIjKlMnOpQrStUvWx')
-        ->assertDontSee('0ZyXwVuTsRqPoNmLkJiHgFeDc')
         ->assertDontSee('photos.icloud.com/shared');
 });
 
@@ -335,40 +287,30 @@ it('says when the contact tables are missing instead of failing', function () {
         ->assertSee('The database is not ready, so the contacts cannot be shown.');
 });
 
-it('shows the last shopping list as a count, never the items', function () {
-    config(['frame.groceries.entity' => 'todo.boodschappen']);
-
-    Cache::forever('groceries:list', (new GroceryList('todo.boodschappen', now()->toImmutable(), ['Kokosmelk', 'Koriander']))->toJson());
-    Cache::forever('groceries:error', ['message' => 'Home Assistant answered HTTP 500 for /api/services/todo/get_items?return_response.', 'at' => now()->toIso8601String()]);
-
-    $this->get(route('preview.index'))
-        ->assertOk()
-        ->assertSee('2 open items in <code>todo.boodschappen</code>', false)
-        ->assertSee('Home Assistant answered HTTP 500 for /api/services/todo/get_items?return_response.')
-        ->assertDontSee('Kokosmelk');
-});
-
-it('shows the coming collections with their short names and the ignored types', function () {
+it('shows the last shopping list as a count, never the items, and the coming collections with their short names', function () {
     $this->travelTo(brussels('2027-03-08 10:00'));
 
-    config(['frame.garbage.entity' => 'calendar.afval', 'frame.garbage.ignore' => ['GFT']]);
+    config(['frame.groceries.entity' => 'todo.boodschappen', 'frame.garbage.entity' => 'calendar.afval', 'frame.garbage.ignore' => ['GFT']]);
 
-    Cache::forever('garbage:schedule', (new GarbageSchedule('calendar.afval', now()->toImmutable(), [
+    app(HomeAssistantGroceries::class)->stored()->fresh(fn () => new GroceryList(now()->toImmutable(), ['Kokosmelk', 'Koriander']));
+    app(HomeAssistantGarbage::class)->stored()->fresh(fn () => new GarbageSchedule(now()->toImmutable(), [
         new GarbageCollection('2027-03-09', 'GFT'),
         new GarbageCollection('2027-03-09', 'PMD'),
         new GarbageCollection('2027-03-16', 'Papier'),
-    ]))->toJson());
+    ]));
 
     $this->get(route('preview.index'))
         ->assertOk()
-        ->assertSee('calendar.afval</code>, leaving out GFT', false)
+        ->assertSee('2 open items')
+        ->assertDontSee('Kokosmelk')
         ->assertSee('Tue 9 Mar (GFT), PMD;')
         ->assertSee('Tue 16 Mar Papier en karton')
-        ->assertSee('Afval appears 1 day before a collection (higher from 18:00), never on the collection day itself.');
+        ->assertSee('Afval appears 1 day before a collection (higher from 18:00).');
 });
 
-it('says when the grocery and garbage entities are not set', function () {
+it('says when an entity is not set', function () {
     $this->get(route('preview.index'))
-        ->assertSee('groceries.entity is not set in config.yaml, so Boodschappen does not appear.')
-        ->assertSee('garbage.entity is not set in config.yaml, so Afval does not appear.');
+        ->assertSee('weather.entity is not set in config.yaml.')
+        ->assertSee('groceries.entity is not set in config.yaml.')
+        ->assertSee('garbage.entity is not set in config.yaml.');
 });

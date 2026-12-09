@@ -47,11 +47,6 @@ class ChristmasDrawing extends DateCardDrawing
         }
     }
 
-    public function bleeds(): array
-    {
-        return $this->step === 7 ? ['right', 'bottom', 'left'] : [];
-    }
-
     public function days(): array
     {
         return match ($this->step) {

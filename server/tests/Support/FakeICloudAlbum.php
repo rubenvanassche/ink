@@ -7,17 +7,16 @@ use Illuminate\Support\Facades\Http;
 
 /*
  * The CloudKit web services behind public iCloud shared album links, for tests, in the shapes
- * measured on a real album in December 2026 (App\Photos\ICloudSharedAlbum): the resolve of
- * the link code, the count, the listing of CPLAsset and CPLMaster records with paging by
- * startRank, and the downloads. Every code, id, checksum and photo is invented. The answers
- * insist on `Content-Type: text/plain` and the anonymous token, as the real service does.
+ * measured on a real album (App\Photos\ICloudSharedAlbum): the resolve of the link code, the
+ * listing of CPLAsset and CPLMaster records with paging by startRank, and the downloads of
+ * the medium JPEGs. Every code, id and photo is invented.
  */
 class FakeICloudAlbum
 {
     /** @var array<string, array{name: string, photos: array<int, array<string, mixed>>}> by link code */
     public array $albums = [];
 
-    /** @var array<string, array<string, mixed>> by link code: resolve, query, count, download (HTTP status), empty (true) */
+    /** @var array<string, array<string, int|bool>> by link code: resolve or query (HTTP status), download (HTTP status), empty (true) */
     public array $fail = [];
 
     /** At most this many photos per page, so paging shows with a few photos. */
@@ -32,25 +31,13 @@ class FakeICloudAlbum
     }
 
     /**
-     * A photo of an album. `kind` is `heic` (an iPhone photo, served as a JPEG of 2048 pixels
-     * on the long side), `jpeg` (served as the original), `video` or `live` (a HEIC photo with
-     * a video next to it).
+     * A photo of an album; `version` changes its JPEG, as an edit does.
      *
      * @return array<string, mixed>
      */
-    public static function photo(string $id, string $kind = 'heic', ?string $fingerprint = null, int $width = 48, int $height = 64, int $orientation = 1, string $version = '1', int $takenAt = 1_790_000_000_000): array
+    public static function photo(string $id, bool $video = false, ?string $fingerprint = null, int $width = 48, int $height = 64, string $version = '1'): array
     {
-        return [
-            'id' => $id,
-            'kind' => $kind,
-            'fingerprint' => $fingerprint ?? 'AF'.strtoupper(substr(md5($id), 0, 26)),
-            'width' => $width,
-            'height' => $height,
-            'orientation' => $orientation,
-            'version' => $version,
-            'takenAt' => $takenAt,
-            'hidden' => false,
-        ];
+        return ['id' => $id, 'video' => $video, 'fingerprint' => $fingerprint ?? 'AF'.strtoupper(substr(md5($id), 0, 26)), 'width' => $width, 'height' => $height, 'version' => $version];
     }
 
     /** @param array<int, array<string, mixed>> $photos */
@@ -63,7 +50,7 @@ class FakeICloudAlbum
 
     public function fake(): self
     {
-        Http::fake(fn (Request $request) => $this->answer($request));
+        Http::fake(fn (Request $request) => $this->answer($request, json_decode($request->body(), true) ?? []));
 
         return $this;
     }
@@ -73,252 +60,118 @@ class FakeICloudAlbum
         return collect($this->asked)->filter(fn (string $step) => str_starts_with($step, 'download'))->count();
     }
 
-    /** The JPEG a download answers with, the same bytes every time for the same photo. */
-    public static function jpeg(array $photo, string $rendition): string
+    /** @param array<string, mixed> $photo */
+    public static function jpeg(array $photo): string
     {
         $image = imagecreatetruecolor($photo['width'], $photo['height']);
-
-        $seed = crc32("{$photo['id']}-{$photo['version']}-{$rendition}");
+        $seed = crc32("{$photo['id']}-{$photo['version']}");
 
         imagefill($image, 0, 0, imagecolorallocate($image, $seed & 0xFF, ($seed >> 8) & 0xFF, ($seed >> 16) & 0xFF));
 
         ob_start();
-        imagejpeg($image, null, 80);
+        imagejpeg($image);
 
         return (string) ob_get_clean();
     }
 
-    protected function answer(Request $request): mixed
+    /** @param array<string, mixed> $body */
+    protected function answer(Request $request, array $body): mixed
     {
-        $url = $request->url();
-        $body = json_decode($request->body(), true) ?? [];
+        if (str_ends_with($request->url(), '/public/records/resolve')) {
+            $code = $body['shortGUIDs'][0]['value'];
 
-        if (str_starts_with($url, 'https://ckdatabasews.icloud.com/database/1/com.apple.photos.cloud/production/public/records/resolve')) {
-            return $this->resolve($body['shortGUIDs'][0]['value'] ?? '');
+            $this->asked[] = "resolve {$code}";
+
+            return match (true) {
+                isset($this->fail[$code]['resolve']) => Http::response(['serverErrorCode' => 'INTERNAL_ERROR'], $this->fail[$code]['resolve']),
+                ! isset($this->albums[$code]) => Http::response(['results' => [['serverErrorCode' => 'NOT_FOUND']]]),
+                default => Http::response(['results' => [[
+                    'zoneID' => ['zoneName' => "SharedCollection-{$code}"],
+                    'share' => ['fields' => ['cloudkit.title' => ['value' => $this->albums[$code]['name']]]],
+                    'anonymousPublicAccess' => ['token' => "token-{$code}", 'databasePartition' => 'https://p42-ckdatabasews.icloud.com:443'],
+                ]]]),
+            };
         }
 
-        if (str_starts_with($url, 'https://p42-ckdatabasews.icloud.com/database/1/com.apple.photos.cloud/production/shared/records/query')) {
+        if (str_starts_with($request->url(), 'https://p42-ckdatabasews.icloud.com/')) {
             return $this->query($request, $body);
         }
 
-        if (str_starts_with($url, 'https://cvws.icloud-content.com/B/')) {
-            return $this->download($url);
-        }
+        $checksum = explode('/', $request->url())[4];
 
-        $this->asked[] = "unknown {$url}";
+        foreach ($this->albums as $code => $album) {
+            foreach ($album['photos'] as $photo) {
+                if ($this->checksum($photo) === $checksum) {
+                    $this->asked[] = "download {$code} {$photo['id']}";
+
+                    return Http::response(self::jpeg($photo), $this->fail[$code]['download'] ?? 200);
+                }
+            }
+        }
 
         return Http::response('', 404);
-    }
-
-    protected function resolve(string $code): mixed
-    {
-        $this->asked[] = "resolve {$code}";
-
-        if (isset($this->fail[$code]['resolve'])) {
-            return Http::response(['uuid' => 'invented', 'serverErrorCode' => 'INTERNAL_ERROR', 'reason' => 'Internal error'], $this->fail[$code]['resolve']);
-        }
-
-        if (! isset($this->albums[$code])) {
-            return Http::response(['results' => [[
-                'shortGUID' => ['value' => $code, 'shouldFetchRootRecord' => true],
-                'reason' => 'Cannot resolve shortGUID',
-                'serverErrorCode' => 'NOT_FOUND',
-                'minimallyResolved' => false,
-                'requireAppleLogin' => false,
-            ]]]);
-        }
-
-        return Http::response(['results' => [[
-            'shortGUID' => ['value' => $code, 'shouldFetchRootRecord' => true],
-            'containerIdentifier' => 'com.apple.photos.cloud',
-            'environment' => 'production',
-            'databaseScope' => 'SHARED',
-            'zoneID' => $this->zone($code),
-            'share' => [
-                'recordName' => 'cloudkit.zoneshare',
-                'recordType' => 'cloudkit.share',
-                'fields' => [
-                    'cloudkit.title' => ['value' => $this->albums[$code]['name'], 'type' => 'STRING'],
-                    'cloudkit.type' => ['value' => 'photos_sharedcollections', 'type' => 'STRING'],
-                ],
-                'publicPermission' => 'READ_WRITE',
-                'publicAnonymousAccess' => true,
-            ],
-            'anonymousPublicAccess' => [
-                'token' => "anonymous-token-{$code}",
-                'tokenTTL' => 1_200_000,
-                'databasePartition' => 'https://p42-ckdatabasews.icloud.com:443',
-                'resolvedPartitionNumber' => 42,
-            ],
-            'minimallyResolved' => false,
-            'requireAppleLogin' => false,
-        ]]]);
     }
 
     /** @param array<string, mixed> $body */
     protected function query(Request $request, array $body): mixed
     {
-        $code = substr($body['zoneID']['zoneName'] ?? '', strlen('SharedCollection-'));
-
-        parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
-
-        if ($request->header('Content-Type')[0] !== 'text/plain' || ($query['publicAccessAuthToken'] ?? null) !== "anonymous-token-{$code}") {
-            $this->asked[] = "refused {$code}";
-
-            return Http::response(['uuid' => 'invented', 'serverErrorCode' => 'AUTHENTICATION_FAILED', 'reason' => 'Unauthenticated access not allowed'], 401);
-        }
-
-        $type = $body['query']['recordType'];
-
-        if ($type === 'HyperionIndexCountLookup') {
-            $this->asked[] = "count {$code}";
-
-            return Http::response([
-                'records' => [[
-                    'recordName' => 'CPLAssetByAddedDate',
-                    'recordType' => 'IndexCountResult',
-                    'fields' => ['itemCount' => ['value' => $this->fail[$code]['count'] ?? count($this->albums[$code]['photos']), 'type' => 'INT64']],
-                ]],
-                'syncToken' => 'invented-sync-token',
-            ]);
-        }
+        $code = substr($body['zoneID']['zoneName'], strlen('SharedCollection-'));
 
         $this->asked[] = "list {$code}";
 
+        if ($request->header('Content-Type')[0] !== 'text/plain' || ! str_contains($request->url(), "publicAccessAuthToken=token-{$code}")) {
+            return Http::response(['serverErrorCode' => 'AUTHENTICATION_FAILED'], 401);
+        }
+
         if (isset($this->fail[$code]['query'])) {
-            return Http::response(['uuid' => 'invented', 'serverErrorCode' => 'INTERNAL_ERROR', 'reason' => 'Internal error'], $this->fail[$code]['query']);
+            return Http::response(['serverErrorCode' => 'INTERNAL_ERROR'], $this->fail[$code]['query']);
         }
 
         $start = collect($body['query']['filterBy'])->firstWhere('fieldName', 'startRank')['fieldValue']['value'];
-        $limit = min(intdiv($body['resultsLimit'], 2), $this->pageSize);
-
         $photos = ($this->fail[$code]['empty'] ?? false) ? [] : $this->albums[$code]['photos'];
-
-        $page = array_slice($photos, $start, $limit);
+        $page = array_slice($photos, $start, $this->pageSize);
 
         return Http::response([
             'records' => [
-                ...array_map(fn (array $photo) => $this->master($code, $photo), $page),
-                ...array_map(fn (array $photo) => $this->asset($code, $photo), $page),
+                ...array_map(fn (array $photo) => $this->master($photo), $page),
+                ...array_map(fn (array $photo) => [
+                    'recordName' => $photo['id'],
+                    'recordType' => 'CPLAsset',
+                    'fields' => [
+                        'masterRef' => ['value' => ['recordName' => $photo['fingerprint']]],
+                        'assetDate' => ['value' => 1_790_000_000_000],
+                        'duration' => ['value' => $photo['video'] ? 12 : 0],
+                        'isHidden' => ['value' => 0],
+                    ],
+                ], $page),
             ],
-            ...($start + $limit < count($photos) ? ['continuationMarker' => 'invented-marker'] : []),
-            'syncToken' => 'invented-sync-token',
+            ...($start + $this->pageSize < count($photos) ? ['continuationMarker' => 'more'] : []),
         ]);
     }
 
-    protected function download(string $url): mixed
+    /**
+     * @param  array<string, mixed>  $photo
+     * @return array<string, mixed>
+     */
+    protected function master(array $photo): array
     {
-        [$checksum] = explode('/', substr($url, strlen('https://cvws.icloud-content.com/B/')));
-
-        foreach ($this->albums as $code => $album) {
-            foreach ($album['photos'] as $photo) {
-                foreach (['original', 'jpeg-medium'] as $rendition) {
-                    if ($this->checksum($photo, $rendition) !== $checksum) {
-                        continue;
-                    }
-
-                    $this->asked[] = "download {$code} {$photo['id']}";
-
-                    if (isset($this->fail[$code]['download'])) {
-                        return Http::response('', $this->fail[$code]['download']);
-                    }
-
-                    return Http::response(self::jpeg($photo, $rendition), 200, ['Content-Type' => 'image/jpeg']);
-                }
-            }
-        }
-
-        $this->asked[] = "download unknown {$checksum}";
-
-        return Http::response('', 404);
-    }
-
-    /** @return array<string, mixed> */
-    protected function zone(string $code): array
-    {
-        return ['zoneName' => "SharedCollection-{$code}", 'ownerRecordName' => '_invented', 'zoneType' => 'REGULAR_CUSTOM_ZONE'];
-    }
-
-    protected function checksum(array $photo, string $rendition): string
-    {
-        return 'A'.strtoupper(substr(md5("{$photo['id']}-{$photo['version']}-{$rendition}"), 0, 27));
-    }
-
-    /** @return array<string, mixed> */
-    protected function resource(array $photo, string $rendition): array
-    {
-        $checksum = $this->checksum($photo, $rendition);
-
-        return [
-            'value' => [
-                'fileChecksum' => $checksum,
-                'size' => strlen(self::jpeg($photo, $rendition)),
-                'wrappingKey' => 'invented==',
-                'referenceChecksum' => 'invented',
-                'downloadURL' => "https://cvws.icloud-content.com/B/{$checksum}/\${f}?o=invented&v=1&x=3&e=1790000900",
-            ],
-            'type' => 'ASSETID',
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    protected function master(string $code, array $photo): array
-    {
-        $isVideo = $photo['kind'] === 'video';
-        $original = $photo['kind'] === 'jpeg' ? 'public.jpeg' : ($isVideo ? 'com.apple.quicktime-movie' : 'public.heic');
-
-        $fields = [
-            'dataClassType' => ['value' => $isVideo ? 2 : 1, 'type' => 'INT64'],
-            'itemType' => ['value' => $original, 'type' => 'STRING'],
-            'filenameEnc' => ['value' => base64_encode('IMG_0001.HEIC'), 'type' => 'ENCRYPTED_BYTES'],
-            'originalCreationDate' => ['value' => $photo['takenAt'], 'type' => 'TIMESTAMP'],
-            'originalOrientation' => ['value' => $photo['orientation'], 'type' => 'INT64'],
-            'resOriginalFileType' => ['value' => $original, 'type' => 'STRING'],
-            'resOriginalWidth' => ['value' => $photo['width'], 'type' => 'INT64'],
-            'resOriginalHeight' => ['value' => $photo['height'], 'type' => 'INT64'],
-            'resOriginalRes' => $this->resource($photo, 'original'),
-            'resJPEGMedFileType' => ['value' => 'public.jpeg', 'type' => 'STRING'],
-            'resJPEGMedWidth' => ['value' => $photo['width'], 'type' => 'INT64'],
-            'resJPEGMedHeight' => ['value' => $photo['height'], 'type' => 'INT64'],
-            'resJPEGMedRes' => $this->resource($photo, 'jpeg-medium'),
-        ];
-
-        if ($photo['kind'] === 'live') {
-            $fields['resOriginalVidComplFileType'] = ['value' => 'com.apple.quicktime-movie', 'type' => 'STRING'];
-            $fields['resOriginalVidComplRes'] = $this->resource($photo, 'video');
-        }
-
         return [
             'recordName' => $photo['fingerprint'],
             'recordType' => 'CPLMaster',
-            'fields' => $fields,
-            'pluginFields' => [],
-            'recordChangeTag' => '1',
-            'deleted' => false,
-            'zoneID' => $this->zone($code),
+            'fields' => [
+                'dataClassType' => ['value' => $photo['video'] ? 2 : 1],
+                'resJPEGMedRes' => ['value' => [
+                    'fileChecksum' => $this->checksum($photo),
+                    'size' => strlen(self::jpeg($photo)),
+                    'downloadURL' => "https://cvws.icloud-content.com/B/{$this->checksum($photo)}/\${f}?e=1790000900",
+                ]],
+            ],
         ];
     }
 
-    /** @return array<string, mixed> */
-    protected function asset(string $code, array $photo): array
+    /** @param array<string, mixed> $photo */
+    protected function checksum(array $photo): string
     {
-        return [
-            'recordName' => $photo['id'],
-            'recordType' => 'CPLAsset',
-            'fields' => [
-                'masterRef' => ['value' => ['recordName' => $photo['fingerprint'], 'action' => 'DELETE_SELF', 'zoneID' => $this->zone($code)], 'type' => 'REFERENCE'],
-                'assetDate' => ['value' => $photo['takenAt'], 'type' => 'TIMESTAMP'],
-                'addedDate' => ['value' => 1_796_000_000_000, 'type' => 'TIMESTAMP'],
-                'duration' => ['value' => $photo['kind'] === 'video' ? 12 : 0, 'type' => 'INT64'],
-                'isHidden' => ['value' => $photo['hidden'] ? 1 : 0, 'type' => 'INT64'],
-                'trashReason' => ['value' => 0, 'type' => 'INT64'],
-                'orientation' => ['value' => $photo['orientation'], 'type' => 'INT64'],
-                ...($photo['kind'] === 'live' ? ['vidComplDurValue' => ['value' => 2_900_000_000, 'type' => 'INT64']] : []),
-            ],
-            'pluginFields' => [],
-            'recordChangeTag' => '1',
-            'deleted' => false,
-            'zoneID' => $this->zone($code),
-        ];
+        return 'A'.strtoupper(substr(md5("{$photo['id']}-{$photo['version']}"), 0, 27));
     }
 }

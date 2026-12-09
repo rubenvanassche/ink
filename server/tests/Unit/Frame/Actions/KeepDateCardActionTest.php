@@ -13,15 +13,13 @@ it('stores the card of the first render and keeps it for the rest of the day', f
 
     $morning = app(KeepDateCardAction::class)->execute(brussels('2027-03-09 06:55')->utc(), $rain);
 
-    config(['frame.date_cards.forced' => [['card' => 'pi-dag', 'date' => '2027-03-09']]]);
+    config(['frame.date_cards.off' => ['regendag']]);
 
     $evening = app(KeepDateCardAction::class)->execute(brussels('2027-03-09 22:55'), $dry);
 
     expect($morning->decoration)->toBe('regendag')
         ->and($evening)->toEqual($morning)
-        ->and(DateCard::query()->count())->toBe(1)
-        ->and(DateCard::forDay(brussels('2027-03-09'))->rule)->toBe('regendag')
-        ->and(DateCard::forDay(brussels('2027-03-09'))->weather->toArray())->toBe($rain->toArray());
+        ->and(DateCard::query()->sole()->only(['date', 'decoration']))->toBe(['date' => '2027-03-09', 'decoration' => 'regendag']);
 });
 
 it('chooses again on the next local day', function () {
@@ -30,5 +28,12 @@ it('chooses again on the next local day', function () {
     $next = app(KeepDateCardAction::class)->execute(brussels('2027-03-14 00:30')->utc());
 
     expect($next->decoration)->toBe('pi-dag')
-        ->and(DateCard::query()->orderBy('date')->pluck('rule')->all())->toBe(['gewone-dag', 'pi-dag']);
+        ->and(DateCard::query()->orderBy('date')->pluck('decoration')->all())->toBe([null, 'pi-dag']);
+});
+
+it('chooses again when the stored card no longer exists', function () {
+    DateCard::query()->create(['date' => '2027-03-14', 'decoration' => 'verdwenen-kaart']);
+
+    expect(app(KeepDateCardAction::class)->execute(brussels('2027-03-14 08:00'))->decoration)->toBe('pi-dag')
+        ->and(DateCard::forDay(brussels('2027-03-14'))->decoration)->toBe('pi-dag');
 });

@@ -7,50 +7,47 @@ use App\Frame\Data\RainBarData;
 use App\Frame\Data\RainData;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
+use App\Frame\Widgets\NoWidget;
 use App\Frame\Widgets\Text;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Frame\Widgets\WidgetProvider;
 use App\Weather\RainStep;
 
 /*
- * Regen: rain in the next two hours, from the radar. The value is the time the rain starts and
- * stops inside those two hours, the bars show the heaviest step of every `bar_minutes` (8 bars
- * of 15 minutes as designed, or 12 of 10 minutes). Urgent, from 80 for a drizzle to 89 for
- * 3 mm per hour or more, so a warning (95 and up) always stays above it, also with the
- * stability bonus. A radar that does not reach two hours ahead counts as no rain data.
+ * Regen: rain of at least 0.1 mm per hour on the radar in the next two hours, with 12 bars of
+ * 10 minutes. Urgent, from 80 for a drizzle to 89, so a warning (95 and up) stays above it.
  */
 class RainWidget implements WidgetProvider
 {
-    protected int $windowMinutes = 120;
-
-    protected int $lowestBar = 5;
-
-    protected int $highestBar = 32;
-
-    protected float $fullBarIntensity = 10;
-
-    protected float $highBarIntensity = 2;
-
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData|NoWidget
     {
-        $rain = $context->weather?->rain;
-
-        $from = $context->moment;
-        $until = $from->addMinutes($this->windowMinutes);
-
-        if ($rain === null || ! $rain->covers($from, $until)) {
-            return null;
+        if ($context->weather === null) {
+            return NoWidget::missing('weather');
         }
 
-        $minimum = (float) config('frame.widgets.rain.minimum_mm_per_hour');
+        $rain = $context->weather->rain;
+        $from = $context->moment;
+        $until = $from->addHours(2);
 
-        $wet = collect($rain->between($from, $until))
-            ->filter(fn (RainStep $step) => $step->intensity >= $minimum)
-            ->values();
+        if ($rain === null) {
+            return new NoWidget(WidgetOutcome::NoData, 'The weather had no rain radar.');
+        }
+
+        if (! $rain->covers($from, $until)) {
+            return new NoWidget(WidgetOutcome::NoData, 'The rain radar did not cover the next 2 hours.');
+        }
+
+        $steps = collect($rain->between($from, $until));
+        $wet = $steps->filter(fn (RainStep $step) => $step->intensity >= 0.1)->values();
 
         if ($wet->isEmpty()) {
-            return null;
+            $peak = $steps->max(fn (RainStep $step) => $step->intensity) ?? 0;
+
+            return $peak <= 0
+                ? new NoWidget(WidgetOutcome::NothingToReport, 'Dry on the radar for the next 2 hours.')
+                : new NoWidget(WidgetOutcome::BelowThreshold, 'At most '.rtrim(rtrim(number_format($peak, 2, '.', ''), '0'), '.').' mm per hour in the next 2 hours. It shows from 0.1 mm.');
         }
 
         $start = $wet->first()->time->max($from);
@@ -69,32 +66,28 @@ class RainWidget implements WidgetProvider
     /** @return array<int, RainBarData> */
     protected function bars(WidgetContext $context): array
     {
-        $minutes = (int) config('frame.widgets.rain.bar_minutes');
-        $rain = $context->weather->rain;
+        return collect(range(0, 11))
+            ->map(function (int $bar) use ($context) {
+                $from = $context->moment->addMinutes($bar * 10);
 
-        return collect(range(0, intdiv($this->windowMinutes, $minutes) - 1))
-            ->map(function (int $bar) use ($context, $minutes, $rain) {
-                $from = $context->moment->addMinutes($bar * $minutes);
+                $intensity = collect($context->weather->rain->between($from, $from->addMinutes(10)))->max(fn (RainStep $step) => $step->intensity) ?? 0;
 
-                $intensity = collect($rain->between($from, $from->addMinutes($minutes)))->max(fn (RainStep $step) => $step->intensity) ?? 0;
-
-                return new RainBarData($this->height($intensity), $intensity >= $this->highBarIntensity);
+                return new RainBarData($this->height($intensity), $intensity >= 2);
             })
             ->all();
     }
 
     /*
-     * A dry step keeps the lowest bar, as the design draws it. Rain grows on a log scale, so a
-     * drizzle shows and a downpour does not dwarf a normal shower.
+     * A dry step keeps the lowest bar of 5 pixels, as the design draws it. Rain grows on a log
+     * scale up to 32 pixels at 10 mm per hour, so a drizzle shows and a downpour does not dwarf
+     * a normal shower.
      */
     protected function height(float $intensity): int
     {
         if ($intensity <= 0) {
-            return $this->lowestBar;
+            return 5;
         }
 
-        $share = min(1, log(1 + $intensity) / log(1 + $this->fullBarIntensity));
-
-        return (int) round($this->lowestBar + ($this->highestBar - $this->lowestBar) * $share);
+        return (int) round(5 + 27 * min(1, log(1 + $intensity) / log(11)));
     }
 }

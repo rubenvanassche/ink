@@ -10,11 +10,11 @@ use App\Frame\Data\FrameData;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
-use App\Garbage\Actions\GatherGarbageAction;
-use App\Groceries\Actions\GatherGroceriesAction;
+use App\HomeAssistant\HomeAssistantGarbage;
+use App\HomeAssistant\HomeAssistantGroceries;
+use App\HomeAssistant\HomeAssistantWeather;
 use App\Models\DateCard;
 use App\Photos\Actions\ChooseFramePhotoAction;
-use App\Weather\Actions\GatherWeatherAction;
 use Carbon\CarbonImmutable;
 
 /*
@@ -23,11 +23,11 @@ use Carbon\CarbonImmutable;
  * widgets and the photo (ChooseFramePhotoAction: a synced album photo, or a sample photo
  * before the first sync).
  *
- * A device frame asks for the weather, the shopping list and the garbage collections (the
- * gather actions refresh them from Home Assistant), keeps the date card of its day with the
+ * A device frame asks for the weather, the shopping list and the garbage collections (from
+ * Home Assistant, or their last good answer), keeps the date card of its day with the
  * forecast of that day (KeepDateCardAction), gives the widgets of the previous device frame the
- * stability bonus, shows the battery widget from the last reported voltage and stores the
- * photo it draws. The time travel page has none of these, never stores a card or a photo and
+ * stability bonus and shows the battery widget from the last reported voltage. The time
+ * travel page has none of these, never stores a card and
  * shows the stored card of a day when there is one; it replays a stored device frame itself.
  */
 class GatherFrameDataAction
@@ -37,9 +37,9 @@ class GatherFrameDataAction
         protected BuildCalendarAction $buildCalendar,
         protected KeepDateCardAction $keepDateCard,
         protected ChooseDateCardAction $chooseDateCard,
-        protected GatherWeatherAction $gatherWeather,
-        protected GatherGroceriesAction $gatherGroceries,
-        protected GatherGarbageAction $gatherGarbage,
+        protected HomeAssistantWeather $weather,
+        protected HomeAssistantGroceries $groceries,
+        protected HomeAssistantGarbage $garbage,
         protected Battery $battery,
         protected GatherWidgetCandidatesAction $gatherWidgetCandidates,
         protected ChooseBandAction $chooseBand,
@@ -50,9 +50,9 @@ class GatherFrameDataAction
     {
         $local = $moment->setTimezone(config('frame.schedule.timezone'));
 
-        $weather = $forDevice ? $this->gatherWeather->execute($local, refresh: true) : null;
-        $groceries = $forDevice ? $this->gatherGroceries->execute($local, refresh: true) : null;
-        $garbage = $forDevice ? $this->gatherGarbage->execute($local, refresh: true) : null;
+        $weather = $forDevice ? $this->weather->fresh() : null;
+        $groceries = $forDevice ? $this->groceries->fresh() : null;
+        $garbage = $forDevice ? $this->garbage->fresh() : null;
 
         $candidates = $this->chooseBand->execute(
             $this->gatherWidgetCandidates->execute(new WidgetContext($local, $weather, $forDevice ? $this->battery->lastReportedMv() : null, $groceries, $garbage)),
@@ -63,7 +63,7 @@ class GatherFrameDataAction
 
         return new FrameData(
             slug: "live-{$local->format('Y-m-d-Hi')}",
-            photo: $this->choosePhoto->execute($moment, $buttonPress, record: $forDevice),
+            photo: $this->choosePhoto->execute($moment, $buttonPress),
             photoAlt: '',
             updatedAt: $local,
             dateCard: $forDevice ? $this->keepDateCard->execute($local, $weather?->dayWeather($local)) : $this->dateCard($local),
@@ -79,7 +79,7 @@ class GatherFrameDataAction
 
     protected function dateCard(CarbonImmutable $day): DateCardData
     {
-        return DateCard::forDay($day)?->card() ?? $this->chooseDateCard->execute($day)->card();
+        return DateCard::forDay($day)?->card() ?? $this->chooseDateCard->execute($day);
     }
 
     /** @return array<int, WidgetKind> */

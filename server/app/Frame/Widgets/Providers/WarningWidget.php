@@ -5,25 +5,32 @@ namespace App\Frame\Widgets\Providers;
 use App\Frame\Data\Enums\WidgetLayout;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
+use App\Frame\Widgets\NoWidget;
 use App\Frame\Widgets\Text;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Frame\Widgets\WidgetProvider;
 use App\Weather\Enums\WarningLevel;
 use App\Weather\WeatherWarning;
 use Carbon\CarbonImmutable;
 
-/*
- * Waarschuwing: a KMI warning that holds now or within the next 24 hours, the most severe one
- * (the earliest among equals). Scored above everything else: code geel 95, oranje 98, rood 100.
- */
+/* Waarschuwing: the most severe KMI warning of now and the next 24 hours, the earliest among equals. */
 class WarningWidget implements WidgetProvider
 {
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData|NoWidget
     {
         $moment = $context->moment;
 
-        $warning = collect($context->weather?->warnings ?? [])
+        if ($context->weather === null) {
+            return NoWidget::missing('weather');
+        }
+
+        if ($context->weather->warnings === null) {
+            return new NoWidget(WidgetOutcome::NoData, 'The weather had no warnings of the KMI.');
+        }
+
+        $warning = collect($context->weather->warnings)
             ->filter(fn (WeatherWarning $warning) => $warning->holdsBetween($moment, $moment->addDay()))
             ->sortBy([
                 fn (WeatherWarning $a, WeatherWarning $b) => $b->level->value <=> $a->level->value,
@@ -32,7 +39,7 @@ class WarningWidget implements WidgetProvider
             ->first();
 
         if ($warning === null) {
-            return null;
+            return $this->nothing($context);
         }
 
         return new WidgetCandidateData(WidgetKind::Warning, match ($warning->level) {
@@ -51,7 +58,7 @@ class WarningWidget implements WidgetProvider
 
     protected function period(WeatherWarning $warning, CarbonImmutable $moment): string
     {
-        $type = $warning->type->label();
+        $type = $warning->type;
 
         if ($warning->from->greaterThan($moment)) {
             return "{$type} {$this->when($warning->from, $moment)}vanaf ".Text::hour($warning->from);
@@ -67,5 +74,17 @@ class WarningWidget implements WidgetProvider
     protected function when(CarbonImmutable $time, CarbonImmutable $moment): string
     {
         return $time->isSameDay($moment) ? '' : 'morgen ';
+    }
+
+    protected function nothing(WidgetContext $context): NoWidget
+    {
+        $later = collect($context->weather->warnings)
+            ->filter(fn (WeatherWarning $warning) => $warning->from->greaterThan($context->moment->addDay()))
+            ->sortBy(fn (WeatherWarning $warning) => $warning->from->getTimestamp())
+            ->first();
+
+        return new NoWidget(WidgetOutcome::NothingToReport, $later === null
+            ? 'No KMI warning now or in the next 24 hours.'
+            : "No KMI warning in the next 24 hours. The next one starts {$later->from->setTimezone($context->moment->timezone)->format('D j M H:i')}.");
     }
 }

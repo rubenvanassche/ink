@@ -2,7 +2,6 @@
 
 use App\Photos\Crop\PhotoCrop;
 use App\Photos\Crop\PhotoCropper;
-use App\Photos\Crop\SkipReason;
 use App\Photos\Faces\Face;
 
 /*
@@ -43,8 +42,7 @@ it('centres a photo without faces and moves the window a little above the middle
 
     expect($crop->x)->toBe(0)
         ->and($crop->y)->toBe((int) round((2048 - 883) * 0.35))
-        ->and($crop->skipped())->toBeFalse()
-        ->and($crop->withFaces)->toBeFalse();
+        ->and($crop->skipped)->toBeFalse();
 });
 
 it('crops a photo whose faces were not searched yet like one without faces', function () {
@@ -60,7 +58,7 @@ it('keeps a face with headroom in the upper part of the window, above the band',
 
     $safeBottom = $crop->y + 883 * (690 - 106) / 690;
 
-    expect($crop->skipped())->toBeFalse()
+    expect($crop->skipped)->toBeFalse()
         ->and($crop->kept)->toBe([0])
         ->and($top - 0.6 * ($bottom - $top))->toBeGreaterThanOrEqual((float) $crop->y)
         ->and($bottom)->toBeLessThan($safeBottom)
@@ -81,7 +79,7 @@ it('keeps two faces of a group in one window', function () {
 
     $crop = cropOf(1536, 2048, $faces);
 
-    expect($crop->skipped())->toBeFalse()
+    expect($crop->skipped)->toBeFalse()
         ->and($crop->kept)->toEqualCanonicalizing([0, 1])
         ->and($crop->y)->toBeLessThanOrEqual(700 - 0.6 * 135)
         ->and(900 + 120)->toBeLessThan($crop->y + 883 * 584 / 690);
@@ -92,9 +90,8 @@ it('skips a portrait photo whose two main faces are too far apart for the wide w
 
     $crop = cropOf(1536, 2048, $faces);
 
-    expect($crop->skipReason)->toBe(SkipReason::FacesTooFarApart)
-        ->and($crop->kept)->toBe([0])
-        ->and($crop->dropped)->toBe([1]);
+    expect($crop->skipped)->toBeTrue()
+        ->and($crop->kept)->toBe([0]);
 });
 
 it('gives up the headroom before it skips faces that fit only without it', function () {
@@ -102,7 +99,7 @@ it('gives up the headroom before it skips faces that fit only without it', funct
 
     $crop = cropOf(1536, 2048, $faces);
 
-    expect($crop->skipped())->toBeFalse()
+    expect($crop->skipped)->toBeFalse()
         ->and($crop->kept)->toEqualCanonicalizing([0, 1])
         ->and($crop->y)->toBeLessThanOrEqual(600)
         ->and(1110 + 150)->toBeLessThanOrEqual((int) ceil($crop->y + 883 * 584 / 690));
@@ -111,7 +108,7 @@ it('gives up the headroom before it skips faces that fit only without it', funct
 it('skips a close up whose face is taller than the part above the band', function () {
     $crop = cropOf(1600, 2400, [new Face(0.2, 0.3, 0.6, 0.4, 0.8)]);
 
-    expect($crop->skipReason)->toBe(SkipReason::FaceTooLarge)
+    expect($crop->skipped)->toBeTrue()
         ->and($crop->kept)->toBe([0]);
 });
 
@@ -120,9 +117,8 @@ it('leaves out a small face in the background that does not fit, and keeps the m
 
     $crop = cropOf(1536, 2048, $faces);
 
-    expect($crop->skipped())->toBeFalse()
-        ->and($crop->kept)->toBe([0])
-        ->and($crop->dropped)->toBe([1]);
+    expect($crop->skipped)->toBeFalse()
+        ->and($crop->kept)->toBe([0]);
 });
 
 it('takes a small face along when it fits next to the main face', function () {
@@ -136,19 +132,17 @@ it('ignores faces smaller than 3% of the short side, such as false hits in the b
 
     $crop = cropOf(1536, 2048, $faces);
 
-    expect($crop->ignored)->toBe([0, 1])
-        ->and($crop->kept)->toBe([])
-        ->and($crop)->toEqual(new PhotoCrop(0, (int) round((2048 - 883) * 0.35), 1536, 883, ignored: [0, 1]));
+    expect($crop)->toEqual(new PhotoCrop(0, (int) round((2048 - 883) * 0.35), 1536, 883));
 });
 
 it('skips a face so low in the photo that the band would cover it', function () {
     $crop = cropOf(2048, 1536, [faceAt(2048, 1536, 900, 1400, 120)]);
 
-    expect($crop->skipReason)->toBe(SkipReason::FaceTooLarge);
+    expect($crop->skipped)->toBeTrue();
 });
 
 it('skips a photo that would be enlarged more than 1.25 times', function (int $width, int $height, bool $skipped) {
-    expect(cropOf($width, $height, [])->skipReason)->toBe($skipped ? SkipReason::TooSmall : null);
+    expect(cropOf($width, $height, [])->skipped)->toBe($skipped);
 })->with([
     'wide enough' => [960, 1280, false],
     'too narrow' => [900, 1200, true],

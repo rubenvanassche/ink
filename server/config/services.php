@@ -47,18 +47,16 @@ return [
 
     /*
      * The birthdays of the iCloud contacts, read over CardDAV with an Apple ID and an
-     * app-specific password per account. Account 1 is ICLOUD_1_USERNAME and
-     * ICLOUD_1_APP_PASSWORD, account 2 is ICLOUD_2_USERNAME and ICLOUD_2_APP_PASSWORD, and so on
-     * up to 9. A number without either variable is no account.
+     * app-specific password: ICLOUD_1_USERNAME and ICLOUD_1_APP_PASSWORD, and optionally a
+     * second account in ICLOUD_2_USERNAME and ICLOUD_2_APP_PASSWORD.
      */
     'icloud' => [
-        'timeout' => (int) env('ICLOUD_TIMEOUT', 30),
         'accounts' => array_values(array_filter(
             array_map(fn (int $number) => [
                 'number' => $number,
                 'username' => env("ICLOUD_{$number}_USERNAME"),
                 'app_password' => env("ICLOUD_{$number}_APP_PASSWORD"),
-            ], range(1, 9)),
+            ], [1, 2]),
             fn (array $account) => filled($account['username']) || filled($account['app_password']),
         )),
     ],

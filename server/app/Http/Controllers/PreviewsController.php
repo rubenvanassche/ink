@@ -2,15 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Calendar\Actions\GatherCalendarStatusAction;
-use App\Contacts\Actions\GatherContactsStatusAction;
+use App\Contacts\Actions\SyncContactsAction;
 use App\DataDisk\ConfigFile;
 use App\Device\SlotSchedule;
-use App\Garbage\Actions\GatherGarbageAction;
-use App\Groceries\Actions\GatherGroceriesAction;
+use App\HomeAssistant\HomeAssistantGarbage;
+use App\HomeAssistant\HomeAssistantGroceries;
+use App\HomeAssistant\HomeAssistantWeather;
+use App\HomeAssistant\StoredAnswer;
+use App\Models\Calendar;
+use App\Models\ContactBirthday;
 use App\Models\DeviceRequest;
-use App\Photos\Actions\GatherPhotosStatusAction;
-use App\Weather\Actions\GatherWeatherAction;
+use App\Models\PhotoAlbum;
 use Illuminate\Database\QueryException;
 use Illuminate\View\View;
 
@@ -19,37 +21,29 @@ class PreviewsController extends Controller
     public function index(
         ConfigFile $configFile,
         SlotSchedule $schedule,
-        GatherCalendarStatusAction $gatherCalendarStatus,
-        GatherWeatherAction $gatherWeather,
-        GatherContactsStatusAction $gatherContactsStatus,
-        GatherPhotosStatusAction $gatherPhotosStatus,
-        GatherGroceriesAction $gatherGroceries,
-        GatherGarbageAction $gatherGarbage,
+        HomeAssistantWeather $weather,
+        SyncContactsAction $syncContacts,
+        HomeAssistantGroceries $groceries,
+        HomeAssistantGarbage $garbage,
     ): View {
         try {
             $lastDeviceRequestAt = DeviceRequest::query()->latest('requested_at')->first()?->requested_at;
-            $calendars = $gatherCalendarStatus->execute();
-            $weather = $gatherWeather->stored();
-            $weatherError = $gatherWeather->lastError();
-            $contacts = $gatherContactsStatus->execute();
-            $photos = $gatherPhotosStatus->execute();
-            $photosWaitingForCleanup = $gatherPhotosStatus->waitingForCleanup();
-            $groceries = $gatherGroceries->stored();
-            $groceriesError = $gatherGroceries->lastError();
-            $garbage = $gatherGarbage->stored();
-            $garbageError = $gatherGarbage->lastError();
+            $calendars = Calendar::ofConfig();
+            $sources = collect(['Weather' => $weather->stored(), 'Groceries' => $groceries->stored(), 'Garbage' => $garbage->stored()])
+                ->map(fn (StoredAnswer $stored) => ['answer' => $stored->last(), 'error' => $stored->lastError()])
+                ->all();
+            $contacts = collect(config('services.icloud.accounts'))->map(fn (array $account) => [
+                'number' => $account['number'],
+                'birthdays' => ContactBirthday::query()->where('account', $account['number'])->count(),
+                ...$syncContacts->status($account['number']),
+            ])->all();
+            $photos = PhotoAlbum::configured();
         } catch (QueryException) {
             $lastDeviceRequestAt = false;
             $calendars = null;
+            $sources = [];
             $contacts = null;
             $photos = null;
-            $photosWaitingForCleanup = 0;
-            $weather = null;
-            $weatherError = null;
-            $groceries = null;
-            $groceriesError = null;
-            $garbage = null;
-            $garbageError = null;
         }
 
         return view('preview.index', [
@@ -59,15 +53,9 @@ class PreviewsController extends Controller
             'calendars' => $calendars,
             'homeAssistantUrl' => config('services.home_assistant.url'),
             'homeAssistantToken' => filled(config('services.home_assistant.token')),
-            'weather' => $weather,
-            'weatherError' => $weatherError,
+            'sources' => $sources,
             'contacts' => $contacts,
             'photos' => $photos,
-            'photosWaitingForCleanup' => $photosWaitingForCleanup,
-            'groceries' => $groceries,
-            'groceriesError' => $groceriesError,
-            'garbage' => $garbage,
-            'garbageError' => $garbageError,
         ]);
     }
 }

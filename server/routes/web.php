@@ -1,8 +1,6 @@
 <?php
 
 use App\Http\Controllers\AlbumPhotosController;
-use App\Http\Controllers\FaceDetectionController;
-use App\Http\Controllers\FaceDetectionFilesController;
 use App\Http\Controllers\FramesController;
 use App\Http\Controllers\HiddenPhotosController;
 use App\Http\Controllers\PreviewDeviceRequestsController;
@@ -28,20 +26,16 @@ Route::get('/scenario-photos/{path}', [ScenarioPhotosController::class, 'show'])
     ->name('scenarioPhotos.show');
 
 Route::get('/album-photos/{path}', [AlbumPhotosController::class, 'show'])
-    ->where('path', '.*')
+    ->where('path', '[0-9a-f]+/[0-9a-z-]+\.jpg')
     ->name('albumPhotos.show');
 
-Route::get('/face-detection', [FaceDetectionController::class, 'show'])->name('faceDetection.show');
-
-Route::get('/face-detection/files/{file}', [FaceDetectionFilesController::class, 'show'])
-    ->where('file', '.*')
-    ->name('faceDetectionFiles.show');
+Route::view('/face-detection', 'face-detection.show')->name('faceDetection.show');
 
 Route::prefix('preview')->name('preview.')->group(function () {
     Route::get('/', [PreviewsController::class, 'index'])->name('index');
     Route::get('/photos', [PreviewPhotosController::class, 'index'])->name('photos.index');
-    Route::post('/hidden-photos', [HiddenPhotosController::class, 'store'])->name('hiddenPhotos.store');
-    Route::delete('/hidden-photos', [HiddenPhotosController::class, 'destroy'])->name('hiddenPhotos.destroy');
+    Route::post('/hidden-photos/{photo}', [HiddenPhotosController::class, 'store'])->name('hiddenPhotos.store');
+    Route::delete('/hidden-photos/{photo}', [HiddenPhotosController::class, 'destroy'])->name('hiddenPhotos.destroy');
     Route::get('/device-log', [PreviewDeviceRequestsController::class, 'index'])->name('deviceRequests.index');
     Route::get('/time-travel', [PreviewTimeTravelController::class, 'show'])->name('timeTravel.show');
     Route::get('/time-travel/frame', [PreviewTimeTravelFramesController::class, 'show'])->name('timeTravelFrames.show');

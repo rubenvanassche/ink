@@ -45,11 +45,6 @@ class CyclingDrawing extends DateCardDrawing
         $this->bike($canvas, $contact + $uy * 19, $surface($contact) - $ux * 19, rad2deg($slope));
     }
 
-    public function bleeds(): array
-    {
-        return ['right', 'bottom', 'left'];
-    }
-
     public function days(): array
     {
         return $this->cobbles ? range(8, 14) : range(1, 7);

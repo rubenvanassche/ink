@@ -5,6 +5,7 @@ namespace App\Preview\TimeTravel;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 
 /*
  * One widget of one frame and why it is or is not in the band. A candidate carries the widget

@@ -26,11 +26,6 @@ class HotDayDrawing extends DateCardDrawing
         }
     }
 
-    public function bleeds(): array
-    {
-        return ['top', 'right'];
-    }
-
     public function months(): array
     {
         return ['mei', 'juni', 'juli', 'augustus', 'september'];

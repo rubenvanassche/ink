@@ -2,11 +2,9 @@
 
 use App\Frame\Data\Enums\PollenLevel;
 use App\Frame\Icons\WeatherCondition;
+use App\HomeAssistant\HomeAssistantException;
 use App\HomeAssistant\HomeAssistantWeather;
-use App\Weather\Enums\Plant;
 use App\Weather\Enums\WarningLevel;
-use App\Weather\Enums\WarningType;
-use App\Weather\WeatherSourceException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -29,7 +27,8 @@ beforeEach(function () {
                 ['plant' => 'berk', 'entity' => 'sensor.thuis_berkenpollen'],
                 ['plant' => 'eik', 'entity' => 'sensor.thuis_eikenpollen'],
             ],
-            'max_age_minutes' => 180,
+            'air_quality_entity' => 'sensor.thuis_luchtkwaliteitsindex',
+            'gust_entity' => 'sensor.thuis_windvlaagsnelheid',
         ],
     ]);
 });
@@ -105,7 +104,7 @@ it('reads the current weather, the daily and the hourly forecast', function () {
         ->and($report->current->condition)->toBe(WeatherCondition::PartlyCloudy)
         ->and($report->current->windSpeed)->toBe(24.0)
         ->and($report->current->windBearing)->toBe(225.0)
-        ->and($report->current->windGust)->toBeNull()
+        ->and($report->current->windGust)->toBe(61.2)
         ->and($report->current->uvIndex)->toBe(1.2)
         ->and(collect($report->days)->map(fn ($day) => [$day->date, $day->condition, $day->maxTemperature, $day->minTemperature, $day->precipitation, $day->windSpeed])->all())->toBe([
             ['2027-03-16', WeatherCondition::Rain, 9.0, 4.0, 11.0, 25.0],
@@ -115,8 +114,7 @@ it('reads the current weather, the daily and the hourly forecast', function () {
             ['2027-03-16 15:00', WeatherCondition::Rain, 7.0, 1.2, 1.5],
             ['2027-03-16 16:00', WeatherCondition::Thunderstorm, 6.0, 3.0, 0.9],
         ])
-        ->and($report->airQualityIndex)->toBeNull()
-        ->and($report->problems)->toBe(['Pollen: Home Assistant answered HTTP 404 for /api/states/sensor.thuis_eikenpollen.']);
+        ->and($report->airQualityIndex)->toBe(70);
 
     Http::assertSent(fn (Request $request) => $request->url() === 'http://ha.test:8123/api/services/weather/get_forecasts?return_response'
         && $request->method() === 'POST'
@@ -135,28 +133,7 @@ it('reads the rain radar in steps of 10 minutes', function () {
         && $request->data() === ['entity_id' => 'weather.thuis']);
 });
 
-it('reads a radar answer as a bare list in mm per 10 minutes, as the irm_kmi source code allows', function () {
-    fakeHomeAssistantWeather(['radar' => Http::response(['changed_states' => [], 'service_response' => [
-        ['datetime' => '2027-03-16T15:00:00+01:00', 'native_precipitation' => 0.5, 'unit' => 'mm/10min'],
-        ['datetime' => '2027-03-16T15:10:00+01:00', 'native_precipitation' => 0, 'unit' => 'mm/10min'],
-    ]])]);
-
-    $rain = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->rain;
-
-    expect(collect($rain->steps)->map(fn ($step) => $step->intensity)->all())->toBe([3.0, 0.0]);
-});
-
-it('leaves the rain unknown when the radar fails, and says why', function () {
-    fakeHomeAssistantWeather(['radar' => Http::response('', 500)]);
-
-    $report = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'));
-
-    expect($report->rain)->toBeNull()
-        ->and($report->current->temperature)->toBe(6.0)
-        ->and($report->problems)->toContain('Rain radar: Home Assistant answered HTTP 500 for /api/services/irm_kmi/get_forecasts_radar?return_response.');
-});
-
-it('reads the KMI warnings with their level, type and period', function () {
+it('reads the KMI warnings with their level, type in Dutch and period', function () {
     fakeHomeAssistantWeather(['warnings' => ['state' => 'on', 'attributes' => ['warnings' => [
         ['slug' => 'wind', 'id' => 0, 'level' => 2, 'friendly_name' => 'Wind', 'text' => 'Zware windstoten.', 'starts_at' => '2027-03-16T12:00:00+01:00', 'ends_at' => '2027-03-17T03:00:00+01:00', 'is_active' => true],
         ['slug' => 'thunder_wind_rain', 'id' => 12, 'level' => 1, 'friendly_name' => 'Thunder, wind, rain', 'text' => '', 'starts_at' => '2027-03-16T18:00:00+01:00', 'ends_at' => null, 'is_active' => false],
@@ -167,35 +144,54 @@ it('reads the KMI warnings with their level, type and period', function () {
     $warnings = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->warnings;
 
     expect(collect($warnings)->map(fn ($warning) => [$warning->level, $warning->type, $warning->from->format('d H:i'), $warning->until?->format('d H:i')])->all())->toBe([
-        [WarningLevel::Orange, WarningType::Wind, '16 12:00', '17 03:00'],
-        [WarningLevel::Yellow, WarningType::Thunder, '16 18:00', null],
-        [WarningLevel::Red, WarningType::Other, '17 06:00', '17 08:00'],
+        [WarningLevel::Orange, 'wind', '16 12:00', '17 03:00'],
+        [WarningLevel::Yellow, 'onweer', '16 18:00', null],
+        [WarningLevel::Red, 'weer', '17 06:00', '17 08:00'],
     ]);
 });
 
-it('reads the pollen colours of the KMI as levels', function () {
+it('reads the pollen colours of the KMI as levels, and no pollen when no sensor answers', function () {
     fakeHomeAssistantWeather();
 
     $pollen = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->pollen;
 
     expect(collect($pollen)->map(fn ($reading) => [$reading->plant, $reading->level])->all())->toBe([
-        [Plant::Grass, PollenLevel::High],
-        [Plant::Birch, null],
+        ['gras', PollenLevel::High],
+        ['berk', null],
     ]);
+
+    config(['frame.weather.pollen' => [['plant' => 'eik', 'entity' => 'sensor.thuis_eikenpollen']]]);
+
+    expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->pollen)->toBeNull();
 });
 
-it('converts other units to degrees Celsius, km/h and mm', function () {
-    fakeHomeAssistantWeather(['state' => kmiState(['temperature_unit' => '°F', 'wind_speed_unit' => 'm/s', 'temperature' => 50, 'wind_speed' => 10, 'wind_gust_speed' => 20])]);
+it('converts every step of the OpenWeatherMap air quality index to the European scale', function (string $state, ?int $index) {
+    fakeHomeAssistantWeather(['air_quality' => Http::response(['state' => $state, 'attributes' => ['device_class' => 'aqi']])]);
 
-    $current = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->current;
+    expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->airQualityIndex)->toBe($index);
+})->with([
+    ['1', 10], ['2', 30], ['3', 50], ['4', 70], ['5', 90], ['unknown', null],
+]);
 
-    expect($current->temperature)->toBe(10.0)
-        ->and($current->windSpeed)->toBe(36.0)
-        ->and($current->windGust)->toBe(72.0);
+it('has no gust when OpenWeatherMap leaves it out', function () {
+    fakeHomeAssistantWeather(['gust' => Http::response(['state' => 'unknown', 'attributes' => ['unit_of_measurement' => 'km/h']])]);
+
+    expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->current->windGust)->toBeNull();
+});
+
+it('leaves a part unknown when its entity fails', function () {
+    fakeHomeAssistantWeather(['radar' => Http::response('', 500), 'air_quality' => Http::response('', 404), 'gust' => Http::response('', 500)]);
+
+    $report = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'));
+
+    expect($report->rain)->toBeNull()
+        ->and($report->airQualityIndex)->toBeNull()
+        ->and($report->current->windGust)->toBeNull()
+        ->and($report->current->temperature)->toBe(6.0);
 });
 
 it('asks nothing of the optional parts that config.yaml leaves out', function () {
-    config(['frame.weather.rain_entity' => null, 'frame.weather.warning_entity' => null, 'frame.weather.uv_entity' => null, 'frame.weather.pollen' => []]);
+    config(['frame.weather' => ['entity' => 'weather.thuis', 'pollen' => []]]);
 
     fakeHomeAssistantWeather();
 
@@ -213,81 +209,12 @@ it('fails when the weather entity is not set or does not answer', function () {
     config(['frame.weather.entity' => null]);
 
     expect(fn () => app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00')))
-        ->toThrow(WeatherSourceException::class, 'weather.entity is not set in config.yaml, so the frame has no weather.');
+        ->toThrow(HomeAssistantException::class, 'weather.entity is not set in config.yaml, so the frame has no weather.');
 
     config(['frame.weather.entity' => 'weather.thuis']);
 
     Http::fake(['*' => Http::response('', 404)]);
 
-    expect(fn () => app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00')))
-        ->toThrow(WeatherSourceException::class, 'Home Assistant answered HTTP 404 for /api/states/weather.thuis.');
-});
-
-describe('air quality and gusts of OpenWeatherMap', function () {
-    beforeEach(function () {
-        config([
-            'frame.weather.air_quality_entity' => 'sensor.thuis_luchtkwaliteitsindex',
-            'frame.weather.air_quality_scale' => 'openweathermap',
-            'frame.weather.gust_entity' => 'sensor.thuis_windvlaagsnelheid',
-        ]);
-    });
-
-    it('converts the index of OpenWeatherMap to the European scale and reads the gust now', function () {
-        fakeHomeAssistantWeather();
-
-        $report = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'));
-
-        expect($report->airQualityIndex)->toBe(70)
-            ->and($report->current->windGust)->toBe(61.2);
-    });
-
-    it('converts every step of the OpenWeatherMap index', function (string $state, ?int $index) {
-        fakeHomeAssistantWeather(['air_quality' => Http::response(['state' => $state, 'attributes' => ['device_class' => 'aqi']])]);
-
-        expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->airQualityIndex)->toBe($index);
-    })->with([
-        ['1', 10], ['2', 30], ['3', 50], ['4', 70], ['5', 90], ['6', null], ['2.5', null], ['unknown', null], ['unavailable', null],
-    ]);
-
-    it('takes a European index as it is', function () {
-        config(['frame.weather.air_quality_scale' => 'european']);
-
-        fakeHomeAssistantWeather(['air_quality' => Http::response(['state' => '64.6', 'attributes' => ['device_class' => 'aqi']])]);
-
-        expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->airQualityIndex)->toBe(65);
-    });
-
-    it('has no gust when OpenWeatherMap leaves it out', function () {
-        fakeHomeAssistantWeather(['gust' => Http::response(['state' => 'unknown', 'attributes' => ['unit_of_measurement' => 'km/h']])]);
-
-        $report = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'));
-
-        expect($report->current->windGust)->toBeNull()
-            ->and($report->problems)->toBe(['Pollen: Home Assistant answered HTTP 404 for /api/states/sensor.thuis_eikenpollen.']);
-    });
-
-    it('converts a gust in another unit to km/h', function () {
-        fakeHomeAssistantWeather(['gust' => Http::response(['state' => '10', 'attributes' => ['unit_of_measurement' => 'm/s']])]);
-
-        expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->current->windGust)->toBe(36.0);
-    });
-
-    it('reads the gust attribute of a weather entity', function () {
-        config(['frame.weather.gust_entity' => 'weather.forecast_thuis']);
-
-        fakeHomeAssistantWeather();
-
-        expect(app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'))->current->windGust)->toBeNull();
-    });
-
-    it('leaves air quality and gusts unknown when their sensors fail, and says why', function () {
-        fakeHomeAssistantWeather(['air_quality' => Http::response('', 404), 'gust' => Http::response('', 500)]);
-
-        $report = app(HomeAssistantWeather::class)->report(brussels('2027-03-16 15:00'));
-
-        expect($report->airQualityIndex)->toBeNull()
-            ->and($report->current->windGust)->toBeNull()
-            ->and($report->problems)->toContain('Air quality: Home Assistant answered HTTP 404 for /api/states/sensor.thuis_luchtkwaliteitsindex.')
-            ->and($report->problems)->toContain('Wind gusts: Home Assistant answered HTTP 500 for /api/states/sensor.thuis_windvlaagsnelheid.');
-    });
+    expect(app(HomeAssistantWeather::class)->fresh())->toBeNull()
+        ->and(app(HomeAssistantWeather::class)->stored()->lastError()['message'])->toContain('404');
 });

@@ -6,30 +6,35 @@ use App\Frame\Data\Enums\WidgetLayout;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
 use App\Frame\Icons\WeatherCondition;
+use App\Frame\Widgets\NoWidget;
 use App\Frame\Widgets\Text;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Frame\Widgets\WidgetProvider;
 use App\Weather\Beaufort;
 use App\Weather\DayForecast;
 
 /*
- * Morgen: from `widgets.tomorrow.from_hour` (17:00), the highest temperature and the weather of
- * tomorrow. Relevant: 45, or 60 when tomorrow brings a weather date card's weather (rain from
- * the light rain amount, heat, frost or snow) or wind from the wind widget's bound.
+ * Morgen: from 17:00, tomorrow's maximum and weather. 60 when tomorrow brings the weather of a
+ * weather date card or wind from the bound of Wind, else 45.
  */
 class TomorrowWidget implements WidgetProvider
 {
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData|NoWidget
     {
-        if ($context->moment->hour < (int) config('frame.widgets.tomorrow.from_hour')) {
-            return null;
+        if ($context->moment->hour < 17) {
+            return new NoWidget(WidgetOutcome::OutsideItsTime, 'Shows from 17:00.');
         }
 
-        $tomorrow = $context->weather?->day($context->moment->addDay());
+        if ($context->weather === null) {
+            return NoWidget::missing('weather');
+        }
+
+        $tomorrow = $context->weather->day($context->moment->addDay());
 
         if ($tomorrow?->maxTemperature === null) {
-            return null;
+            return new NoWidget(WidgetOutcome::NoData, 'The weather had no forecast for tomorrow.');
         }
 
         return new WidgetCandidateData(WidgetKind::Tomorrow, $this->isNotable($tomorrow) ? 60 : 45, new WidgetData(

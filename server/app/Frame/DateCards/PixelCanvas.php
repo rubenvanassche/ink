@@ -131,26 +131,6 @@ class PixelCanvas
     }
 
     /*
-     * Hand placed pixels: every character of a row is one pixel, the legend maps characters to
-     * paints, other characters leave the pixel alone.
-     *
-     * @param array<int, string> $rows
-     * @param array<string, ?string> $legend
-     */
-    public function pixels(int $x, int $y, array $rows, array $legend): self
-    {
-        foreach ($rows as $row => $line) {
-            foreach (str_split($line) as $column => $character) {
-                if (array_key_exists($character, $legend)) {
-                    $this->set($x + $column, $y + $row, $legend[$character]);
-                }
-            }
-        }
-
-        return $this;
-    }
-
-    /*
      * Draws `$paint` around every pixel that holds one of the `$around` paints, `$width` pixels
      * wide (a square brush), on empty pixels only.
      *

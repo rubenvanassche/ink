@@ -47,8 +47,6 @@ class BuildCalendarAction
             ->merge($this->holidays($from, $until, $timezone));
 
         return new CalendarWeeks(
-            $from,
-            $until,
             $this->layOutCalendar->execute($today, $entries, $this->birthdays($from, $until)),
             $sources->map(fn (CalendarSource $source) => new LegendItemData($source->label, $source->color))->all(),
         );

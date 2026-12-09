@@ -6,47 +6,46 @@ use App\Frame\Data\Enums\PollenLevel;
 use App\Frame\Data\Enums\WidgetLayout;
 use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Data\WidgetData;
+use App\Frame\Widgets\NoWidget;
 use App\Frame\Widgets\WidgetContext;
 use App\Frame\Widgets\WidgetKind;
+use App\Frame\Widgets\WidgetOutcome;
 use App\Frame\Widgets\WidgetProvider;
 use App\Weather\PollenReading;
 
-/*
- * Pollen: the plants of `weather.pollen` at the highest level today, from
- * `widgets.pollen.from_level` (hoog). Relevant: laag 40, matig 45, hoog 55, zeer hoog 65.
- */
+/* Pollen: the plants of `weather.pollen` at the highest level of today, from hoog. */
 class PollenWidget implements WidgetProvider
 {
-    public function candidate(WidgetContext $context): ?WidgetCandidateData
+    public function candidate(WidgetContext $context): WidgetCandidateData|NoWidget
     {
-        $levels = PollenLevel::cases();
-        $bound = array_search(PollenLevel::from(config('frame.widgets.pollen.from_level')), $levels, true);
-
-        $readings = collect($context->weather?->pollen ?? [])
-            ->filter(fn (PollenReading $reading) => $reading->level !== null && array_search($reading->level, $levels, true) >= $bound);
-
-        if ($readings->isEmpty()) {
-            return null;
+        if ($context->weather === null) {
+            return NoWidget::missing('weather');
         }
 
-        $highest = $readings->max(fn (PollenReading $reading) => array_search($reading->level, $levels, true));
-        $level = $levels[$highest];
+        if ($context->weather->pollen === null) {
+            return new NoWidget(WidgetOutcome::NoData, 'The weather had no pollen readings.');
+        }
 
-        $plants = $readings
-            ->filter(fn (PollenReading $reading) => $reading->level === $level)
-            ->map(fn (PollenReading $reading) => $reading->plant->value)
-            ->implode(', ');
+        $levels = PollenLevel::cases();
 
-        return new WidgetCandidateData(WidgetKind::Pollen, match ($level) {
-            PollenLevel::Low => 40,
-            PollenLevel::Moderate => 45,
-            PollenLevel::High => 55,
-            PollenLevel::VeryHigh => 65,
-        }, new WidgetData(
+        $readings = collect($context->weather->pollen)->filter(fn (PollenReading $reading) => $reading->level !== null);
+
+        if ($readings->isEmpty()) {
+            return new NoWidget(WidgetOutcome::NothingToReport, 'No pollen of the watched plants in the air.');
+        }
+
+        $level = $levels[$readings->max(fn (PollenReading $reading) => array_search($reading->level, $levels, true))];
+        $highest = $readings->filter(fn (PollenReading $reading) => $reading->level === $level);
+
+        if (array_search($level, $levels, true) < array_search(PollenLevel::High, $levels, true)) {
+            return new NoWidget(WidgetOutcome::BelowThreshold, ucfirst($highest->first()->plant)." at most {$level->value}. It shows from ".PollenLevel::High->value.'.');
+        }
+
+        return new WidgetCandidateData(WidgetKind::Pollen, $level === PollenLevel::VeryHigh ? 65 : 55, new WidgetData(
             icon: 'pollen',
             title: 'Pollen',
             layout: WidgetLayout::Text,
-            value: ucfirst($plants).": {$level->value}",
+            value: ucfirst($highest->map(fn (PollenReading $reading) => $reading->plant)->implode(', ')).": {$level->value}",
             pollenLevel: $level,
         ));
     }

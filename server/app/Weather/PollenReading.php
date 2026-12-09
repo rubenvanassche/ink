@@ -3,14 +3,13 @@
 namespace App\Weather;
 
 use App\Frame\Data\Enums\PollenLevel;
-use App\Weather\Enums\Plant;
 use Spatie\LaravelData\Data;
 
-/* The pollen level of one plant today. No level means the plant has no pollen worth naming. */
+/* The pollen level of one plant (its Dutch name) today. No level means no pollen worth naming. */
 class PollenReading extends Data
 {
     public function __construct(
-        public Plant $plant,
+        public string $plant,
         public ?PollenLevel $level,
     ) {}
 }

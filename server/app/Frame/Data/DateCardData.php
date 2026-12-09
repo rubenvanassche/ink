@@ -2,7 +2,6 @@
 
 namespace App\Frame\Data;
 
-use App\Frame\DateCards\CardText;
 use App\Frame\DateCards\Decoration;
 use Carbon\CarbonImmutable;
 use Spatie\LaravelData\Data;
@@ -19,10 +18,12 @@ class DateCardData extends Data
 
     public static function forDay(CarbonImmutable $day, ?Decoration $decoration): self
     {
+        $day = $day->locale('nl');
+
         return new self(
-            weekday: ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'][$day->dayOfWeekIso - 1],
+            weekday: ucfirst($day->dayName),
             day: (string) $day->day,
-            month: array_keys(CardText::months())[$day->month - 1],
+            month: $day->monthName,
             decoration: $decoration?->value,
         );
     }

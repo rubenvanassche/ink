@@ -275,7 +275,7 @@
             @if($frame->weatherReport || $frame->groceryList || $frame->garbageSchedule)
                 <p class="sources">
                     @if($frame->weatherReport)
-                        Weather fetched {{ $frame->weatherReport->fetchedAt->setTimezone($timezone)->format('j M Y H:i') }}.@foreach($frame->weatherReport->problems as $problem) {{ $problem }}@endforeach
+                        Weather fetched {{ $frame->weatherReport->fetchedAt->setTimezone($timezone)->format('j M Y H:i') }}.
                     @endif
                     @if($frame->groceryList)
                         Shopping list fetched {{ $frame->groceryList->fetchedAt->setTimezone($timezone)->format('j M Y H:i') }}: {{ count($frame->groceryList->items) }} open items.

@@ -6,29 +6,20 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 /*
- * iCloud's CardDAV server for tests, with the answers measured on a real account: the
- * principal on contacts.icloud.com, the address book home on a partition host, one address
- * book with a ctag, and the two addressbook-query reports (the lists, the cards with a
- * birthday). Every person is invented. A step answers with the status in `$fail` instead.
+ * iCloud's CardDAV server for tests, in the shapes measured on a real account: the principal
+ * on contacts.icloud.com, the address book home on a partition host, one address book, and
+ * the reports of the lists and of the cards with a birthday. Every person is invented. A step
+ * in `$fail` answers with that status instead.
  */
 class FakeICloud
 {
-    public string $principal = '/123456/principal/';
-
-    public string $home = 'https://p42-contacts.icloud.com:443/123456/carddavhome/';
-
-    public string $ctag = 'ctag-1';
-
     /** @var array<int, string> group cards */
     public array $groups = [];
 
     /** @var array<int, string> cards with a birthday */
     public array $cards = [];
 
-    /** A home the account had before it moved to another partition: it answers with `$fail['old home']`. */
-    public string $oldHome = 'https://p7-contacts.icloud.com:443/123456/carddavhome/';
-
-    /** @var array<string, int> by step: root, principal, home, old home, groups, cards */
+    /** @var array<string, int> by step: root, principal, home, groups, cards */
     public array $fail = [];
 
     /** @var array<int, string> the steps asked, in order */
@@ -36,116 +27,67 @@ class FakeICloud
 
     public static function card(string $uid, string $fullName, string $name, ?string $birthday = null, string $extra = ''): string
     {
-        $lines = [
+        return implode("\r\n", array_filter([
             'BEGIN:VCARD',
             'VERSION:3.0',
-            'PRODID:-//Apple Inc.//iOS 26.1//EN',
             "N:{$name}",
             "FN:{$fullName}",
             $birthday === null ? null : (str_contains($birthday, ':') ? "BDAY{$birthday}" : "BDAY;VALUE=date:{$birthday}"),
-            'TEL;type=CELL;type=VOICE;type=pref:+32 470 00 00 00',
-            $extra === '' ? null : $extra,
+            $extra,
             "UID:{$uid}",
             'END:VCARD',
-        ];
-
-        return implode("\r\n", array_filter($lines))."\r\n";
+        ]))."\r\n";
     }
 
     /** @param array<int, string> $members UIDs */
-    public static function group(string $name, array $members, string $uid = ''): string
+    public static function group(string $name, array $members): string
     {
-        $lines = [
+        return implode("\r\n", [
             'BEGIN:VCARD',
             'VERSION:3.0',
-            'PRODID:-//Apple Inc.//iOS 26.1//EN',
-            "N:{$name};;;;",
             "FN:{$name}",
             'X-ADDRESSBOOKSERVER-KIND:group',
             ...array_map(fn (string $member) => "X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:{$member}", $members),
-            'UID:'.($uid === '' ? 'group-'.md5($name) : $uid),
+            'UID:group-'.md5($name),
             'END:VCARD',
-        ];
-
-        return implode("\r\n", $lines)."\r\n";
+        ])."\r\n";
     }
 
     public function fake(): self
     {
-        Http::fake(fn (Request $request) => $this->answer($request));
+        Http::fake(function (Request $request) {
+            $step = match (true) {
+                $request->url() === 'https://contacts.icloud.com/' => 'root',
+                $request->url() === 'https://contacts.icloud.com/123456/principal/' => 'principal',
+                $request->url() === 'https://p42-contacts.icloud.com/123456/carddavhome/' => 'home',
+                str_contains($request->body(), 'X-ADDRESSBOOKSERVER-KIND') => 'groups',
+                default => 'cards',
+            };
+
+            $this->asked[] = $step;
+
+            return isset($this->fail[$step])
+                ? Http::response('', $this->fail[$step])
+                : Http::response($this->answer($step), 207, ['Content-Type' => 'text/xml; charset=utf-8']);
+        });
 
         return $this;
     }
 
-    public function addressBook(): string
+    protected function answer(string $step): string
     {
-        return "{$this->home}card/";
-    }
-
-    protected function answer(Request $request): mixed
-    {
-        $step = $this->step($request);
-
-        $this->asked[] = $step;
-
-        if (isset($this->fail[$step])) {
-            return Http::response('', $this->fail[$step]);
-        }
-
-        return Http::response($this->body($step), 207, ['Content-Type' => 'text/xml; charset=utf-8']);
-    }
-
-    protected function step(Request $request): string
-    {
-        $url = $request->url();
-
-        $withoutPort = fn (string $url) => str_replace(':443/', '/', $url);
-
-        return match (true) {
-            $request->method() === 'PROPFIND' && $url === 'https://contacts.icloud.com/' => 'root',
-            $request->method() === 'PROPFIND' && $url === "https://contacts.icloud.com{$this->principal}" => 'principal',
-            $request->method() === 'PROPFIND' && $url === $withoutPort($this->home) => 'home',
-            $request->method() === 'PROPFIND' && $url === $withoutPort($this->oldHome) => 'old home',
-            $request->method() === 'REPORT' && $url === $withoutPort($this->addressBook()) && str_contains($request->body(), 'X-ADDRESSBOOKSERVER-KIND') => 'groups',
-            $request->method() === 'REPORT' && $url === $withoutPort($this->addressBook()) && str_contains($request->body(), 'BDAY') => 'cards',
-            default => "unknown {$request->method()} {$url}",
+        $responses = match ($step) {
+            'root' => '<response><href>/</href><propstat><prop><current-user-principal><href>/123456/principal/</href></current-user-principal></prop><status>HTTP/1.1 200 OK</status></propstat></response>',
+            'principal' => '<response><href>/123456/principal/</href><propstat><prop><addressbook-home-set xmlns="urn:ietf:params:xml:ns:carddav"><href xmlns="DAV:">https://p42-contacts.icloud.com:443/123456/carddavhome/</href></addressbook-home-set></prop><status>HTTP/1.1 200 OK</status></propstat></response>',
+            'home' => '<response><href>/123456/carddavhome/</href><propstat><prop><resourcetype><collection/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>'
+                .'<response><href>/123456/carddavhome/card/</href><propstat><prop><resourcetype><collection/><addressbook xmlns="urn:ietf:params:xml:ns:carddav"/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>',
+            'groups', 'cards' => collect($step === 'groups' ? $this->groups : $this->cards)
+                ->map(fn (string $card, int $index) => "<response><href>/123456/carddavhome/card/{$index}.vcf</href><propstat><prop>"
+                    .'<address-data xmlns="urn:ietf:params:xml:ns:carddav">'.htmlspecialchars($card, ENT_XML1).'</address-data>'
+                    .'</prop><status>HTTP/1.1 200 OK</status></propstat></response>')
+                ->implode(''),
         };
-    }
 
-    protected function body(string $step): string
-    {
-        return match ($step) {
-            'root' => $this->multistatus([['/', "<current-user-principal><href>{$this->principal}</href></current-user-principal>", '']]),
-            'principal' => $this->multistatus([[$this->principal, "<addressbook-home-set xmlns=\"urn:ietf:params:xml:ns:carddav\"><href xmlns=\"DAV:\">{$this->home}</href></addressbook-home-set>", '']]),
-            'home' => $this->multistatus([
-                [parse_url($this->home, PHP_URL_PATH), '<resourcetype><collection/></resourcetype>', '<getctag xmlns="http://calendarserver.org/ns/"/>'],
-                [parse_url($this->addressBook(), PHP_URL_PATH), '<resourcetype><collection/><addressbook xmlns="urn:ietf:params:xml:ns:carddav"/></resourcetype>'."<getctag xmlns=\"http://calendarserver.org/ns/\">{$this->ctag}</getctag>", ''],
-            ]),
-            'groups' => $this->cardsAnswer($this->groups),
-            'cards' => $this->cardsAnswer($this->cards),
-            default => '',
-        };
-    }
-
-    /** @param array<int, string> $cards */
-    protected function cardsAnswer(array $cards): string
-    {
-        return $this->multistatus(array_map(fn (string $card, int $index) => [
-            parse_url($this->addressBook(), PHP_URL_PATH)."card-{$index}.vcf",
-            '<getetag>"etag-'.$index.'"</getetag><address-data xmlns="urn:ietf:params:xml:ns:carddav">'.htmlspecialchars($card, ENT_XML1).'</address-data>',
-            '',
-        ], $cards, array_keys($cards)));
-    }
-
-    /** @param array<int, array{string, string, string}> $responses href, found properties, missing properties */
-    protected function multistatus(array $responses): string
-    {
-        $body = collect($responses)->map(fn (array $response) => '<response>'
-            ."<href>{$response[0]}</href>"
-            ."<propstat><prop>{$response[1]}</prop><status>HTTP/1.1 200 OK</status></propstat>"
-            .($response[2] === '' ? '' : "<propstat><prop>{$response[2]}</prop><status>HTTP/1.1 404 Not Found</status></propstat>")
-            .'</response>')->implode('');
-
-        return '<?xml version="1.0" encoding="UTF-8"?>'."<multistatus xmlns=\"DAV:\">{$body}</multistatus>";
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><multistatus xmlns=\"DAV:\">{$responses}</multistatus>";
     }
 }
