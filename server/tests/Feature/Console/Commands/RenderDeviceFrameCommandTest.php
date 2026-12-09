@@ -4,7 +4,10 @@ use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\FakeChrome;
+
+uses(RefreshDatabase::class);
 
 beforeEach(function () {
     fakeFramesDisk();

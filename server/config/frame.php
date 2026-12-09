@@ -59,8 +59,38 @@ return [
 
     /*
      * Birthdays shown with the small cake: `name` and `date` (`1950-01-20`, or `01-20`).
+     * `family: true` marks someone who lives in the house: that day also gets the
+     * "Verjaardag in huis" date card.
      */
     'birthdays' => [],
+
+    /*
+     * The wedding day of the house for the "Trouwdag" date card (`2012-09-11`, or `09-11`).
+     */
+    'wedding_day' => null,
+
+    /*
+     * Changes to the date card rules of App\Frame\DateCards\DateCardRules.
+     *
+     * - `off`: cards that never show, by name (`halloween`).
+     * - `moved`: the races and carnival Sunday in a year where the real date differs from
+     *   the calculation: `card` and `date`.
+     * - `forced`: a card on a date whatever else applies: `card` and `date`.
+     * - `weather`: when a weather card applies. The rain amounts are a proposal.
+     */
+    'date_cards' => [
+        'off' => [],
+        'moved' => [],
+        'forced' => [],
+        'weather' => [
+            'frost_below_degrees' => 0,
+            'light_rain_mm' => 5,
+            'rain_mm' => 10,
+            'heavy_rain_mm' => 20,
+            'hot_above_degrees' => 25,
+            'autumn_wind_beaufort' => 6,
+        ],
+    ],
 
     'ink_theme' => [
         'options' => [

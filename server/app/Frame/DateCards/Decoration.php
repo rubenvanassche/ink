@@ -29,6 +29,7 @@ use App\Frame\DateCards\Drawings\SinterklaasDrawing;
 use App\Frame\DateCards\Drawings\SnowDrawing;
 use App\Frame\DateCards\Drawings\ValentineDrawing;
 use App\Frame\DateCards\Drawings\WeddingDayDrawing;
+use Carbon\CarbonImmutable;
 
 /* Every date card drawing by the name the scenarios use. */
 enum Decoration: string
@@ -114,6 +115,15 @@ enum Decoration: string
             self::FridayThe13th => new FridayThe13thDrawing,
             self::WeddingDay => new WeddingDayDrawing,
         };
+    }
+
+    /* Whether the drawing was made for the day number and the month of this date, so it keeps clear of their text. */
+    public function fits(CarbonImmutable $date): bool
+    {
+        $drawing = $this->drawing();
+
+        return in_array($date->day, $drawing->days(), true)
+            && in_array(array_keys(CardText::months())[$date->month - 1], $drawing->months(), true);
     }
 
     public function title(): string

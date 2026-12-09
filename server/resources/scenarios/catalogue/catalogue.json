@@ -86,7 +86,7 @@
             "decoration": "nieuwjaar"
           },
           "title": "Nieuwjaar",
-          "caption": "31 dec tot 2 jan"
+          "caption": "31 dec en 1 jan"
         },
         {
           "card": {
@@ -116,7 +116,7 @@
             "decoration": "carnaval"
           },
           "title": "Carnaval",
-          "caption": "krokusvakantie"
+          "caption": "carnavalszondag"
         },
         {
           "card": {
@@ -126,7 +126,7 @@
             "decoration": "pasen"
           },
           "title": "Pasen",
-          "caption": "goede vrijdag tot paasmaandag"
+          "caption": "paaszondag"
         },
         {
           "card": {
@@ -186,7 +186,7 @@
             "decoration": "halloween"
           },
           "title": "Halloween",
-          "caption": "25 tot 31 oktober"
+          "caption": "31 oktober"
         },
         {
           "card": {

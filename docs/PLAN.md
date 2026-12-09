@@ -81,18 +81,21 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 
 ## Milestone 5: date cards
 
-**Build**
+**Build** (done)
 
-* The rule engine with all rule types and priority numbers.
-* Every drawing from the catalogue, in the chosen ink theme.
-* One card per day, stored at the first render.
-* The year page.
-* Tests for precedence, including 28 March 2027.
+* The rule engine in `App\Frame\DateCards\DateCardRules`: one rule per card with a unique priority, every card one day except the Christmas steps and New Year (31 December and 1 January), the rule types of `docs/ARCHITECTURE.md` section 11, Easter and the solstices calculated, the clock change from the timezone.
+* Every drawing from the catalogue, in the chosen ink theme (done before this milestone; unchanged).
+* Personal dates in `config.yaml` (`family: true` on a birthday, `wedding_day`) and the date card changes (`date_cards.off`, `moved`, `forced`, `weather`), with checks that name the problem.
+* One card per day, stored at the first device render (`date_cards` table); the time travel page and the year page never store one.
+* Device frames and the time travel page show the real date card. The six design scenarios render as before.
+* The year page (`/preview/year`), with a weather for every day, one day with each weather, and the rule list.
+* Tests for precedence, including 28 March 2027, every day of 2026 to 2035 where cards meet, the Christmas steps, the Easter dates, the solstices, the overrides, a leap day and the stored card. A test checks every rule against the days and months its drawing was made for.
 
 **You see**
 
 * The year page for 2027 with a card on every day.
-* Weather cards through the scenarios. They use real weather after milestone 6.
+* Weather cards through the year page and the snow scenario.
+* After review: Halloween, Easter and carnival became single days (31 October, Easter Sunday, carnival Sunday), New Year 31 December and 1 January, and Halloween beats the clock change. They use real weather after milestone 6.
 
 ## Milestone 6: weather and widgets
 
@@ -127,8 +130,12 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 
 ## Milestone 8: photos
 
+The photos come from an iCloud shared album with a public link (`docs/ARCHITECTURE.md` section 9). The server keeps a local copy in `photos/` on the data disk; Ruben does not manage that folder by hand.
+
 **Build**
 
+* First, a test of the web service behind the album's public link against Ruben's real album: listing the photos, downloading them at full size (HEIC included), and seeing a photo added and a photo removed. The service is not official, so this decides whether the plan holds before anything else is built.
+* The album link in `config.yaml`, and a daily sync that downloads new photos into `photos/` and deletes photos that left the album, with their face data. A failed sync keeps the local copy and shows the error on the preview index.
 * A test of MediaPipe in the Chrome container. If it fails, a small Python container.
 * The folder scan, HEIC support and stored face positions.
 * The crop rule, the portrait rule and the list of skipped photos.
@@ -137,6 +144,7 @@ Milestones 1 to 8 need no hardware. Milestones 9 to 12 need the board. When the 
 **You see**
 
 * A photo page with every photo, its faces and its crop.
+* A photo added to the album shows up on the frame after the next sync, and a removed photo is gone.
 * Your own photos on the hourly frames.
 
 ## Milestone 9: first days with the board
@@ -207,7 +215,6 @@ The first firmware on the board is the open source Tesserae firmware, not ours (
 ## Later, not planned
 
 * The "Vanavond" widget, when the menu app exists.
-* Photos from an iCloud shared album.
 * A rule that skips photos with small faces.
 * A setup page on the device for Wi-Fi.
 * Buienradar or KMI as a second forecast source.

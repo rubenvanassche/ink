@@ -145,3 +145,10 @@ function dropCount(PixelCanvas $canvas): int
 
     return $count;
 }
+
+it('knows the dates its drawing was made for', function () {
+    expect(Decoration::Sinterklaas->fits(brussels('2027-12-06')))->toBeTrue()
+        ->and(Decoration::Sinterklaas->fits(brussels('2027-12-07')))->toBeFalse()
+        ->and(Decoration::TourOfFlanders->fits(brussels('2024-03-31')))->toBeFalse()
+        ->and(Decoration::Birthday->fits(brussels('2028-02-29')))->toBeTrue();
+});

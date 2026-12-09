@@ -2,8 +2,11 @@
 
 use App\Device\Actions\RenderDeviceFrameAction;
 use App\Frame\Rendering\Chrome;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeChrome;
+
+uses(RefreshDatabase::class);
 
 beforeEach(function () {
     fakeFramesDisk();

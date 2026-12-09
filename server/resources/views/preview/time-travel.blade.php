@@ -3,7 +3,8 @@
     <p class="muted">
         The frame for {{ $moment->format('l j F Y, H:00') }} ({{ $moment->timezone->getName() }}).
         The calendar comes from the stored events, the public holidays and the birthdays of config.yaml.
-        The date card is a plain card. The photo and the widgets are still fake.
+        The date card is the card a device frame stored for that day, or else the card the rules give (without weather until milestone 6); this page never stores one.
+        The photo and the widgets are still fake.
     </p>
 
     <form class="inline" method="get" action="{{ route('preview.timeTravel.show') }}" style="margin-bottom: 16px;">

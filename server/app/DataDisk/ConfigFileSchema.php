@@ -4,10 +4,14 @@ namespace App\DataDisk;
 
 use App\DataDisk\Rules\BirthdayDate;
 use App\DataDisk\Rules\CalendarEntities;
+use App\DataDisk\Rules\DateCardNames;
+use App\DataDisk\Rules\FittingDateCards;
 use App\DataDisk\Rules\KnownCalendar;
+use App\DataDisk\Rules\KnownDateCard;
 use App\DataDisk\Rules\RegularExpression;
 use App\DataDisk\Rules\UniqueCalendarEntities;
 use App\Frame\Data\Enums\CalendarColor;
+use App\Frame\DateCards\Decoration;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -21,7 +25,7 @@ class ConfigFileSchema
      * resources/config.example.yaml.
      *
      * A key with `items` is a list. Its value may be empty, and each item is a group with the
-     * keys and rules of `items`.
+     * keys and rules of `items`. A key with the rule `nullable` may be left empty (`null`).
      *
      * @return array<string, array{config: string, rules: array<int, string|ValidationRule>, items?: array<string, array<int, string|ValidationRule>>}>
      */
@@ -50,7 +54,24 @@ class ConfigFileSchema
             'birthdays' => ['config' => 'frame.birthdays', 'rules' => ['array', 'list'], 'items' => [
                 'name' => ['bail', 'required', 'string', 'max:40'],
                 'date' => ['bail', 'required', new BirthdayDate],
+                'family' => ['bail', 'boolean:strict'],
             ]],
+            'wedding_day' => ['config' => 'frame.wedding_day', 'rules' => ['nullable', new BirthdayDate]],
+            'date_cards.off' => ['config' => 'frame.date_cards.off', 'rules' => ['array', 'list', new DateCardNames]],
+            'date_cards.moved' => ['config' => 'frame.date_cards.moved', 'rules' => ['array', 'list', new FittingDateCards(moved: true)], 'items' => [
+                'card' => ['bail', 'required', new KnownDateCard([Decoration::TourOfFlanders, Decoration::ParisRoubaix, Decoration::Carnival])],
+                'date' => ['bail', 'required', 'string', 'date_format:Y-m-d'],
+            ]],
+            'date_cards.forced' => ['config' => 'frame.date_cards.forced', 'rules' => ['array', 'list', new FittingDateCards(moved: false)], 'items' => [
+                'card' => ['bail', 'required', new KnownDateCard],
+                'date' => ['bail', 'required', 'string', 'date_format:Y-m-d'],
+            ]],
+            'date_cards.weather.frost_below_degrees' => ['config' => 'frame.date_cards.weather.frost_below_degrees', 'rules' => ['numeric:strict', 'between:-30,10']],
+            'date_cards.weather.light_rain_mm' => ['config' => 'frame.date_cards.weather.light_rain_mm', 'rules' => ['numeric:strict', 'between:0.1,200']],
+            'date_cards.weather.rain_mm' => ['config' => 'frame.date_cards.weather.rain_mm', 'rules' => ['numeric:strict', 'between:0.1,200', 'gt:date_cards.weather.light_rain_mm']],
+            'date_cards.weather.heavy_rain_mm' => ['config' => 'frame.date_cards.weather.heavy_rain_mm', 'rules' => ['numeric:strict', 'between:0.1,200', 'gt:date_cards.weather.rain_mm']],
+            'date_cards.weather.hot_above_degrees' => ['config' => 'frame.date_cards.weather.hot_above_degrees', 'rules' => ['numeric:strict', 'between:15,45']],
+            'date_cards.weather.autumn_wind_beaufort' => ['config' => 'frame.date_cards.weather.autumn_wind_beaufort', 'rules' => ['integer:strict', 'between:1,12']],
         ];
     }
 
@@ -61,6 +82,9 @@ class ConfigFileSchema
             'required' => ':attribute needs a value.',
             'string' => ':attribute must be text.',
             'integer' => ':attribute must be a whole number, not ":input".',
+            'numeric' => ':attribute must be a number, not ":input".',
+            'boolean' => ':attribute must be true or false, not ":input".',
+            'date_format' => ':attribute must be a date such as 2027-04-04, not ":input".',
             'between' => ':attribute must be between :min and :max, not :input.',
             'timezone' => ':attribute must be a timezone such as Europe/Brussels, not ":input".',
             'array' => ':attribute must be a list.',
@@ -77,6 +101,8 @@ class ConfigFileSchema
             'event_rules.*.name.prohibits' => 'Item :position of event_rules can only do one thing: hide, name or icon.',
             'schedule.last_hour.gt' => 'schedule.last_hour must be later than schedule.first_hour.',
             'battery.plausible_min_mv.lt' => 'battery.plausible_min_mv must be lower than battery.cutoff_mv.',
+            'date_cards.weather.rain_mm.gt' => 'date_cards.weather.rain_mm must be more than date_cards.weather.light_rain_mm.',
+            'date_cards.weather.heavy_rain_mm.gt' => 'date_cards.weather.heavy_rain_mm must be more than date_cards.weather.rain_mm.',
         ];
     }
 

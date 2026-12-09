@@ -5,6 +5,7 @@ use App\Frame\Data\FrameData;
 use App\Frame\Rendering\RenderedFrame;
 use App\Models\Calendar;
 use App\Models\CalendarEvent;
+use App\Models\DateCard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -124,4 +125,13 @@ it('says when the calendars were never refreshed or are missing', function () {
 
 it('is in the preview navigation', function () {
     $this->get(route('preview.index'))->assertSee(route('preview.timeTravel.show'), false);
+});
+
+it('shows the date card of that day without storing it', function () {
+    storeRefreshedCalendar();
+
+    $this->get(route('preview.timeTravel.show', ['date' => '2027-03-28', 'hour' => 10]))->assertOk();
+
+    expect($this->renders[0]['snapshot']->dateCard->decoration)->toBe('pasen')
+        ->and(DateCard::query()->count())->toBe(0);
 });

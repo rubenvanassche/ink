@@ -106,3 +106,10 @@ it('shows every place a calendar colour appears in the purple sample', function 
 it('throws a not found exception for an unknown scenario', function () {
     app(ScenarioRepository::class)->find('does-not-exist');
 })->throws(NotFoundHttpException::class);
+
+it('reads the forecast a scenario stands for', function () {
+    $repository = app(ScenarioRepository::class);
+
+    expect($repository->weather('2027-01-14_0700_sneeuw')->snowfallCm)->toBeGreaterThan(0)
+        ->and($repository->weather('2027-02-07_1000_gewone-dag'))->toBeNull();
+});

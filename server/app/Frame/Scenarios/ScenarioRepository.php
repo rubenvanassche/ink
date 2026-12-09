@@ -3,6 +3,7 @@
 namespace App\Frame\Scenarios;
 
 use App\Frame\Data\CatalogueData;
+use App\Frame\Data\DayWeatherData;
 use App\Frame\Data\FrameData;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -45,6 +46,21 @@ class ScenarioRepository
         }
 
         throw new NotFoundHttpException("Scenario `{$slug}` does not exist.");
+    }
+
+    /*
+     * The forecast a scenario stands for, for the date card rules. Only scenarios with a
+     * weather card need one; the frame itself does not read it.
+     */
+    public function weather(string $slug): ?DayWeatherData
+    {
+        if (! in_array($slug, $this->slugs(), true)) {
+            throw new NotFoundHttpException("Scenario `{$slug}` does not exist.");
+        }
+
+        $weather = $this->read(resource_path("scenarios/{$slug}.json"))['weather'] ?? null;
+
+        return $weather === null ? null : DayWeatherData::from($weather);
     }
 
     public function catalogue(): CatalogueData

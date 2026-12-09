@@ -7,14 +7,17 @@ use App\Device\Actions\ChooseFakeFrameContentAction;
 use App\Frame\Data\DateCardData;
 use App\Frame\Data\FrameData;
 use App\Frame\Scenarios\ScenarioRepository;
+use App\Models\DateCard;
 use Carbon\CarbonImmutable;
 
 /*
  * Everything a device frame or the time travel page shows for one moment. This is the one
  * place that mixes real and fake data:
  *
- * - real: the six weeks of the calendar, the footer legend, the footer moment and a plain
- *   date card for the day (the date card rules come in milestone 5);
+ * - real: the six weeks of the calendar, the footer legend, the footer moment and the date
+ *   card of the day. A device frame keeps the card of its day (KeepDateCardAction); the time
+ *   travel page shows the stored card of a day when there is one, and otherwise what the rules
+ *   give, without storing it. There is no weather yet, so no weather card (milestone 6);
  * - fake: the photo and the widgets, from ChooseFakeFrameContentAction, until milestone 6
  *   (weather and widgets) and milestone 8 (photos).
  */
@@ -24,9 +27,11 @@ class GatherFrameDataAction
         protected ChooseFakeFrameContentAction $chooseFakeContent,
         protected ScenarioRepository $scenarios,
         protected BuildCalendarAction $buildCalendar,
+        protected KeepDateCardAction $keepDateCard,
+        protected ChooseDateCardAction $chooseDateCard,
     ) {}
 
-    public function execute(CarbonImmutable $moment, bool $buttonPress = false): FrameData
+    public function execute(CarbonImmutable $moment, bool $buttonPress = false, bool $keepDateCard = false): FrameData
     {
         $local = $moment->setTimezone(config('frame.schedule.timezone'));
 
@@ -40,20 +45,15 @@ class GatherFrameDataAction
             photo: $fake->photo,
             photoAlt: '',
             updatedAt: $local,
-            dateCard: $this->plainDateCard($local),
+            dateCard: $keepDateCard ? $this->keepDateCard->execute($local) : $this->dateCard($local),
             widgets: $fakeWidgets,
             days: $calendar->days,
             legend: $calendar->legend,
         );
     }
 
-    protected function plainDateCard(CarbonImmutable $day): DateCardData
+    protected function dateCard(CarbonImmutable $day): DateCardData
     {
-        return new DateCardData(
-            weekday: ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'][$day->dayOfWeekIso - 1],
-            day: (string) $day->day,
-            month: ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'][$day->month - 1],
-            decoration: null,
-        );
+        return DateCard::forDay($day)?->card() ?? $this->chooseDateCard->execute($day)->card();
     }
 }

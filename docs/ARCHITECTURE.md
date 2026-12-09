@@ -139,7 +139,7 @@ Both protocols write to the same device log, with a `protocol` and an `endpoint`
 * `power` wakes are served like timer wakes.
 * A request whose `X-Battery-Mv` is below the battery cutoff (and at or above the plausible minimum, section 14) gets `X-Sleep-Seconds: 86400`, the longest sleep the firmware accepts, on every answer (`200`, `304` and `503`) and whatever the wake reason. Below the cutoff the device still connects on every wake without painting, so this keeps a nearly empty battery from spending its charge on hourly Wi-Fi connects. The server decides from the voltage of the request itself, so the first wake below the cutoff already sleeps 24 hours and the first wake after charging follows the schedule again. A missing or malformed voltage means the normal schedule. The rest of the answer stays the same.
 
-`App\Frame\Actions\GatherFrameDataAction` is the one place that mixes real and fake data. Since milestone 4 the calendar, the legend, the footer and a plain date card are real. Until milestones 6 and 8, `App\Device\Actions\ChooseFakeFrameContentAction` decides the photo and the widgets: every hour moves one step through the six scenarios (whose widgets it borrows) and the sample photos, so consecutive frames differ and the ETag changes. A button press keeps the scenario of its hour and picks another photo. The footer always shows the moment of the slot or of the button press.
+`App\Frame\Actions\GatherFrameDataAction` is the one place that mixes real and fake data. Since milestone 4 the calendar, the legend and the footer are real, since milestone 5 the date card (section 11). Until milestones 6 and 8, `App\Device\Actions\ChooseFakeFrameContentAction` decides the photo and the widgets: every hour moves one step through the six scenarios (whose widgets it borrows) and the sample photos, so consecutive frames differ and the ETag changes. A button press keeps the scenario of its hour and picks another photo. The footer always shows the moment of the slot or of the button press.
 
 ## 6. Rendering pipeline
 
@@ -218,7 +218,7 @@ Dark red, dark blue and dark green of the calendars map directly to the red, blu
 | Sun, moon, daylight | Calculated on the server | Calculated | Not applicable |
 | Groceries (Bring!) | Home Assistant | Before each render | Widget disappears |
 | Garbage collection | Home Assistant | Daily | Widget disappears |
-| Photos | `photos/` on the data disk | Scanned daily | Keep the known list |
+| Photos | An iCloud shared album, through its public link, mirrored to `photos/` on the data disk **(unverified)** | Daily | Keep the local copy and the known list |
 
 * The server reads Home Assistant through its REST API with a long lived access token. `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_TOKEN` are environment variables, read in `config/services.php`; they are never in `config.yaml`. `App\HomeAssistant\HomeAssistantClient` holds the connection (timeouts, one try per request, clear errors for an address that cannot be reached, a refused token and an unknown entity), so groceries, garbage and notifications reuse it in milestone 7. `App\HomeAssistant\HomeAssistantCalendars` holds every assumption about the calendar endpoints: `GET /api/calendars` lists the entities, `GET /api/calendars/<entity>?start=&end=` gives the events that overlap a range, repeating events already expanded, with `start` and `end` as `dateTime` or as `date` (the end date of an all day event is the day after its last day). Checked against Home Assistant 2026.12.1: timed events come with the offset of the Home Assistant time zone; every key is present and null when unknown; an occurrence of a repeating event shares the `uid` of its series and has a `recurrence_id` (`rrule` stays null); integrations other than CalDAV may send no `uid` and events that end when they start; an unknown entity gives HTTP 400 with an empty body; a range of 27 weeks is answered in full, in up to about 6 seconds for a busy calendar, so a request may take 30 seconds (`HOME_ASSISTANT_TIMEOUT`).
 * `php artisan list-home-assistant-calendars` lists the calendar entities with their names, to copy into `config.yaml`.
@@ -262,10 +262,10 @@ The rules apply in order and the first match wins. A pattern matches anywhere in
 
 One mounted folder holds everything that must survive a new image. One environment variable, `FAMILIEFRAME_DATA_PATH`, points to it (`/data` in the container). Without it, local development and the tests use `server/storage/app/data`, so nothing needs setting up. The application derives every path from that one variable: `config/database.php` the SQLite file, `config/filesystems.php` the `frames` disk, `App\DataDisk\DataDisk` the other paths. `DB_DATABASE` still overrides the database file; only the tests use it, for their in memory database.
 
-* `config.yaml`: timezone, schedule, location, calendars and colours, event rules, birthdays, personal dates, date card overrides, widget thresholds, battery thresholds, storage time.
+* `config.yaml`: timezone, schedule, location, calendars and colours, event rules, birthdays (with the family flag), the wedding day, date card overrides and weather thresholds, widget thresholds, battery thresholds, storage time, and from milestone 8 the link of the shared photo album.
 * `config.last-valid.yaml`: a copy of the last `config.yaml` that passed the checks, written by the server.
-* `database.sqlite`: events, source caches, the device log, photo data, and the cache with the frame locks (shared by the web server and the scheduler).
-* `photos/`: the photo collection. Until milestone 8 the sample photos in `server/resources/scenarios/photos/` stay the source of the fake frames, so the folder only has to exist.
+* `database.sqlite`: events, source caches, the device log, the date card of every day (section 11), photo data, and the cache with the frame locks (shared by the web server and the scheduler).
+* `photos/`: the local copy of the iCloud shared album (section 9), kept in sync by the server. Nobody manages this folder by hand. Until milestone 8 the sample photos in `server/resources/scenarios/photos/` stay the source of the fake frames, so the folder only has to exist.
 * `frames/`: rendered frames, previews and snapshots, and the cache of dithered photos (`photo-cache/`).
 
 `php artisan prepare-data-disk` creates what is missing: the folders, the SQLite file, the tables (it runs the migrations) and `config.yaml` (a copy of `server/resources/config.example.yaml`). It changes nothing that exists, prints every step and runs at every start of the container. `deploy/config.example.yaml` is the documented copy of the example; a test keeps both files equal.
@@ -275,9 +275,10 @@ Passwords and tokens are not in `config.yaml`. They go in the environment of the
 ### Loading and checking `config.yaml`
 
 * PHP starts fresh for every request and every command. A global middleware and a listener on the start of every command read the file each time, so an edit on the NAS applies to the next request and to the next run of the scheduler, without a restart. The file is small, so reading it costs about a millisecond.
-* Milestone 3 knows `timezone`, `schedule.first_hour`, `schedule.last_hour`, `schedule.interval_minutes`, `battery.cutoff_mv`, `battery.plausible_min_mv` and `storage.keep_weeks`. Milestone 4 adds three lists: `calendars` (each with `entity` (one id or a list), `label` and `colour`), `event_rules` (`match` plus one of `hide`, `name` or `icon`, and optionally `calendar`) and `birthdays` (`name` and `date`). Every key is optional: a key that is left out keeps its built in default from `config/frame.php` (an empty list for the lists).
+* Milestone 3 knows `timezone`, `schedule.first_hour`, `schedule.last_hour`, `schedule.interval_minutes`, `battery.cutoff_mv`, `battery.plausible_min_mv` and `storage.keep_weeks`. Milestone 4 adds three lists: `calendars` (each with `entity` (one id or a list), `label` and `colour`), `event_rules` (`match` plus one of `hide`, `name` or `icon`, and optionally `calendar`) and `birthdays` (`name` and `date`). Milestone 5 adds `family` to a birthday (true for someone who lives in the house), `wedding_day` (a date, or empty) and the group `date_cards`: `off` (a list of card names), `moved` (`card` and `date`, for the races and carnival Sunday), `forced` (`card` and `date`) and `weather` (`frost_below_degrees`, `light_rain_mm`, `rain_mm`, `heavy_rain_mm`, `hot_above_degrees`, `autumn_wind_beaufort`). Every key is optional: a key that is left out keeps its built in default from `config/frame.php` (an empty list for the lists).
 * `App\DataDisk\ConfigFileSchema` lists every key with the configuration value it fills and its rules (Laravel validation rules). A new key needs a line there, a default in `config/frame.php` and a line in the example.
 * A list item is checked key by key, and a message names its position ("colour of item 2 in calendars"). A calendar needs an entity id that starts with `calendar.`, appears once and has an ink the frame can draw: `black`, `blue`, `red`, `green` or `yellow` (the design's purple, drawn yellow with a black edge). An unknown key inside an item is an error with a suggestion, like at the top level. An unquoted date in YAML is read as the text in the file.
+* Date cards: a card name must be one of the 38 cards (with a suggestion for a typo), only the two races and carnival can be moved, a moved or forced date must fit the days and months the drawing of its card was made for, a card is moved once per year, one card is forced per date, and the rain amounts rise from light to heavy.
 * The checks: whole numbers must be whole numbers (`"7"` in quotes is text), hours between 0 and 23, `last_hour` later than `first_hour`, an interval between 5 and 1440 minutes, a real timezone, the plausible minimum lower than the cutoff, between 1 and 52 weeks of storage. A key the schema does not know is an error, with the known keys of its group and the nearest match ("Did you mean first_hour?"), so a typo is never ignored. A file that is not YAML gives the parser error with its line. All errors are shown together.
 * A valid file becomes the active configuration and is copied to `config.last-valid.yaml` when it differs from the copy.
 * When the file has an error or is missing, the server uses `config.last-valid.yaml` and every preview page shows a red banner with the errors and the time of that version. When there never was a valid version (or the copy no longer passes the checks after an update), the built in defaults apply and the banner says so.
@@ -300,14 +301,17 @@ The preview index shows the state of the deployment: the version (`FAMILIEFRAME_
 
 ## 9. Photos
 
-* Ruben copies photos into `photos/`. The photos show people, not landscapes.
+* The photos come from an iCloud shared album. The album has a public link (a "public website" in the Photos app). `config.yaml` holds that link; it is not a secret in the sense of a password, but see the risks below.
+* **Sync.** Once a day the server reads the album through the web service behind the public link and keeps a local copy in `photos/` on the data disk in sync: new photos are downloaded, photos removed from the album are deleted from the folder, together with their stored face positions. Nobody copies photos into `photos/` by hand, and a file put there by hand is deleted at the next sync. When the album cannot be read, the local copy stays as it is and the preview index shows the error, like a failed calendar refresh.
+* **Risks.** The web service of a shared album is not an official Apple API **(unverified)**. Apple can change it at any time, and the sync then stops until the code follows; the frame keeps showing the local copy meanwhile. Milestone 8 starts with a test of that service against the real album. The public link gives anyone who has it every photo in the album, without a login. It should only live in `config.yaml` on the NAS and in no repository, and the album should hold only photos the family is fine with in that sense.
+* The photos show people, not landscapes.
 * **Face detection** runs once per photo and stores the face positions in SQLite. Nothing leaves the NAS. The first choice is the MediaPipe face detector inside the Chrome container **(unverified)**. The fallback is a small Python container with the same library.
 * **Crop.** The photo area is about 1200 by 690 pixels and the band covers its bottom 106 pixels. The crop is the window that contains all faces and keeps them above the band. Without faces, the crop is centred and shifted slightly up.
 * **Portrait photos** are used when all faces fit in the window and skipped otherwise. The preview page lists skipped photos with the reason.
 * **Choice.** Random, and every photo is shown once before any photo repeats.
-* The preview page has a "never show this photo" button.
+* The preview page has a "never show this photo" button. It hides the photo on the frame; it does not remove it from the album.
 * The image supports HEIC.
-* Not built now: a rule that skips photos with small faces, a link to an iCloud shared album, a choice by season or year.
+* Not built now: a rule that skips photos with small faces, a choice by season or year.
 
 Faces are the hardest subject for six inks, because skin tones are mixed from red, yellow, white and black dots. Milestone 1 therefore tests with freely licensed photos of people from the internet.
 
@@ -357,26 +361,65 @@ No calendar based widgets exist, with birthdays as the only exception. This rule
 
 ## 11. Date cards
 
-* The server picks **one card per day** at the first render of the day and keeps it. Weather cards use the forecast of that morning for the whole day.
-* **Rule types:** fixed date, date range, "nth weekday of the month", days relative to Easter, a list of dates per year, a family birthday, a weather condition. Easter and the clock change are calculated.
-* **Precedence.** Every card has a priority number. The default numbers follow one rule: a family birthday wins, then one day cards, then periods, then weather, then the plain card. One exception: a holiday beats "Uur verzetten". Easter and the clock change both fall on 28 March 2027, and Easter wins.
-* **Personal dates** (wedding day, family birthdays) live in `config.yaml`. A birthday has a family flag. Only family members get the birthday date card.
+* The server picks **one card per day** at the first device render of the day and keeps it (table `date_cards`, `App\Frame\Actions\KeepDateCardAction`). Every later render of that day, a button press included, shows the stored card, so the card does not change during the day when the forecast or `config.yaml` changes. Weather cards use the forecast of that first render for the whole day. A change to `config.yaml` shows on the device from the next day on.
+* The time travel page shows the stored card of a day when a device frame stored one, and otherwise what the rules give. The year page always shows what the rules give. Neither ever stores a card. Stored cards are a few bytes per day and are not pruned.
+* **Rule types** (`App\Frame\DateCards\Rules`): a fixed date, a date range (also over New Year), days relative to Easter, the nth weekday of a month, the first weekday on or after a date, a weekday on a day of the month (Friday the 13th), days after another rule, the day the clock moves (from the timezone), the day of a solstice (calculated, Meeus chapter 27), a personal date from `config.yaml`, a date moved per year in `config.yaml`, a forced date and a weather condition. Easter is calculated with the anonymous Gregorian algorithm, so no PHP extension is needed.
+* **One place.** `App\Frame\DateCards\DateCardRules` lists every card with its rule and its priority. `ChooseDateCardAction` takes the rules that apply on a local day; the highest priority wins, no rule means the ordinary card. Every priority is unique, so a tie cannot happen. Tests check that every card has exactly one rule, that the priorities follow the order below, and that every rule only falls on day numbers and months its drawing was made for (every day of 2024 to 2040, with and without each weather).
+* **One day per card.** Every card covers one day, except the Christmas steps (7 to 30 December, the only cards that last several days). The one exception the owner made: New Year shows on 31 December and on 1 January. Halloween is 31 October, Easter is Easter Sunday and carnival is carnival Sunday.
+* **Precedence.** The default numbers follow one rule: a family birthday wins, then the wedding day, then one day cards, then the Christmas steps, then weather, then the plain card. Among the one day cards a race beats Easter Sunday, and Easter Sunday and Halloween beat "Uur verzetten": Easter and the clock change both fall on 28 March 2027 and Easter wins, Halloween and the clock change both fall on 31 October 2027 and Halloween wins.
+* **Personal dates** live in `config.yaml`: `family: true` on a birthday marks someone who lives in the house (only they get the birthday card, everyone in the list gets the cake in the calendar), and `wedding_day` gives the Trouwdag card. A date on 29 February falls on 28 February in other years, as in the calendar.
+* **Overrides** in `config.yaml` (`date_cards`, section 8): `off` switches cards off, `moved` gives the real date of a race or of carnival Sunday in one year, `forced` shows a card on a date whatever else applies (priority 1000). A moved or forced date must fit the drawing of its card, because the drawing keeps clear only of the text of its own days and months; the check names the days the drawing allows.
 
-Changes to the rules in the brief:
+| Card | Name | When | Priority |
+|---|---|---|---|
+| Forced card | any | `date_cards.forced` in `config.yaml` | 1000 |
+| Verjaardag in huis | `verjaardag-in-huis` | a birthday with `family: true` | 100 |
+| Trouwdag | `trouwdag` | `wedding_day` | 95 |
+| Kerstavond | `kerstavond` | 24 December | 91 |
+| Sinterklaas | `sinterklaas` | 6 December | 90 |
+| Nieuwjaar | `nieuwjaar` | 31 December and 1 January | 89 |
+| Driekoningen | `driekoningen` | 6 January | 88 |
+| Valentijn | `valentijn` | 14 February | 87 |
+| 1 mei | `1-mei` | 1 May | 86 |
+| 21 juli | `21-juli` | 21 July | 85 |
+| Wapenstilstand | `wapenstilstand` | 11 November | 84 |
+| Moederdag | `moederdag` | the second Sunday of May, and 15 August | 83 |
+| Vaderdag | `vaderdag` | the second Sunday of June | 82 |
+| Eerste schooldag | `eerste-schooldag` | the first weekday on or after 1 September | 81 |
+| Ronde van Vlaanderen | `ronde-van-vlaanderen` | the first Sunday of April, movable per year | 80 |
+| Parijs-Roubaix | `parijs-roubaix` | one week after the Ronde (also after a moved Ronde), movable per year | 79 |
+| Pasen | `pasen` | Easter Sunday | 78 |
+| Carnaval | `carnaval` | carnival Sunday, the Sunday before Ash Wednesday (49 days before Easter), movable per year | 77 |
+| Halloween | `halloween` | 31 October | 76 |
+| Kortste dag | `kortste-dag` | the local day of the December solstice (21 or 22 December) | 75 |
+| Langste dag | `langste-dag` | the local day of the June solstice (20 or 21 June) | 74 |
+| Pi-dag | `pi-dag` | 14 March | 73 |
+| 1 april | `1-april` | 1 April | 72 |
+| 4 mei | `4-mei` | 4 May | 71 |
+| Vrijdag de 13e | `vrijdag-de-13e` | every Friday the 13th | 70 |
+| Uur verzetten | `uur-verzetten` | the day the clock moves in the timezone of the schedule | 69 |
+| Kerst stap 7 | `kerst-stap-7` | 25 to 30 December | 47 |
+| Kerst stap 6 | `kerst-stap-6` | 22 and 23 December | 46 |
+| Kerst stap 5 | `kerst-stap-5` | 19 to 21 December | 45 |
+| Kerst stap 4 | `kerst-stap-4` | 16 to 18 December | 44 |
+| Kerst stap 3 | `kerst-stap-3` | 13 to 15 December | 43 |
+| Kerst stap 2 | `kerst-stap-2` | 10 to 12 December | 42 |
+| Kerst stap 1 | `kerst-stap-1` | 7 to 9 December | 41 |
+| Sneeuw of vorst | `sneeuw-of-vorst` | snow forecast, or a maximum below 0 degrees, November to March | 26 |
+| Zware regen | `regendag-zwaar` | from 20 mm of rain in the day | 25 |
+| Regendag | `regendag` | from 10 to 20 mm | 24 |
+| Lichte regen | `regendag-licht` | from 5 to 10 mm | 23 |
+| Herfstwind | `herfstwind` | wind from 6 Beaufort, September to November | 22 |
+| Warme dag | `warme-dag` | a maximum above 25 degrees, May to September | 21 |
+| Gewone dag | `gewone-dag` | every other day | 0 |
 
-| Card | Rule |
-|---|---|
-| Sinterklaas | 6 December only |
-| Christmas steps | Start on 7 December, as in the brief |
-| Ronde van Vlaanderen | First Sunday of April, override per year in `config.yaml` |
-| Parijs Roubaix | One week after the Ronde, override per year in `config.yaml` |
-| Moederdag | The second Sunday of May and 15 August |
-| Eerste schooldag | The first weekday on or after 1 September |
-| Carnaval | Calculated from Easter, override in `config.yaml` |
+The weather cards only apply in the months their drawings were made for. In the years 2026 to 2035 the calendar cards meet on 21 days. The Ronde van Vlaanderen falls on Easter Sunday in 2026 and 2029 and wins, as Parijs-Roubaix does on Easter Sunday 2031 and 2034. On 1 April 2029 and 2035 the Ronde also beats "1 april". Easter beats Uur verzetten in 2027, 2032 and 2035, Halloween beats it in 2027 and 2032, and the shortest day beats the Christmas tree every year.
 
-Weather thresholds live in `config.yaml`. Start values: snow or frost when snow is forecast or the maximum stays under 0 degrees, rain from 5 mm in the day (three levels, below), warm above 25 degrees, autumn wind from 6 Beaufort between September and November.
+The drawings still declare the wider dates they were made for (Halloween 25 to 31 October, New Year 31 December to 2 January, Easter and carnival any day of their months). A wider declaration is always safe, and the drawings were not touched.
 
-Rain has three cards, chosen by the amount forecast for the day (start values): `regendag-licht` from 5 to 10 mm, `regendag` from 10 to 20 mm, `regendag-zwaar` from 20 mm. They are black cards with rain only: the same four drops in a loose zigzag down the right column, with air between them. The level shows in the size of the drops, not in their number. Light rain has small white drops (14 pixels high), rain bigger white drops (24 pixels), heavy rain the biggest drops (36 pixels) in solid blue with a white edge and a small white shine, so the blue reads on black. A small blue drop would disappear on black, so the two lighter levels stay white.
+Weather arrives in milestone 6. Until then a device frame has no forecast, so it never gets a weather card; the scenarios, the year page and the tests supply a forecast (`DayWeatherData`: maximum temperature, rain in mm, snow in cm, wind in Beaufort). The thresholds live in `config.yaml` (`date_cards.weather`) with the start values above. The rain amounts are a proposal until real forecasts have been seen.
+
+Rain has three cards, chosen by the amount forecast for the day: `regendag-licht`, `regendag` and `regendag-zwaar`. They are black cards with rain only: the same four drops in a loose zigzag down the right column, with air between them. The level shows in the size of the drops, not in their number. Light rain has small white drops (14 pixels high), rain bigger white drops (24 pixels), heavy rain the biggest drops (36 pixels) in solid blue with a white edge and a small white shine, so the blue reads on black. A small blue drop would disappear on black, so the two lighter levels stay white.
 
 ### Layout and drawings
 
@@ -385,14 +428,14 @@ Rain has three cards, chosen by the amount forecast for the day (start values): 
 * **Special day.** The same black card (red for 1 mei and Valentijn, the flag for 21 juli) with the text on the left at the same sizes (month 24 pixels) and one drawing on the right. The drawing never comes closer than 6 pixels to the text, nor to a card edge unless it runs off that edge on purpose (snow on the ground, a hill, the flag, the brim of the 1 mei helmet). Each drawing names the days and months it can fall on, and keeps clear of the widest weekday, day number and month among them (`App\Frame\DateCards\CardText` holds the measured text boxes). A wide number such as 28 leaves a narrow, tall space; 1 mei leaves almost the whole card.
 * **Christmas** grows one tree on the right: a small tree from 7 December, a larger one, full size, the first baubles, all baubles, the star, then lights and presents on kerstavond and snow from 25 to 30 December. The tree is light green (a mix of yellow and green) with solid green shadows under the tiers and white snow on the branch tips, because solid green hardly shows on black.
 * **How drawings are made.** Each drawing is a PHP class in `App\Frame\DateCards\Drawings` that paints a canvas of 196 by 196 pixels with circles, polygons, lines and hand placed pixels. A pixel belongs to a shape when its centre lies inside it, so every pixel is decided in PHP and nothing is left to anti aliasing. Paints are the six inks or mixes from `inks.mixes`. The ink theme gets the six inks pixel by pixel (a mix becomes its tile), the screen theme gets flat colours (a mix shows its target colour). The output is the same for the same input, and tests check that for every drawing, together with the distance to the text.
-* **Review.** `/preview/date-cards` shows every card; `php artisan render-date-cards` renders it and writes the review sheet.
+* **Review.** `/preview/date-cards` shows every card; `php artisan render-date-cards` renders it and writes the review sheet. `/preview/year` shows the card of every day of a year (section 12).
 
 ## 12. Preview and testing without hardware
 
 * **Frame page.** Shows a frame in screen colours and in simulated ink colours, next to the design image where one exists.
-* **Time travel page.** Pick a date and an hour and see the frame (`/preview/time-travel`). For the past, the stored snapshot is replayed, so the page shows exactly what the panel showed (milestone 6). For the future, the calendar is real and sources without data show empty values. Since milestone 4 the page shows the calendar of that moment from the stored events, the holidays and the birthdays, with a plain date card and the fake photo and widgets. It never asks Home Assistant: when the six weeks run past the stored range, or start before the range of the last refresh, the page says so above the frame. Each render keeps its data in `snapshot.json` next to it and is reused while that data stays the same.
-* **Year page.** Shows the date card for every day of a year.
-* **Scenarios.** Named sets of fake data. The six design frames are the first six. Others cover heavy rain, heat, a warning, a low battery and a short grocery list.
+* **Time travel page.** Pick a date and an hour and see the frame (`/preview/time-travel`). For the past, the stored snapshot is replayed, so the page shows exactly what the panel showed (milestone 6). For the future, the calendar is real and sources without data show empty values. Since milestone 4 the page shows the calendar of that moment from the stored events, the holidays and the birthdays, with the fake photo and widgets. Since milestone 5 it shows the date card a device frame stored for that day, or else the card the rules give without weather; it never stores a card itself. It never asks Home Assistant: when the six weeks run past the stored range, or start before the range of the last refresh, the page says so above the frame. Each render keeps its data in `snapshot.json` next to it and is reused while that data stays the same.
+* **Year page.** `/preview/year` shows the date card of every day of a year as real cards in the ink theme, in a grid per month at half size, or at 1:1. Each day shows its date, the card and its priority; ordinary days are grey. "Special days only" lists the other days at 1:1 with the rule name, the priority and the cards each one beat. Weather cannot be known for a year, so the year shows no weather cards, but one weather can be applied to every day, and a click on a day shows what that day gets with each weather. Below the year the page lists every rule with its priority. The cards are the frame's own Blade component in an inner page (`/date-card-year`), rendered by the browser: the drawings are pixel data from PHP and need no Chrome render on the server. A whole year takes about 0.6 seconds on the server (about 50 milliseconds for the rules, the rest for the drawings, which are made once per card and request). It stores nothing.
+* **Scenarios.** Named sets of fake data. The six design frames are the first six. A scenario may carry the forecast it stands for (`weather`), and a test checks that the rules give each of the six the card it shows. Others cover heavy rain, heat, a warning, a low battery and a short grocery list.
 * **Device log and battery page.** Requests, errors, voltage, awake time and predicted days left. The log page (`/preview/device-log`) exists since milestone 2. It lists every request newest first, marks rows that need attention in red (a `503`, a failed previous wake, a previous wake below the battery cutoff, a brownout reset, failed wakes above zero), says why a sleep is 24 hours (with the voltage of that request) or one hour and links to the picture of the frame served. The battery page comes in milestone 10.
 * **Tesserae simulator.** `php artisan simulate-device --tesserae` behaves like the Tesserae firmware for one wake (pairing when needed, frame request, download, status post), checks every answer against `docs/TESSERAE.md` and writes the frame back as a picture with their palette codes, so a wrong translation shows as wrong colours.
 * **Device simulator.** `php artisan simulate-device` sends the same request and headers as the firmware, remembers the ETag and the result of the previous wake between runs like the RTC memory of the device (`--forget` clears them), checks the status, the headers and the 960,000 bytes, and turns the frame back into a picture. It exits with a failure when the answer breaks the contract or when the server has no frame, so it also works as a check.
@@ -500,6 +543,8 @@ The voltages are set in `config.yaml` and in the firmware after the battery is c
 | Chrome runs well on the NAS | Milestone 3 |
 | The answers of Home Assistant's calendar API (all day, timed and repeating events, time zones, an unknown entity, a wide range) and the shared iCloud calendars in Home Assistant | Done in milestone 4, against Home Assistant 2026.12.1 (section 7) |
 | Buienradar endpoint, MeteoAlarm feed | Milestone 6 |
+| The rain amounts of the three rain cards | Milestone 6, once real forecasts are seen |
+| The web service behind a public iCloud shared album, and how it lists, adds and removes photos | Milestone 8, first step |
 | Home Assistant entities for Bring! and garbage | Milestone 7 |
 | MediaPipe runs in headless Chrome | Milestone 8 |
 | Colour codes, bit order, orientation | Milestone 9 |

@@ -119,7 +119,7 @@ class ApplyConfigFileAction
     {
         $rules = collect($this->schema->keys())->map(fn (array $key) => collect($key['rules'])
             ->filter(fn (mixed $rule) => (is_string($rule) && preg_match('/^(gt|lt):/', $rule) === 1) === $comparisons)
-            ->prepend(isset($key['items']) ? 'present' : 'required')
+            ->prepend(in_array('list', $key['rules'], true) || in_array('nullable', $key['rules'], true) ? 'present' : 'required')
             ->prepend('bail')
             ->all());
 

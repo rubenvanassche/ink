@@ -3,6 +3,7 @@
 use App\DataDisk\Actions\ApplyConfigFileAction;
 use App\DataDisk\Enums\ConfigFileSource;
 use App\Device\SlotSchedule;
+use App\Frame\DateCards\Decoration;
 use Illuminate\Support\Facades\File;
 
 $valid = <<<'YAML'
@@ -100,11 +101,11 @@ it('refuses unknown keys and suggests the key that was meant', function (string 
     ],
     'a typo at the top level' => [
         'timzone: Europe/Brussels',
-        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, storage, calendars, event_rules, birthdays. Did you mean timezone?',
+        'Unknown key timzone. Known keys at the top level: timezone, schedule, battery, storage, calendars, event_rules, birthdays, wedding_day, date_cards. Did you mean timezone?',
     ],
     'a key of a later milestone' => [
         "widgets:\n  uv_from: 6",
-        'Unknown key widgets. Known keys at the top level: timezone, schedule, battery, storage, calendars, event_rules, birthdays.',
+        'Unknown key widgets. Known keys at the top level: timezone, schedule, battery, storage, calendars, event_rules, birthdays, wedding_day, date_cards.',
     ],
     'a group without keys' => [
         'schedule: 7',
@@ -384,5 +385,103 @@ it('explains broken entity lists and calendar names', function (string $yaml, st
     'a rule for a calendar without calendars' => [
         "event_rules:\n  - match: x\n    calendar: Thuis\n    hide: true",
         'calendar of item 1 in event_rules names "Thuis", which is not an entity id or a label under calendars.',
+    ],
+]);
+
+it('reads the family flag, the wedding day and the date card changes', function () {
+    writeConfigFile(<<<'YAML'
+birthdays:
+  - name: Mama
+    date: 1985-06-12
+    family: true
+  - name: Oma
+    date: 1950-01-20
+wedding_day: 2012-09-11
+date_cards:
+  off:
+    - halloween
+  moved:
+    - card: ronde-van-vlaanderen
+      date: 2028-04-03
+    - card: carnaval
+      date: 2028-02-29
+  forced:
+    - card: verjaardag-in-huis
+      date: 2027-06-10
+  weather:
+    heavy_rain_mm: 25.5
+YAML);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toBe([])
+        ->and(config('frame.birthdays.0.family'))->toBeTrue()
+        ->and(config('frame.wedding_day'))->toBe('2012-09-11')
+        ->and(config('frame.date_cards.off'))->toBe(['halloween'])
+        ->and(config('frame.date_cards.moved.0'))->toBe(['card' => 'ronde-van-vlaanderen', 'date' => '2028-04-03'])
+        ->and(config('frame.date_cards.forced.0'))->toBe(['card' => 'verjaardag-in-huis', 'date' => '2027-06-10'])
+        ->and(config('frame.date_cards.weather.heavy_rain_mm'))->toBe(25.5)
+        ->and(config('frame.date_cards.weather.rain_mm'))->toBe(10);
+});
+
+it('explains broken date card settings', function (string $yaml, string $error) {
+    writeConfigFile($yaml);
+
+    expect(app(ApplyConfigFileAction::class)->execute()->errors)->toContain($error);
+})->with([
+    'a family flag as text' => [
+        "birthdays:\n  - name: Mama\n    date: 06-12\n    family: 'ja'",
+        'family of item 1 in birthdays must be true or false, not "ja".',
+    ],
+    'a wedding day that does not exist' => ['wedding_day: 02-30', 'wedding_day is not a real date: 02-30.'],
+    'an unknown card switched off' => [
+        "date_cards:\n  off:\n    - haloween",
+        'Item 1 of date_cards.off is not a date card that can be used here: "haloween". Known: '.implode(', ', array_map(fn ($decoration) => $decoration->value, Decoration::cases())).'. Did you mean halloween?',
+    ],
+    'a card that cannot move' => [
+        "date_cards:\n  moved:\n    - card: pasen\n      date: 2028-04-16",
+        'card of item 1 in date_cards.moved is not a date card that can be used here: "pasen". Known: ronde-van-vlaanderen, parijs-roubaix, carnaval.',
+    ],
+    'a moved race without a date' => [
+        "date_cards:\n  moved:\n    - card: ronde-van-vlaanderen",
+        'date of item 1 in date_cards.moved needs a value.',
+    ],
+    'a carnival range from before' => [
+        "date_cards:\n  moved:\n    - card: carnaval\n      from: 2028-02-26\n      to: 2028-03-01",
+        'Unknown key from in item 1 of date_cards.moved. Known keys: card, date.',
+    ],
+    'a date in day month order' => [
+        "date_cards:\n  moved:\n    - card: ronde-van-vlaanderen\n      date: 09-04-2028",
+        'date of item 1 in date_cards.moved must be a date such as 2027-04-04, not "09-04-2028".',
+    ],
+    'a race on a day its drawing was not made for' => [
+        "date_cards:\n  moved:\n    - card: ronde-van-vlaanderen\n      date: 2024-03-31",
+        'Item 1 of date_cards.moved: the drawing of ronde-van-vlaanderen is made for days 1 to 7 of april only, so it would cover the text on 31 March 2024.',
+    ],
+    'a race moved twice in one year' => [
+        "date_cards:\n  moved:\n    - card: parijs-roubaix\n      date: 2028-04-09\n    - card: parijs-roubaix\n      date: 2028-04-10",
+        'Item 2 of date_cards.moved moves parijs-roubaix in 2028 a second time.',
+    ],
+    'carnival in a month its drawing was not made for' => [
+        "date_cards:\n  moved:\n    - card: carnaval\n      date: 2028-01-30",
+        'Item 1 of date_cards.moved: the drawing of carnaval is made for februari or maart only, so it would cover the text on 30 January 2028.',
+    ],
+    'a forced card on a date its drawing was not made for' => [
+        "date_cards:\n  forced:\n    - card: sinterklaas\n      date: 2027-12-28",
+        'Item 1 of date_cards.forced: the drawing of sinterklaas is made for days 6 of december only, so it would cover the text on 28 December 2027.',
+    ],
+    'two forced cards on one date' => [
+        "date_cards:\n  forced:\n    - card: verjaardag-in-huis\n      date: 2027-06-10\n    - card: trouwdag\n      date: 2027-06-10",
+        'Item 2 of date_cards.forced forces a second card on 2027-06-10.',
+    ],
+    'rain thresholds out of order' => [
+        "date_cards:\n  weather:\n    rain_mm: 30",
+        'date_cards.weather.heavy_rain_mm must be more than date_cards.weather.rain_mm.',
+    ],
+    'a threshold as text' => [
+        "date_cards:\n  weather:\n    hot_above_degrees: '25'",
+        'date_cards.weather.hot_above_degrees must be a number, not "25".',
+    ],
+    'a typo in the weather thresholds' => [
+        "date_cards:\n  weather:\n    hot_abve_degrees: 25",
+        'Unknown key date_cards.weather.hot_abve_degrees. Known keys in date_cards.weather: frost_below_degrees, light_rain_mm, rain_mm, heavy_rain_mm, hot_above_degrees, autumn_wind_beaufort. Did you mean hot_above_degrees?',
     ],
 ]);
