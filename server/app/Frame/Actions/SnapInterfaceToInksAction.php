@@ -24,8 +24,8 @@ class SnapInterfaceToInksAction
         $width = imagesx($image);
         $height = imagesy($image);
         $palette = InkPalette::canonical();
-        $chromaWeight = (float) config('inks.snap.chroma_weight');
-        $strokeShare = (float) config('inks.snap.stroke_share');
+        $chromaWeight = 4.0;
+        $strokeShare = 0.35;
 
         $pixels = str_repeat("\xFF", $width * $height);
         $snapForColour = [];
@@ -53,7 +53,7 @@ class SnapInterfaceToInksAction
 
     /*
      * A pixel on the smoothed edge between two inks goes to the ink of the thinner shape, the
-     * stroke, as soon as that ink covers `stroke_share` of the pixel. This keeps the strokes of
+     * stroke, as soon as that ink covers `$strokeShare` (35 percent) of the pixel. This keeps the strokes of
      * small text whole, dark text on paper and light text on a dark bar alike. The stroke is
      * the ink that covers at most 30 percent of the two inks in the 7 by 7 pixels around it.
      * When neither ink is clearly less common, for example a thick ray close to the edge of

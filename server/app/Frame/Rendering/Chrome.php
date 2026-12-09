@@ -11,17 +11,16 @@ class Chrome
 
     /*
      * Renders a page of this app in the Chrome container. The page sets `data-ready` on
-     * <html> once its fonts are loaded and its fit script ran. Browsershot's html() mode writes
-     * a temporary file that a remote Chrome cannot open, so Chrome loads the page by URL.
+     * <html> once its fonts are loaded and its fit script ran. Chrome loads the page by URL,
+     * because Browsershot's html() mode writes a file a remote Chrome cannot open.
      *
-     * Puppeteer makes the background transparent just before it captures. When several
-     * renders share the Chrome container, the capture now and then still has the white
-     * default background. A transparent screenshot without a single transparent pixel is
-     * taken again.
+     * Now and then Chrome captures a transparent screenshot with its white default
+     * background. Such a picture has no photo area, so it is taken again, and after the last
+     * attempt the render fails instead of sending a frame without its photo.
      */
     public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false): void
     {
-        for ($attempt = 1; $attempt <= 5; $attempt++) {
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
             $this->save($path, $pathAndQuery, $width, $height, $transparent);
 
             if (! $transparent) {
@@ -34,6 +33,8 @@ class Chrome
 
             logger()->warning("Chrome painted the default background in attempt {$attempt} of `{$pathAndQuery}`.");
         }
+
+        throw new RuntimeException("Chrome painted the default background in every attempt of `{$pathAndQuery}`.");
     }
 
     protected function save(string $path, string $pathAndQuery, int $width, int $height, bool $transparent): void

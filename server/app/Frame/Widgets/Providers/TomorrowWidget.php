@@ -53,7 +53,7 @@ class TomorrowWidget implements WidgetProvider
         }
 
         if (($day->precipitation ?? 0) >= 0.5) {
-            $label = in_array($day->condition, [WeatherCondition::Thunderstorm, WeatherCondition::Showers], true) ? $day->condition->label() : 'regen';
+            $label = $day->condition === WeatherCondition::Thunderstorm ? $day->condition->label() : 'regen';
 
             return (int) round($day->precipitation)." mm {$label}";
         }

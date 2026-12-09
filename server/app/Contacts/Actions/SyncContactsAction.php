@@ -18,7 +18,7 @@ use SimpleXMLElement;
 /*
  * Replaces the stored birthdays of one iCloud account with those of the members of the lists
  * `contacts.list` and `contacts.family_list` of config.yaml, read over CardDAV
- * (docs/ARCHITECTURE.md section 7). When anything fails, the stored birthdays stay. The last
+ * (docs/ARCHITECTURE.md section 6). When anything fails, the stored birthdays stay. The last
  * sync and the last error are kept in the cache for the status page.
  */
 class SyncContactsAction

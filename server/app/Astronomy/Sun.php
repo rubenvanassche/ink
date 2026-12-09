@@ -3,6 +3,7 @@
 namespace App\Astronomy;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Container\Attributes\Config;
 
 /*
  * Sunrise and sunset with the algorithm of the NOAA solar calculator: the upper edge of the
@@ -12,14 +13,9 @@ use Carbon\CarbonImmutable;
 class Sun
 {
     public function __construct(
-        protected float $latitude,
-        protected float $longitude,
+        #[Config('frame.location.latitude')] protected float $latitude,
+        #[Config('frame.location.longitude')] protected float $longitude,
     ) {}
-
-    public static function fromConfig(): self
-    {
-        return new self(config('frame.location.latitude'), config('frame.location.longitude'));
-    }
 
     /*
      * Sunrise and sunset of a local day, in the timezone of `$day`. Null where the sun does not

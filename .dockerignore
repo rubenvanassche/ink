@@ -1,12 +1,10 @@
-# The build context is the repository root (docker/Dockerfile). Only server/, docker/ and
-# design/png are used.
+# The build context is the repository root (docker/Dockerfile). Only server/ and docker/ are used.
 **/.DS_Store
 .git
 .github
 .context
 docs
-design/assets
-design/boards
+design
 deploy/.env
 deploy/data
 

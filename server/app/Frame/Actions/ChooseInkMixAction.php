@@ -48,7 +48,7 @@ class ChooseInkMixAction
 
         foreach (Ink::cases() as $base) {
             foreach (Ink::cases() as $over) {
-                if ($over->index() > $base->index()) {
+                if ($over->value > $base->value) {
                     $pairs[] = [$base, $over];
                 }
             }

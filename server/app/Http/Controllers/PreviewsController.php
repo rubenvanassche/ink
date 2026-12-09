@@ -14,6 +14,7 @@ use App\Models\ContactBirthday;
 use App\Models\DeviceRequest;
 use App\Models\PhotoAlbum;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class PreviewsController extends Controller
@@ -50,6 +51,7 @@ class PreviewsController extends Controller
             'configFile' => $configFile,
             'schedule' => $schedule,
             'lastDeviceRequestAt' => $lastDeviceRequestAt,
+            'renderFailure' => Cache::get('render:failure'),
             'calendars' => $calendars,
             'homeAssistantUrl' => config('services.home_assistant.url'),
             'homeAssistantToken' => filled(config('services.home_assistant.token')),

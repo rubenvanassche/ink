@@ -22,7 +22,7 @@ it('translates every pair of inks to the codes of the firmware, left pixel in th
     foreach (Ink::cases() as $left) {
         foreach (Ink::cases() as $right) {
             $ours .= chr(($left->code() << 4) | $right->code());
-            $expected .= chr(($theirs[$left->index()] << 4) | $theirs[$right->index()]);
+            $expected .= chr(($theirs[$left->value] << 4) | $theirs[$right->value]);
         }
     }
 

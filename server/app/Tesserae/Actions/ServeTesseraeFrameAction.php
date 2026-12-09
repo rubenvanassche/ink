@@ -5,7 +5,6 @@ namespace App\Tesserae\Actions;
 use App\Device\Actions\RenderDeviceFrameAction;
 use App\Device\SlotSchedule;
 use App\Frame\Rendering\RenderedFrame;
-use App\Frame\Rendering\RenderOutput;
 use App\Models\DeviceRequest;
 use App\Models\TesseraeDevice;
 use App\Tesserae\Enums\FrameAnswer;
@@ -108,7 +107,7 @@ class ServeTesseraeFrameAction
     /** @return array{FrameAnswer, Response} */
     protected function answer(TesseraeDevice $device, RenderedFrame $frame, ?CarbonImmutable $slot, Request $request): array
     {
-        if (! $frame->has(RenderOutput::Frame->value)) {
+        if (! $frame->has('frame.bin')) {
             if ($device->failed_frame === $frame->directory) {
                 return [FrameAnswer::Failed, response('', 503)];
             }

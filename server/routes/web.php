@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\AlbumPhotosController;
-use App\Http\Controllers\FramesController;
 use App\Http\Controllers\HiddenPhotosController;
 use App\Http\Controllers\PreviewDeviceRequestsController;
 use App\Http\Controllers\PreviewPhotosController;
@@ -14,8 +13,6 @@ use App\Http\Controllers\SnapshotFramesController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/preview');
-
-Route::get('/frames/{scenario}', [FramesController::class, 'show'])->name('frames.show');
 
 Route::get('/snapshots/{path}', [SnapshotFramesController::class, 'show'])
     ->where('path', '[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*')

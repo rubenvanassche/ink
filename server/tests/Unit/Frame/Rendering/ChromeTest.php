@@ -34,23 +34,22 @@ afterEach(function () {
 it('takes a transparent screenshot again when Chrome painted the default background', function () {
     $chrome = chromeThatSaves([0, 127]);
 
-    $chrome->screenshot($this->path, '/frames/x', 40, 40, transparent: true);
+    $chrome->screenshot($this->path, '/snapshots/x', 40, 40, transparent: true);
 
     expect($chrome->saves)->toBe(2);
 });
 
-it('gives up after five attempts', function () {
-    $chrome = chromeThatSaves([0, 0, 0, 0, 0, 127]);
+it('fails after three attempts, so no frame goes out without its photo', function () {
+    $chrome = chromeThatSaves([0, 0, 0, 127]);
 
-    $chrome->screenshot($this->path, '/frames/x', 40, 40, transparent: true);
-
-    expect($chrome->saves)->toBe(5);
+    expect(fn () => $chrome->screenshot($this->path, '/snapshots/x', 40, 40, transparent: true))->toThrow(RuntimeException::class)
+        ->and($chrome->saves)->toBe(3);
 });
 
 it('takes an opaque screenshot once', function () {
     $chrome = chromeThatSaves([0]);
 
-    $chrome->screenshot($this->path, '/frames/x', 40, 40);
+    $chrome->screenshot($this->path, '/snapshots/x', 40, 40);
 
     expect($chrome->saves)->toBe(1);
 });
@@ -74,7 +73,7 @@ function chromeWithLookUp(array $addresses): Chrome
 
 function remoteInstanceUrl(Chrome $chrome): string
 {
-    return $chrome->browsershot('/frames/x', 40, 40)->createScreenshotCommand()['options']['remoteInstanceUrl'];
+    return $chrome->browsershot('/snapshots/x', 40, 40)->createScreenshotCommand()['options']['remoteInstanceUrl'];
 }
 
 it('connects to a host name by its address, resolved once', function () {

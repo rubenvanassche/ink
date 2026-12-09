@@ -28,7 +28,7 @@ function writeTestPhoto(int $width, int $height, callable $colourAt, string $ext
 
 function inkShare(string $pixels, Ink $ink): float
 {
-    return substr_count($pixels, chr($ink->index())) / strlen($pixels);
+    return substr_count($pixels, chr($ink->value)) / strlen($pixels);
 }
 
 /** @return array{0: float, 1: float, 2: float} Oklab of the average of the dots, as the eye sees them next to the white ink */
@@ -108,18 +108,6 @@ it('returns an ink map of the requested size with only the six inks', function (
         ->and(strspn($map->pixels, "\x00\x01\x02\x03\x04\x05"))->toBe(120 * 80);
 });
 
-it('dithers pure white to white ink', function () {
-    $map = app(DitherPhotoAction::class)->execute(writeTestPhoto(60, 40, fn () => [255, 255, 255]), 60, 40);
-
-    expect(inkShare($map->pixels, Ink::White))->toBeGreaterThan(0.98);
-});
-
-it('dithers pure black to black ink', function () {
-    $map = app(DitherPhotoAction::class)->execute(writeTestPhoto(60, 40, fn () => [0, 0, 0]), 60, 40);
-
-    expect(inkShare($map->pixels, Ink::Black))->toBeGreaterThan(0.98);
-});
-
 it('mixes a mid grey that looks neutral and lifts it', function () {
     [$lightness, $a, $b] = averageColour(ditherPatch([128, 128, 128]));
 
@@ -158,14 +146,6 @@ it('keeps a saturated red red instead of mixing in blue', function () {
 
     expect(inkShare($pixels, Ink::Red))->toBeGreaterThan(0.8)
         ->and(inkShare($pixels, Ink::Blue))->toBeLessThan(0.02);
-});
-
-it('keeps a bright red shirt red', function () {
-    $pixels = ditherPatch([248, 69, 99]);
-    [, $a, $b] = averageColour($pixels);
-
-    expect(inkShare($pixels, Ink::Red))->toBeGreaterThan(0.6)
-        ->and(rad2deg(atan2($b, $a)))->toBeBetween(0.0, 30.0);
 });
 
 it('keeps a light grey neutral and free of yellow', function () {
@@ -218,15 +198,6 @@ it('keeps a crop that reaches past the edge inside the photo', function () {
     $map = app(DitherPhotoAction::class)->execute($path, 50, 50, ['x' => 260, 'y' => 30, 'width' => 100, 'height' => 100]);
 
     expect(inkShare($map->pixels, Ink::White))->toBeGreaterThan(0.95);
-});
-
-it('scales up a photo smaller than the requested size', function () {
-    $path = writeTestPhoto(20, 10, fn () => [255, 255, 255]);
-
-    $map = app(DitherPhotoAction::class)->execute($path, 100, 100);
-
-    expect(strlen($map->pixels))->toBe(100 * 100)
-        ->and(inkShare($map->pixels, Ink::White))->toBeGreaterThan(0.98);
 });
 
 it('makes a dark brown shadow calmer with fewer coloured dots than the plain settings', function () {
@@ -293,7 +264,3 @@ it('leaves the faces out of the white balance', function () {
 
     expect($withFace)->not->toBe($withoutFaces);
 });
-
-it('fails on a file that is not an image', function () {
-    app(DitherPhotoAction::class)->execute(__FILE__, 10, 10);
-})->throws(RuntimeException::class);

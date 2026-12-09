@@ -1,7 +1,11 @@
 {{-- The look of the time travel sheets around the frame's own widgets, in the colours of the preview site. --}}
 <style>
     html, body.time-travel-sheet { background: #E9E6DF; }
-    body.time-travel-sheet { overflow: visible; color: #1F1D1A; font: 14px/1.4 system-ui, -apple-system, sans-serif; }
+    body.time-travel-sheet { overflow: visible; margin: 0; color: #1F1D1A; font: 15px/1.45 system-ui, -apple-system, sans-serif; }
+    body.time-travel-sheet > h2 { margin: 44px 0 4px; font-size: 19px; }
+    body.time-travel-sheet > h3 { margin: 24px 0 4px; font-size: 15px; }
+    body.time-travel-sheet > .lead { margin: 0 0 12px; max-width: 780px; color: #6B665E; font-size: 14px; }
+    body.time-travel-sheet > .note { max-width: 1200px; padding: 8px 12px; border: 1px solid #E5D27A; border-radius: 6px; background: #FFF8D6; }
 
     .verdict { min-width: 0; }
     .verdict .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 650; }

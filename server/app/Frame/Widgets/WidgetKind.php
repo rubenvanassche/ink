@@ -20,7 +20,7 @@ use App\Frame\Widgets\Providers\WeatherWidget;
 use App\Frame\Widgets\Providers\WindWidget;
 
 /*
- * Every widget of the catalogue. The order of the cases is the fixed column order of the band,
+ * Every widget the frame knows. The order of the cases is the fixed column order of the band,
  * so a widget never jumps between columns.
  */
 enum WidgetKind: string

@@ -14,7 +14,7 @@ use App\Frame\Widgets\WidgetOutcome;
 use Illuminate\Support\Collection;
 
 /*
- * Every widget of the catalogue for one frame, with why it is in the band or not: pinned, won
+ * Every widget the frame knows, for one frame, with why it is in the band or not: pinned, won
  * on score, lost on score (with how many points it missed), or the reason its provider gives
  * for having nothing, asked again with the inputs the frame kept.
  */

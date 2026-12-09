@@ -2,8 +2,6 @@
 
 namespace App\Frame\Inks;
 
-use InvalidArgumentException;
-
 /*
  * Two inks mixed in a fixed 4 x 4 tile: `level` of the 16 pixels get the second ink, chosen by
  * the 4 x 4 Bayer matrix (ordered dithering of a flat colour). Level 8 is the 1 pixel checker.
@@ -14,11 +12,7 @@ final class InkMix
         public readonly Ink $base,
         public readonly Ink $over,
         public readonly int $level,
-    ) {
-        if ($level < 0 || $level > 16) {
-            throw new InvalidArgumentException("A mix level runs from 0 to 16, got {$level}.");
-        }
-    }
+    ) {}
 
     /** @param array{inks: array{0: string, 1: string}, level: int} $config */
     public static function fromConfig(array $config): self
@@ -58,8 +52,8 @@ final class InkMix
      */
     public function linear(InkPalette $palette): array
     {
-        $base = $palette->linear[$this->base->index()];
-        $over = $palette->linear[$this->over->index()];
+        $base = $palette->linear[$this->base->value];
+        $over = $palette->linear[$this->over->value];
         $share = $this->level / 16;
 
         return [

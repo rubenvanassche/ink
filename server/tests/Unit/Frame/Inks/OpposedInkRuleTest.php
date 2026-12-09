@@ -14,7 +14,7 @@ function opposedInkRule(): OpposedInkRule
 /** @return array<int, string> */
 function inkNames(array $indices): array
 {
-    return array_map(fn (int $index) => Ink::fromIndex($index)->configKey(), $indices);
+    return array_map(fn (int $index) => Ink::from($index)->configKey(), $indices);
 }
 
 /**
@@ -28,7 +28,7 @@ function mixOfInks(array $shares): array
 
     foreach ($shares as $ink => $share) {
         foreach ([0, 1, 2] as $channel) {
-            $mix[$channel] += $share * $linear[Ink::fromConfigKey($ink)->index()][$channel];
+            $mix[$channel] += $share * $linear[Ink::fromConfigKey($ink)->value][$channel];
         }
     }
 

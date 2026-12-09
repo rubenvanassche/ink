@@ -20,7 +20,7 @@ class AdaptInkColoursAction
         $palette = InkPalette::measured()->adaptedToWhite();
 
         $colours = collect(Ink::cases())
-            ->mapWithKeys(fn (Ink $ink) => [strtoupper(ltrim($ink->canonicalColour(), '#')) => sprintf('%02X%02X%02X', ...$palette->srgb[$ink->index()])])
+            ->mapWithKeys(fn (Ink $ink) => [strtoupper(ltrim($ink->canonicalColour(), '#')) => sprintf('%02X%02X%02X', ...$palette->srgb[$ink->value])])
             ->all();
 
         return preg_replace_callback(

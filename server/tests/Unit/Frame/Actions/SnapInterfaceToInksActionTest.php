@@ -75,7 +75,7 @@ it('makes pixels below half opacity transparent', function () {
 it('snaps every canonical colour to its own ink', function (Ink $ink) {
     [$r, $g, $b] = sscanf($ink->canonicalColour(), '#%02x%02x%02x');
 
-    expect(ord(snapPixels([[$r, $g, $b, 0]])))->toBe($ink->index());
+    expect(ord(snapPixels([[$r, $g, $b, 0]])))->toBe($ink->value);
 })->with(Ink::cases());
 
 it('snaps the design paper to white and the design ink to black', function () {
@@ -111,7 +111,7 @@ it('snaps the anti aliased edge between two inks to one of those two inks', func
 
     $inks = array_map(ord(...), str_split(count_chars(snapPixels($edges), 3)));
 
-    expect($inks)->toEqualCanonicalizing([$from->index(), $to->index()]);
+    expect($inks)->toEqualCanonicalizing([$from->value, $to->value]);
 })->with([
     'green and white' => [Ink::Green, Ink::White],
     'red and white' => [Ink::Red, Ink::White],
@@ -122,8 +122,6 @@ it('snaps the anti aliased edge between two inks to one of those two inks', func
 ]);
 
 it('gives a thin dark stroke on paper the edge pixels it covers for 40 percent', function () {
-    config(['inks.snap.stroke_share' => 0.35]);
-
     $columns = snapColumns(fn (int $x) => match ($x) {
         6 => [153, 153, 153],
         7 => [0, 0, 0],
@@ -134,8 +132,6 @@ it('gives a thin dark stroke on paper the edge pixels it covers for 40 percent',
 });
 
 it('gives a thin light stroke on a dark bar the edge pixels it covers for 40 percent', function () {
-    config(['inks.snap.stroke_share' => 0.35]);
-
     $columns = snapColumns(fn (int $x) => match ($x) {
         6 => [102, 255, 102],
         7 => [255, 255, 255],
@@ -146,8 +142,6 @@ it('gives a thin light stroke on a dark bar the edge pixels it covers for 40 per
 });
 
 it('does not give a stroke the edge pixels it covers for less than the stroke share', function () {
-    config(['inks.snap.stroke_share' => 0.35]);
-
     $columns = snapColumns(fn (int $x) => match ($x) {
         6 => [179, 179, 179],
         7 => [0, 0, 0],
@@ -158,8 +152,6 @@ it('does not give a stroke the edge pixels it covers for less than the stroke sh
 });
 
 it('snaps to the nearest ink when neither ink is clearly the stroke', function () {
-    config(['inks.snap.stroke_share' => 0.35]);
-
     $columns = snapColumns(fn (int $x) => match (true) {
         $x < 7 => [0, 0, 0],
         $x === 7 => [153, 153, 153],
@@ -167,18 +159,6 @@ it('snaps to the nearest ink when neither ink is clearly the stroke', function (
     });
 
     expect($columns)->toBe('010101010101010000000000000000');
-});
-
-it('snaps edge pixels to the nearest ink with a stroke share of one half', function () {
-    config(['inks.snap.stroke_share' => 0.5]);
-
-    $columns = snapColumns(fn (int $x) => match ($x) {
-        6 => [153, 153, 153],
-        7 => [0, 0, 0],
-        default => [255, 255, 255],
-    });
-
-    expect($columns)->toBe('000000000000000100000000000000');
 });
 
 it('fails on a file that is not a PNG', function () {

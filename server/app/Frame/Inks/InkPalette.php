@@ -46,7 +46,7 @@ final class InkPalette
      */
     public function adaptedToWhite(): self
     {
-        $white = $this->linear[Ink::White->index()];
+        $white = $this->linear[Ink::White->value];
 
         $linear = array_map(fn (array $ink) => [
             $ink[0] / $white[0],
@@ -93,7 +93,7 @@ final class InkPalette
         $srgb = [];
 
         foreach (Ink::cases() as $ink) {
-            $srgb[$ink->index()] = Colour::hexToSrgb($hexForInk($ink));
+            $srgb[$ink->value] = Colour::hexToSrgb($hexForInk($ink));
         }
 
         return new self($srgb);

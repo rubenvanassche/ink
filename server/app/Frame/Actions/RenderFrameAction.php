@@ -4,23 +4,18 @@ namespace App\Frame\Actions;
 
 use App\Frame\Data\FrameData;
 use App\Frame\Inks\InkMap;
-use App\Frame\Inks\InkPalette;
 use App\Frame\Rendering\Chrome;
 use App\Frame\Rendering\RenderedFrame;
-use App\Frame\Rendering\RenderOutput;
-use App\Frame\Scenarios\ScenarioRepository;
 use App\Photos\Crop\FramePhotoCrops;
 use App\Photos\FramePhoto;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
 
+/* docs/ARCHITECTURE.md, "Rendering": Chrome draws the interface, the photo is dithered below it. */
 class RenderFrameAction
 {
     public function __construct(
-        protected ScenarioRepository $scenarios,
         protected Chrome $chrome,
         protected SnapInterfaceToInksAction $snapInterfaceToInks,
-        protected DetectPhotoHeightAction $detectPhotoHeight,
         protected DitherPhotoWithCacheAction $ditherPhoto,
         protected ComposeFrameAction $composeFrame,
         protected PackFrameAction $packFrame,
@@ -28,57 +23,20 @@ class RenderFrameAction
         protected FramePhotoCrops $photoCrops,
     ) {}
 
-    /**
-     * @param  ?array<int, RenderOutput>  $outputs  the files the caller needs, every file when null
-     * @param  ?CarbonImmutable  $updatedAt  the moment in the footer, the moment of the scenario when null
-     * @param  ?RenderedFrame  $into  the folder to render into, a folder per scenario and photo when null
-     * @param  ?FrameData  $snapshot  the data to render instead of the scenario `$slug`, stored next to the render
-     */
-    public function execute(
-        string $slug,
-        ?string $photo = null,
-        bool $fresh = false,
-        ?array $outputs = null,
-        ?CarbonImmutable $updatedAt = null,
-        ?RenderedFrame $into = null,
-        ?FrameData $snapshot = null,
-    ): RenderedFrame {
-        $outputs ??= RenderOutput::cases();
-
-        $frame = $snapshot ?? $this->scenarios->find($slug);
-
-        $photo = $photo === $frame->photo ? null : $photo;
-
-        $rendered = $into ?? RenderedFrame::for($slug, $photo);
-
-        $updatedAt = $updatedAt?->toIso8601String();
-
-        if (! $fresh && $rendered->hasOutputs($outputs) && $rendered->matchesSnapshot($snapshot)) {
-            return $rendered;
+    public function execute(FrameData $frame, RenderedFrame $into, bool $fresh = false): RenderedFrame
+    {
+        if (! $fresh && $into->has('frame.bin') && $into->matchesSnapshot($frame)) {
+            return $into;
         }
 
-        $rendered->prepare();
-
-        $rendered->writeSnapshot($snapshot);
-
-        $page = $snapshot === null
-            ? fn (array $query) => route('frames.show', ['scenario' => $slug, ...$query], false)
-            : fn (array $query) => route('snapshots.show', ['path' => $rendered->directory, ...$query], false);
+        $into->prepare();
+        $into->writeSnapshot($frame);
 
         $started = hrtime(true);
 
-        if (in_array(RenderOutput::Screen, $outputs, true)) {
-            $this->chrome->screenshot(
-                $rendered->path('screen.png'),
-                $page(['theme' => 'screen', 'layer' => 'full', 'photo' => $photo, 'updated_at' => $updatedAt]),
-                1200,
-                1600,
-            );
-        }
-
         $this->chrome->screenshot(
-            $rendered->path('interface.png'),
-            $page(['theme' => 'ink', 'layer' => 'interface', 'updated_at' => $updatedAt]),
+            $into->path('interface.png'),
+            route('snapshots.show', ['path' => $into->directory, 'theme' => 'ink', 'layer' => 'interface'], false),
             1200,
             1600,
             transparent: true,
@@ -86,63 +44,53 @@ class RenderFrameAction
 
         $chromeDone = hrtime(true);
 
-        $interface = $this->snapInterfaceToInks->execute($rendered->path('interface.png'));
+        $interface = $this->snapInterfaceToInks->execute($into->path('interface.png'));
 
-        $photoHeight = $this->detectPhotoHeight->execute($interface);
+        $photoHeight = $this->photoHeight($interface);
 
-        $photoName = $photo ?? $frame->photo;
-
-        $photoCrop = $photoHeight === 0 ? null : $this->photoCrops->forPhoto($photoName, $interface->width, $photoHeight);
-
-        $crop = $photoCrop?->rectangle();
+        $photoCrop = $photoHeight === 0 ? null : $this->photoCrops->forPhoto($frame->photo, $interface->width, $photoHeight);
 
         $photoLayer = $photoCrop === null
             ? new InkMap($interface->width, 0, '')
             : $this->ditherPhoto->execute(
-                FramePhoto::pathOf($photoName),
+                FramePhoto::pathOf($frame->photo),
                 $interface->width,
                 $photoHeight,
-                $crop,
-                $this->photoCrops->keptFaces($photoName, $photoCrop),
+                $photoCrop->rectangle(),
+                $this->photoCrops->keptFaces($frame->photo, $photoCrop),
             );
 
         $composed = $this->composeFrame->execute($interface, $photoLayer);
 
         $bytes = $this->packFrame->execute($composed);
 
-        $this->writePreviews($composed, $rendered, $outputs);
+        $this->writeInkPreview->execute($composed, $into->path('ink-adapted.png'));
 
-        $rendered->writeDetails([
-            'scenario' => $slug,
-            'photo' => $photo ?? $frame->photo,
-            'updated_at' => $updatedAt ?? $frame->updatedAt->toIso8601String(),
-            'photo_height' => $photoHeight,
-            'photo_crop' => $crop,
-            'frame_bytes' => strlen($bytes),
-            'outputs' => array_map(fn (RenderOutput $output) => $output->value, $outputs),
+        $into->writeDetails([
+            'photo' => $frame->photo,
+            'photo_crop' => $photoCrop?->rectangle(),
             'chrome_ms' => intdiv($chromeDone - $started, 1_000_000),
             'conversion_ms' => intdiv(hrtime(true) - $chromeDone, 1_000_000),
             'rendered_at' => now()->toIso8601String(),
         ]);
 
-        if (in_array(RenderOutput::Frame, $outputs, true)) {
-            File::put($rendered->path('frame.bin'), $bytes);
-        }
+        File::put($into->path('frame.bin'), $bytes);
 
-        return $rendered;
+        return $into;
     }
 
-    /** @param array<int, RenderOutput> $outputs */
-    private function writePreviews(InkMap $composed, RenderedFrame $rendered, array $outputs): void
+    /*
+     * The photo fills the top of the frame: every row from the top in which the interface
+     * leaves at least one pixel transparent. The band may leave the photo visible next to it.
+     */
+    private function photoHeight(InkMap $interface): int
     {
-        $adapted = InkPalette::measured()->adaptedToWhite();
+        $rows = 0;
 
-        if (in_array(RenderOutput::Ink, $outputs, true)) {
-            $this->writeInkPreview->execute($composed, $rendered->path('ink.png'));
+        while ($rows < $interface->height && str_contains(substr($interface->pixels, $rows * $interface->width, $interface->width), "\xFF")) {
+            $rows++;
         }
 
-        if (in_array(RenderOutput::InkAdapted, $outputs, true)) {
-            $this->writeInkPreview->execute($composed, $rendered->path('ink-adapted.png'), $adapted);
-        }
+        return $rows;
     }
 }

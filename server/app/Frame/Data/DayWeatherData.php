@@ -4,10 +4,7 @@ namespace App\Frame\Data;
 
 use Spatie\LaravelData\Data;
 
-/*
- * The forecast of one day as the date card rules read it. Real weather arrives in milestone 6;
- * until then the scenarios and the tests supply it.
- */
+/* The forecast of one day as the date card rules read it (WeatherReport::dayWeather()). */
 class DayWeatherData extends Data
 {
     public function __construct(

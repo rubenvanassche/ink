@@ -13,14 +13,10 @@ enum WeatherCondition: string
     case Rain = 'rain';
     case Sleet = 'sleet';
     case Snow = 'snow';
-    case Showers = 'showers';
     case Thunderstorm = 'thunderstorm';
     case Wind = 'wind';
 
-    /*
-     * The conditions of a Home Assistant weather entity. Home Assistant has no drizzle and no
-     * showers; hail becomes sleet and "exceptional" has no icon.
-     */
+    /* The conditions of a Home Assistant weather entity. Hail becomes sleet and "exceptional" has no icon. */
     public static function fromHomeAssistant(string $condition): ?self
     {
         return match ($condition) {
@@ -38,16 +34,12 @@ enum WeatherCondition: string
         };
     }
 
-    /*
-     * The same weather while the sun is down: the sun gives way to the moon, and showers are
-     * drawn as rain.
-     */
+    /* The same weather while the sun is down: the sun gives way to the moon. */
     public function atNight(): self
     {
         return match ($this) {
             self::Sunny => self::ClearNight,
             self::PartlyCloudy => self::PartlyCloudyNight,
-            self::Showers => self::Rain,
             default => $this,
         };
     }
@@ -69,7 +61,6 @@ enum WeatherCondition: string
             self::Rain => 'regen',
             self::Sleet => 'ijzel, natte sneeuw',
             self::Snow => 'sneeuw',
-            self::Showers => 'buien',
             self::Thunderstorm => 'onweer',
             self::Wind => 'veel wind',
         };

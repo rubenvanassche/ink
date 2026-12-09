@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\File;
 function usedIconNames(): array
 {
     $files = [
-        ...File::glob(resource_path('scenarios/*.json')),
+        ...File::glob(base_path('tests/Fixtures/scenarios/*.json')),
     ];
 
     $names = [];

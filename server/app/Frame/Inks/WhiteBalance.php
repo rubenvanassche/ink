@@ -5,20 +5,8 @@ namespace App\Frame\Inks;
 use GdImage;
 
 /*
- * A white balance measured on one photo before it is dithered, off unless the dither settings
- * ask for it (`white_balance` above 0).
- *
- * The light, nearly grey parts of the photo outside the faces (walls, white clothes, sky) are
- * averaged. A warm lamp makes that average cream, which the lift of the mid tones turns into
- * yellow dots on white. Only the warm or cold part of that cast counts (the colour of a lamp or
- * of shade, Oklab hue 80 degrees and its opposite); a green or purple part is more often the
- * scene itself (a meadow, a lit arcade) than the light. The correction scales the cone
- * responses (von Kries, in the LMS space Oklab starts from) so that average loses
- * `white_balance` of its warm or cold cast, at most `white_balance_max_shift` of Oklab chroma. The faces and every colour of skin hue are
- * left out of the average, so skin does not count as a colour cast, also in a photo whose
- * faces were not found.
- * With `white_balance_keeps_skin` colours of skin hue keep their colour, so skin does not turn
- * pink when a warm cast is taken out.
+ * Takes part of a warm or cold light cast out of the light, nearly grey parts of a photo,
+ * leaving faces and skin alone (docs/ARCHITECTURE.md, "Photo dithering").
  */
 final class WhiteBalance
 {

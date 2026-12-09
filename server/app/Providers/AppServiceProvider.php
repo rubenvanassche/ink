@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Astronomy\Sun;
 use App\DataDisk\Actions\ApplyConfigFileAction;
 use App\DataDisk\ConfigFile;
 use App\HomeAssistant\HomeAssistantException;
@@ -13,8 +12,6 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(Sun::class, fn () => Sun::fromConfig());
-
         $this->app->singleton(ApplyConfigFileAction::class);
 
         $this->app->singleton(ConfigFile::class, fn () => $this->app->make(ApplyConfigFileAction::class)->execute());

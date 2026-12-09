@@ -6,16 +6,13 @@ use App\Frame\Data\FrameData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 
+/*
+ * A folder on the frames disk with one render: `frame.bin` for the panel, `ink-adapted.png` to
+ * look at, `interface.png` from Chrome, `snapshot.json` with the data it shows and `render.json`.
+ */
 class RenderedFrame
 {
     public function __construct(public string $directory) {}
-
-    public static function for(string $name, ?string $photo = null): self
-    {
-        $variant = $photo === null ? 'default' : substr(md5($photo), 0, 12);
-
-        return new self("{$name}/{$variant}");
-    }
 
     /*
      * Device frames live in a folder per local day, so old frames go away a whole day at a
@@ -46,12 +43,6 @@ class RenderedFrame
         return Storage::disk('frames')->exists("{$this->directory}/{$file}");
     }
 
-    /** @param array<int, RenderOutput> $outputs */
-    public function hasOutputs(array $outputs): bool
-    {
-        return collect($outputs)->every(fn (RenderOutput $output) => $this->has($output->value));
-    }
-
     public function url(string $file): string
     {
         $version = $this->has($file) ? filemtime($this->path($file)) : 0;
@@ -59,40 +50,21 @@ class RenderedFrame
         return route('preview.files.show', ['path' => "{$this->directory}/{$file}", 'v' => $version]);
     }
 
-    /*
-     * A render replaces the whole folder, so no file of an earlier render with other
-     * outputs stays behind next to the new ones.
-     */
     public function prepare(): void
     {
         Storage::disk('frames')->deleteDirectory($this->directory);
         Storage::disk('frames')->makeDirectory($this->directory);
     }
 
-    /*
-     * A frame rendered from live data keeps the data it showed, so the render can be replayed
-     * and a render of the same data is reused.
-     */
-    public function writeSnapshot(?FrameData $snapshot): void
+    public function writeSnapshot(FrameData $frame): void
     {
-        if ($snapshot === null) {
-            return;
-        }
-
-        Storage::disk('frames')->put("{$this->directory}/snapshot.json", $snapshot->toJson(JSON_PRETTY_PRINT));
+        Storage::disk('frames')->put("{$this->directory}/snapshot.json", $frame->toJson(JSON_PRETTY_PRINT));
     }
 
-    public function matchesSnapshot(?FrameData $snapshot): bool
+    public function matchesSnapshot(FrameData $frame): bool
     {
-        if ($snapshot === null) {
-            return true;
-        }
-
-        if (! $this->has('snapshot.json')) {
-            return false;
-        }
-
-        return Storage::disk('frames')->get("{$this->directory}/snapshot.json") === $snapshot->toJson(JSON_PRETTY_PRINT);
+        return $this->has('snapshot.json')
+            && Storage::disk('frames')->get("{$this->directory}/snapshot.json") === $frame->toJson(JSON_PRETTY_PRINT);
     }
 
     public function snapshot(): ?FrameData
@@ -108,15 +80,5 @@ class RenderedFrame
     public function writeDetails(array $details): void
     {
         Storage::disk('frames')->put("{$this->directory}/render.json", json_encode($details, JSON_PRETTY_PRINT));
-    }
-
-    /** @return array<string, mixed> */
-    public function details(): array
-    {
-        if (! $this->has('render.json')) {
-            return [];
-        }
-
-        return json_decode(Storage::disk('frames')->get("{$this->directory}/render.json"), true);
     }
 }

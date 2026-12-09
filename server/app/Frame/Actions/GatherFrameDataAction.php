@@ -18,17 +18,9 @@ use App\Photos\Actions\ChooseFramePhotoAction;
 use Carbon\CarbonImmutable;
 
 /*
- * Everything a device frame or the time travel page shows for one moment: the six weeks of
- * the calendar, the footer legend, the footer moment, the date card of the day, the band of
- * widgets and the photo (ChooseFramePhotoAction: a synced album photo, or a sample photo
- * before the first sync).
- *
- * A device frame asks for the weather, the shopping list and the garbage collections (from
- * Home Assistant, or their last good answer), keeps the date card of its day with the
- * forecast of that day (KeepDateCardAction), gives the widgets of the previous device frame the
- * stability bonus and shows the battery widget from the last reported voltage. The time
- * travel page has none of these, never stores a card and
- * shows the stored card of a day when there is one; it replays a stored device frame itself.
+ * Everything one frame shows: calendar, date card, band and photo. A device frame also reads
+ * Home Assistant, stores the date card of its day and gives the previous band its bonus; the
+ * time travel page builds frames without any of that.
  */
 class GatherFrameDataAction
 {

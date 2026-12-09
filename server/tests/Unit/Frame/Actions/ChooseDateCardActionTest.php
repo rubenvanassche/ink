@@ -3,7 +3,6 @@
 use App\Frame\Actions\ChooseDateCardAction;
 use App\Frame\Data\DateCardData;
 use App\Frame\Data\DayWeatherData;
-use App\Frame\Scenarios\ScenarioRepository;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -159,10 +158,9 @@ it('gives the card its Dutch weekday and month', function () {
  * moved a card, the rules no longer give the design's card on that date.
  */
 it('gives the six design scenarios the card they show, except where a decision moved the card', function (string $slug, ?string $ruleGives) {
-    $scenarios = app(ScenarioRepository::class);
-    $frame = $scenarios->find($slug);
+    $frame = scenario($slug);
 
-    $card = app(ChooseDateCardAction::class)->execute($frame->updatedAt, $scenarios->weather($slug));
+    $card = app(ChooseDateCardAction::class)->execute($frame->updatedAt, scenarioWeather($slug));
 
     if ($ruleGives === null) {
         expect($card)->toEqual($frame->dateCard);

@@ -3,6 +3,7 @@
 use App\Device\Actions\RenderDeviceFrameAction;
 use App\Frame\Rendering\Chrome;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeChrome;
 
@@ -32,14 +33,15 @@ it('renders the frame of a slot into a folder per local day, with only the files
 
     parse_str(parse_url($this->chrome->urls[0], PHP_URL_QUERY), $query);
 
-    expect($query)->toMatchArray(['theme' => 'ink', 'layer' => 'interface', 'updated_at' => '2026-12-04T15:00:00+01:00']);
+    expect($query)->toBe(['theme' => 'ink', 'layer' => 'interface'])
+        ->and($rendered->snapshot()->updatedAt->toIso8601String())->toBe('2026-12-04T15:00:00+01:00');
 });
 
 it('names the folder after the local time of the slot', function () {
     $rendered = app(RenderDeviceFrameAction::class)->execute(brussels('2026-12-05 07:00')->utc());
 
     expect($rendered->directory)->toBe('device/2026-12-05/0700')
-        ->and($rendered->details()['updated_at'])->toBe('2026-12-05T07:00:00+01:00');
+        ->and($rendered->snapshot()->updatedAt->toIso8601String())->toBe('2026-12-05T07:00:00+01:00');
 });
 
 it('reuses the frame of a slot unless asked to render again', function () {
@@ -62,12 +64,12 @@ it('renders a button press into its own folder', function () {
     $press = $action->execute(brussels('2026-12-04 15:12:34'), buttonPress: true);
 
     expect($press->directory)->toBe('device/2026-12-04/151234-button')
-        ->and($press->details()['updated_at'])->toBe('2026-12-04T15:12:34+01:00')
-        ->and($press->details()['photo'])->not->toBe($slot->details()['photo'])
+        ->and($press->snapshot()->updatedAt->toIso8601String())->toBe('2026-12-04T15:12:34+01:00')
+        ->and($press->snapshot()->photo)->not->toBe($slot->snapshot()->photo)
         ->and($slot->has('frame.bin'))->toBeTrue();
 });
 
-it('leaves no empty folder behind when a render fails', function (bool $buttonPress, string $directory) {
+it('leaves no empty folder behind when a render fails, and remembers the failure until a render succeeds', function (bool $buttonPress, string $directory) {
     $this->app->instance(Chrome::class, new class extends Chrome
     {
         public function screenshot(string $path, string $pathAndQuery, int $width, int $height, bool $transparent = false): void
@@ -82,7 +84,8 @@ it('leaves no empty folder behind when a render fails', function (bool $buttonPr
         ->toThrow(RuntimeException::class, 'Chrome is gone.');
 
     expect(Storage::disk('frames')->exists($directory))->toBeFalse()
-        ->and(Storage::disk('frames')->exists('device/2026-12-04/1400/frame.bin'))->toBeTrue();
+        ->and(Storage::disk('frames')->exists('device/2026-12-04/1400/frame.bin'))->toBeTrue()
+        ->and(Cache::get('render:failure'))->toMatchArray(['frame' => $directory, 'message' => 'Chrome is gone.']);
 
     Storage::disk('frames')->deleteDirectory('device/2026-12-04');
 
@@ -90,6 +93,12 @@ it('leaves no empty folder behind when a render fails', function (bool $buttonPr
         ->toThrow(RuntimeException::class);
 
     expect(Storage::disk('frames')->exists('device/2026-12-04'))->toBeFalse();
+
+    $this->app->instance(Chrome::class, new FakeChrome);
+
+    app(RenderDeviceFrameAction::class)->execute(brussels('2026-12-04 16:00'));
+
+    expect(Cache::get('render:failure'))->toBeNull();
 })->with([
     'a button press' => [true, 'device/2026-12-04/151234-button'],
     'a slot' => [false, 'device/2026-12-04/1512'],

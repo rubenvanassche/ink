@@ -2,6 +2,8 @@
 
 use App\DataDisk\Actions\ApplyConfigFileAction;
 use App\DataDisk\ConfigFile;
+use App\Frame\Data\DayWeatherData;
+use App\Frame\Data\FrameData;
 use App\Frame\Rendering\RenderedFrame;
 use App\Models\ContactBirthday;
 use App\Models\Photo;
@@ -31,6 +33,48 @@ function fakeDisk(string $disk): void
     Storage::set($disk, Storage::createLocalDriver(['root' => $root, 'throw' => true]));
 
     test()->beforeApplicationDestroyed(fn () => File::deleteDirectory($root));
+}
+
+/*
+ * The six design frames as fake data, in tests/Fixtures/scenarios. A scenario may carry the
+ * forecast it stands for (`weather`), for the date card rules.
+ */
+function scenario(string $slug): FrameData
+{
+    return FrameData::from(scenarioJson($slug));
+}
+
+/** @return array<int, string> */
+function scenarioSlugs(): array
+{
+    return array_map(fn (string $path) => pathinfo($path, PATHINFO_FILENAME), glob(__DIR__.'/Fixtures/scenarios/*.json'));
+}
+
+function scenarioWeather(string $slug): ?DayWeatherData
+{
+    $weather = scenarioJson($slug)['weather'] ?? null;
+
+    return $weather === null ? null : DayWeatherData::from($weather);
+}
+
+/** @return array<string, mixed> */
+function scenarioJson(string $slug): array
+{
+    return json_decode(file_get_contents(__DIR__."/Fixtures/scenarios/{$slug}.json"), true, flags: JSON_THROW_ON_ERROR);
+}
+
+/*
+ * The frame page Chrome renders, for a scenario stored as the snapshot of a render folder.
+ *
+ * @param  array<string, string>  $query
+ */
+function frameUrl(FrameData|string $frame, array $query = []): string
+{
+    $frame = is_string($frame) ? scenario($frame) : $frame;
+
+    (new RenderedFrame("scenarios/{$frame->slug}"))->writeSnapshot($frame);
+
+    return route('snapshots.show', ['path' => "scenarios/{$frame->slug}", ...$query]);
 }
 
 function brussels(string $moment): CarbonImmutable

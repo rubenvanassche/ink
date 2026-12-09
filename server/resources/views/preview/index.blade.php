@@ -47,6 +47,12 @@
                 <td>{{ $lastDeviceRequestAt->setTimezone($timezone)->format('D j M Y H:i:s') }} ({{ $lastDeviceRequestAt->locale('en')->diffForHumans() }}), see the <a href="{{ route('preview.deviceRequests.index') }}">device log</a></td>
             @endif
         </tr>
+        @if($renderFailure)
+            <tr>
+                <th>Last render</th>
+                <td class="bad">Failed {{ \Carbon\CarbonImmutable::parse($renderFailure['at'])->setTimezone($timezone)->format('D j M Y H:i') }} for <code>{{ $renderFailure['frame'] }}</code>: {{ $renderFailure['message'] }} The panel keeps the frame it shows until a render succeeds.</td>
+            </tr>
+        @endif
     </table>
 
     <h2>Calendars</h2>

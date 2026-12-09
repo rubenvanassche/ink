@@ -13,7 +13,6 @@ use App\Frame\Widgets\WidgetOutcome;
 use App\Models\Calendar;
 use App\Models\CalendarEvent;
 use App\Models\DateCard;
-use App\Preview\TimeTravel\WidgetVerdict;
 use App\Weather\CurrentWeather;
 use App\Weather\WeatherReport;
 use Carbon\CarbonImmutable;
@@ -27,8 +26,8 @@ beforeEach(function () {
 
     $this->mock(RenderFrameAction::class)
         ->shouldReceive('execute')
-        ->andReturnUsing(function (string $slug, ?string $photo = null, bool $fresh = false, ?array $outputs = null, $updatedAt = null, ?RenderedFrame $into = null, ?FrameData $snapshot = null) {
-            $this->renders[] = ['into' => $into, 'snapshot' => $snapshot];
+        ->andReturnUsing(function (FrameData $frame, RenderedFrame $into) {
+            $this->renders[] = ['into' => $into, 'snapshot' => $frame];
 
             return $into;
         });
@@ -82,10 +81,19 @@ function storeTimeTravelDeviceFrame(RenderedFrame $folder, CarbonImmutable $mome
     $folder->writeSnapshot($frame);
 }
 
-/** @return array<string, WidgetVerdict> */
-function verdictsByKind(array $verdicts): array
+/**
+ * The widgets of the sheet in their order, with the outcome and the reason the page shows.
+ *
+ * @return array<string, array{outcome: WidgetOutcome, reason: string}>
+ */
+function sheetVerdicts(string $sheet): array
 {
-    return collect($verdicts)->keyBy(fn (WidgetVerdict $verdict) => $verdict->kind->value)->all();
+    preg_match_all('/data-widget="(?!datum)([a-z]+)".*?data-outcome="([a-z-]+)".*?<p>(.*?)<\/p>/s', $sheet, $matches, PREG_SET_ORDER);
+
+    return collect($matches)->mapWithKeys(fn (array $match) => [$match[1] => [
+        'outcome' => WidgetOutcome::from($match[2]),
+        'reason' => html_entity_decode($match[3], ENT_QUOTES),
+    ]])->all();
 }
 
 it('shows the chosen date and hour and renders its frame from the stored events', function () {
@@ -100,17 +108,17 @@ it('shows the chosen date and hour and renders its frame from the stored events'
         'ends_at' => brussels('2027-01-15 11:00')->utc(),
     ]);
 
-    $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'hour' => 7]))
+    $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '07:00']))
         ->assertOk()
         ->assertSee('Thursday 14 January 2027, 07:00')
-        ->assertSee(route('preview.timeTravelFrames.show', ['date' => '2027-01-14', 'time' => '07:00', 'file' => 'ink-adapted.png']))
+        ->assertSee(route('preview.timeTravelFrames.show', ['date' => '2027-01-14', 'time' => '07:00']))
         ->assertSee('value="2027-01-14"', false)
         ->assertSee('value="07:00"', false)
         ->assertSee(route('preview.timeTravel.show', ['date' => '2027-01-21', 'time' => '07:00']));
 
     expect($this->renders)->toBe([]);
 
-    $this->get(route('preview.timeTravelFrames.show', ['date' => '2027-01-14', 'time' => '07:00', 'file' => 'ink-adapted.png']))
+    $this->get(route('preview.timeTravelFrames.show', ['date' => '2027-01-14', 'time' => '07:00']))
         ->assertRedirectContains('/preview/files/time-travel/2027-01-14/0700/ink-adapted.png');
 
     /** @var FrameData $snapshot */
@@ -126,17 +134,13 @@ it('shows the chosen date and hour and renders its frame from the stored events'
         ->and($snapshot->legend[0]->name)->toBe('Thuis');
 });
 
-it('links the pictures directly once they are rendered for the same data', function () {
-    $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '07:00']));
-
-    $this->get(route('preview.timeTravelFrames.show', ['date' => '2027-01-14', 'time' => '07:00', 'file' => 'screen.png']));
+it('links the picture directly once it is rendered for the same data', function () {
+    $this->get(route('preview.timeTravelFrames.show', ['date' => '2027-01-14', 'time' => '07:00']));
 
     $folder = new RenderedFrame('time-travel/2027-01-14/0700');
     $folder->writeSnapshot($this->renders[0]['snapshot']);
 
-    foreach (['screen.png', 'ink.png', 'ink-adapted.png', 'screen-half.png', 'ink-half.png', 'ink-adapted-half.png'] as $file) {
-        Storage::disk('frames')->put("{$folder->directory}/{$file}", 'png');
-    }
+    Storage::disk('frames')->put("{$folder->directory}/ink-adapted.png", 'png');
 
     $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '07:00']))
         ->assertSee('/preview/files/time-travel/2027-01-14/0700/ink-adapted.png', false)
@@ -149,41 +153,14 @@ it('links the pictures directly once they are rendered for the same data', funct
         ->assertSee('/preview/time-travel/frame?', false);
 });
 
-it('makes the half size copy of a picture for the scaled frame, averaged in linear light', function () {
-    $folder = new RenderedFrame('time-travel/2027-01-14/0700');
-    $picture = imagecreatetruecolor(4, 4);
-    imagefilledrectangle($picture, 0, 0, 3, 3, 0xFFFFFF);
-    imagesetpixel($picture, 0, 0, 0x000000);
-    imagesetpixel($picture, 1, 1, 0x000000);
-    Storage::disk('frames')->makeDirectory($folder->directory);
-    imagepng($picture, $folder->path('ink-adapted.png'));
-
-    $this->get(route('preview.timeTravelFrames.show', ['date' => '2027-01-14', 'time' => '07:00', 'file' => 'ink-adapted-half.png']))
-        ->assertRedirectContains('/preview/files/time-travel/2027-01-14/0700/ink-adapted-half.png');
-
-    $half = imagecreatefrompng($folder->path('ink-adapted-half.png'));
-
-    expect([imagesx($half), imagesy($half)])->toBe([2, 2])
-        ->and(imagecolorat($half, 0, 0) & 0xFF)->toBe(188)
-        ->and(imagecolorat($half, 1, 0) & 0xFF)->toBe(255);
-});
-
 it('draws the band and the other widgets in the adapted ink colours of the frame picture', function () {
-    $response = $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '18:00']));
+    $sheet = $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '18:00']))->viewData('sheet');
 
-    foreach (['bandSheet', 'lostSheet', 'absentSheet'] as $sheet) {
-        expect($response->viewData($sheet))->not->toContain('#000000')
-            ->and($response->viewData($sheet))->not->toContain('%23000000')
-            ->and($response->viewData($sheet))->toContain('#2F3B4D');
-    }
-
-    expect($response->viewData('bandSheet'))->toContain('data-widget="datum"')
-        ->and($response->viewData('bandSheet'))->toContain('data-widget="weer"');
-});
-
-it('refuses a picture the page does not render', function () {
-    $this->get(route('preview.timeTravelFrames.show', ['date' => '2027-01-14', 'time' => '07:00', 'file' => 'frame.bin']))
-        ->assertSessionHasErrors('file');
+    expect($sheet)->not->toContain('#000000')
+        ->and($sheet)->not->toContain('%23000000')
+        ->and($sheet)->toContain('#2F3B4D')
+        ->and($sheet)->toContain('data-widget="datum"')
+        ->and($sheet)->toContain('data-widget="weer"');
 });
 
 it('shows the moment the panel shows now without a choice', function () {
@@ -199,7 +176,6 @@ it('refuses a date or a time that does not exist', function (array $query) {
 })->with([
     [['date' => '2027-02-30']],
     [['date' => 'tomorrow']],
-    [['hour' => 24]],
     [['time' => '25:00']],
     [['time' => 'noon']],
 ]);
@@ -207,11 +183,11 @@ it('refuses a date or a time that does not exist', function (array $query) {
 it('says when the six weeks run past the stored events', function () {
     storeRefreshedCalendar();
 
-    $this->get(route('preview.timeTravel.show', ['date' => '2027-05-20', 'hour' => 9]))
+    $this->get(route('preview.timeTravel.show', ['date' => '2027-05-20', 'time' => '09:00']))
         ->assertOk()
         ->assertSee('Events are stored up to Mon 7 Jun 2027. Days from then on show only public holidays and birthdays.');
 
-    $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'hour' => 9]))
+    $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '09:00']))
         ->assertOk()
         ->assertDontSee('Events are stored up to');
 });
@@ -219,7 +195,7 @@ it('says when the six weeks run past the stored events', function () {
 it('says when the six weeks start before the refreshed range', function () {
     storeRefreshedCalendar();
 
-    $this->get(route('preview.timeTravel.show', ['date' => '2026-11-20', 'hour' => 9]))
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-11-20', 'time' => '09:00']))
         ->assertOk()
         ->assertSee('Days before Mon 30 Nov 2026 are no longer refreshed.');
 });
@@ -241,11 +217,11 @@ it('is in the preview navigation', function () {
 it('shows the date card of that day without storing it, and where it comes from', function () {
     storeRefreshedCalendar();
 
-    $this->get(route('preview.timeTravel.show', ['date' => '2027-03-28', 'hour' => 10]))
+    $this->get(route('preview.timeTravel.show', ['date' => '2027-03-28', 'time' => '10:00']))
         ->assertOk()
-        ->assertViewHas('dateCardReason', fn (string $reason) => $reason === 'Card pasen. The card the rules give without weather.');
+        ->assertViewHas('sheet', fn (string $sheet) => str_contains($sheet, 'Card pasen. The card the rules give without weather.'));
 
-    $this->get(route('preview.timeTravelFrames.show', ['date' => '2027-03-28', 'time' => '10:00', 'file' => 'screen.png']));
+    $this->get(route('preview.timeTravelFrames.show', ['date' => '2027-03-28', 'time' => '10:00']));
 
     expect($this->renders[0]['snapshot']->dateCard->decoration)->toBe('pasen')
         ->and(DateCard::query()->count())->toBe(0);
@@ -257,13 +233,13 @@ it('replays the device frame the panel showed at a past moment, with its weather
     RenderedFrame::forDeviceSlot(brussels('2026-12-08 14:00'))->writeSnapshot($stored);
     RenderedFrame::forButtonPress(brussels('2026-12-08 14:31:12'))->writeSnapshot($stored);
 
-    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'hour' => 15]))
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'time' => '15:00']))
         ->assertOk()
         ->assertSee('The device frame <code>device/2026-12-08/143112-button</code>', false)
         ->assertSee('Zon')
         ->assertDontSee('No calendar was refreshed yet');
 
-    $this->get(route('preview.timeTravelFrames.show', ['date' => '2026-12-08', 'time' => '15:00', 'file' => 'ink.png']));
+    $this->get(route('preview.timeTravelFrames.show', ['date' => '2026-12-08', 'time' => '15:00']));
 
     expect($this->renders[0]['snapshot']->widgets[0]->value)->toBe('4°');
 });
@@ -271,15 +247,15 @@ it('replays the device frame the panel showed at a past moment, with its weather
 it('builds a frame without weather where no device frame covers the moment', function () {
     RenderedFrame::forDeviceSlot(brussels('2026-12-08 14:00'))->writeSnapshot(app(GatherFrameDataAction::class)->execute(brussels('2026-12-08 14:00')));
 
-    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'hour' => 13]))
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'time' => '13:00']))
         ->assertOk()
         ->assertSee('No device frame covers this moment');
 
-    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'hour' => 17]))
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'time' => '17:00']))
         ->assertOk()
         ->assertSee('This moment is after now and no frame was rendered ahead for it');
 
-    $this->get(route('preview.timeTravelFrames.show', ['date' => '2026-12-08', 'time' => '17:00', 'file' => 'ink.png']));
+    $this->get(route('preview.timeTravelFrames.show', ['date' => '2026-12-08', 'time' => '17:00']));
 
     expect($this->renders[0]['snapshot']->widgets[0]->value)->toBe('–')
         ->and($this->renders[0]['snapshot']->weatherReport)->toBeNull();
@@ -288,7 +264,7 @@ it('builds a frame without weather where no device frame covers the moment', fun
 it('replays a frame rendered ahead for exactly that slot', function () {
     RenderedFrame::forDeviceSlot(brussels('2026-12-08 16:00'))->writeSnapshot(app(GatherFrameDataAction::class)->execute(brussels('2026-12-08 16:00')));
 
-    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'hour' => 16]))
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'time' => '16:00']))
         ->assertSee('The device frame <code>device/2026-12-08/1600</code>', false);
 });
 
@@ -381,45 +357,41 @@ it('explains every widget: the band, the near misses first, then why the others 
         ->assertSee('Lost on score (5)')
         ->assertSee('Nothing to show (7)');
 
-    $verdicts = $response->viewData('verdicts');
-    $byKind = verdictsByKind($verdicts);
+    $byKind = sheetVerdicts($response->viewData('sheet'));
 
-    expect(collect($verdicts)->map(fn (WidgetVerdict $verdict) => $verdict->kind->value)->all())->toBe([
+    expect(array_keys($byKind))->toBe([
         'weer', 'waarschuwing', 'regen', 'wind',
         'pollen', 'jarig', 'maan', 'zon', 'daglicht',
         'zonkracht', 'morgen', 'batterij', 'lucht', 'afval', 'boodschappen', 'vanavond',
     ])
-        ->and($byKind['weer']->outcome)->toBe(WidgetOutcome::Pinned)
-        ->and($byKind['wind']->reason)->toBe('Scored 74, plus 5 because the previous frame showed it: 79. Place 3 of 3. Without the bonus Pollen (79) would have taken its place.')
-        ->and($byKind['pollen']->reason)->toBe('Tied with Wind at 79. Wind was on the previous frame, so it stays.')
-        ->and($byKind['pollen']->shortBy)->toBe(0)
-        ->and($byKind['jarig']->reason)->toBe('Scored 75, more than Wind (74). But Wind was on the previous frame and keeps its place with the stability bonus: 74 + 5 = 79.')
-        ->and($byKind['maan']->reason)->toBe('44 points short of Wind (79), the lowest widget in the band.')
-        ->and($byKind['maan']->outcome)->toBe(WidgetOutcome::ScoreTooLow)
-        ->and($byKind['zonkracht']->outcome)->toBe(WidgetOutcome::BelowThreshold)
-        ->and($byKind['zonkracht']->reason)->toBe('UV index at most 2 for the rest of today. It shows from 6.')
-        ->and($byKind['morgen']->outcome)->toBe(WidgetOutcome::OutsideItsTime)
-        ->and($byKind['morgen']->reason)->toBe('Shows from 17:00.')
-        ->and($byKind['batterij']->outcome)->toBe(WidgetOutcome::NothingToReport)
-        ->and($byKind['lucht']->outcome)->toBe(WidgetOutcome::NoData)
-        ->and($byKind['afval']->outcome)->toBe(WidgetOutcome::SourceMissing)
-        ->and($byKind['afval']->reason)->toBe('The device frame had no garbage collections: the source failed or its answer was too old.')
-        ->and($byKind['vanavond']->outcome)->toBe(WidgetOutcome::NotConnected)
-        ->and($response->viewData('lostSheet'))->toContain('data-widget="pollen"')
-        ->and($response->viewData('absentSheet'))->toContain('data-widget="zonkracht"');
+        ->and($byKind['weer']['outcome'])->toBe(WidgetOutcome::Pinned)
+        ->and($byKind['wind']['reason'])->toBe('Scored 74, plus 5 because the previous frame showed it: 79. Place 3 of 3. Without the bonus Pollen (79) would have taken its place.')
+        ->and($byKind['pollen']['reason'])->toBe('Tied with Wind at 79. Wind was on the previous frame, so it stays.')
+        ->and($byKind['jarig']['reason'])->toBe('Scored 75, more than Wind (74). But Wind was on the previous frame and keeps its place with the stability bonus: 74 + 5 = 79.')
+        ->and($byKind['maan']['reason'])->toBe('44 points short of Wind (79), the lowest widget in the band.')
+        ->and($byKind['maan']['outcome'])->toBe(WidgetOutcome::ScoreTooLow)
+        ->and($byKind['zonkracht']['outcome'])->toBe(WidgetOutcome::BelowThreshold)
+        ->and($byKind['zonkracht']['reason'])->toBe('UV index at most 2 for the rest of today. It shows from 6.')
+        ->and($byKind['morgen']['outcome'])->toBe(WidgetOutcome::OutsideItsTime)
+        ->and($byKind['morgen']['reason'])->toBe('Shows from 17:00.')
+        ->and($byKind['batterij']['outcome'])->toBe(WidgetOutcome::NothingToReport)
+        ->and($byKind['lucht']['outcome'])->toBe(WidgetOutcome::NoData)
+        ->and($byKind['afval']['outcome'])->toBe(WidgetOutcome::SourceMissing)
+        ->and($byKind['afval']['reason'])->toBe('The device frame had no garbage collections: the source failed or its answer was too old.')
+        ->and($byKind['vanavond']['outcome'])->toBe(WidgetOutcome::NotConnected);
 });
 
 it('says a built frame has no sources, and why the weather widgets are missing', function () {
     $response = $this->get(route('preview.timeTravel.show', ['date' => '2027-01-14', 'time' => '18:00']));
 
-    $byKind = verdictsByKind($response->viewData('verdicts'));
+    $byKind = sheetVerdicts($response->viewData('sheet'));
 
-    expect($byKind['regen']->outcome)->toBe(WidgetOutcome::SourceMissing)
-        ->and($byKind['regen']->reason)->toBe('Built frames have no weather: only a device frame asks for it.')
-        ->and($byKind['morgen']->outcome)->toBe(WidgetOutcome::SourceMissing)
-        ->and($byKind['batterij']->reason)->toBe('Built frames have no battery voltage: only a device frame asks for it.')
-        ->and($byKind['jarig']->reason)->toBe('Nobody in the list has a birthday today.')
-        ->and($byKind['zon']->outcome)->toBe(WidgetOutcome::Won);
+    expect($byKind['regen']['outcome'])->toBe(WidgetOutcome::SourceMissing)
+        ->and($byKind['regen']['reason'])->toBe('Built frames have no weather: only a device frame asks for it.')
+        ->and($byKind['morgen']['outcome'])->toBe(WidgetOutcome::SourceMissing)
+        ->and($byKind['batterij']['reason'])->toBe('Built frames have no battery voltage: only a device frame asks for it.')
+        ->and($byKind['jarig']['reason'])->toBe('Nobody in the list has a birthday today.')
+        ->and($byKind['zon']['outcome'])->toBe(WidgetOutcome::Won);
 });
 
 it('says when a device frame was stored before the scores were kept', function () {
@@ -431,6 +403,6 @@ it('says when a device frame was stored before the scores were kept', function (
     $frame->writeSnapshot($snapshot);
 
     $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'time' => '14:00']))
-        ->assertSee('This device frame has no scores')
-        ->assertViewHas('verdicts', []);
+        ->assertSee('This device frame was stored before the server kept scores')
+        ->assertViewHas('sheet', fn (string $sheet) => str_contains($sheet, 'This device frame has no scores'));
 });

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Tesserae;
 
 use App\Frame\Rendering\RenderedFrame;
-use App\Frame\Rendering\RenderOutput;
 use App\Http\Controllers\Controller;
 use App\Models\TesseraeDevice;
 use App\Tesserae\Actions\ReadTesseraeFrameAction;
@@ -27,7 +26,7 @@ class RendersController extends Controller
 
         $frame = new RenderedFrame($directory);
 
-        abort_unless($frame->has(RenderOutput::Frame->value), 404);
+        abort_unless($frame->has('frame.bin'), 404);
 
         try {
             $bytes = $readFrame->execute($frame);

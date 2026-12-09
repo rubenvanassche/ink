@@ -184,7 +184,7 @@ wedding_day: 2012-09-11
 # section 11. A device frame keeps the card of its first render of the day, so a change here
 # shows from the next day on.
 #
-# `off` lists cards that never show, by their name in docs/ARCHITECTURE.md section 11.
+# `off` lists cards that never show, by their name in docs/ARCHITECTURE.md section 8.
 # `weather` sets when a weather card applies: snow forecast or a maximum below
 # frost_below_degrees (November to March), rain from light_rain_mm, rain_mm and
 # heavy_rain_mm in the day, a maximum above hot_above_degrees (May to September), wind from

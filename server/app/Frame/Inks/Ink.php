@@ -4,19 +4,15 @@ namespace App\Frame\Inks;
 
 use ValueError;
 
-enum Ink
+/* The value is the index of the ink in an InkMap and a palette, `code()` its nibble on the panel. */
+enum Ink: int
 {
-    case White;
-    case Black;
-    case Red;
-    case Yellow;
-    case Blue;
-    case Green;
-
-    public static function fromIndex(int $index): self
-    {
-        return self::cases()[$index] ?? throw new ValueError("No ink has index {$index}.");
-    }
+    case White = 0;
+    case Black = 1;
+    case Red = 2;
+    case Yellow = 3;
+    case Blue = 4;
+    case Green = 5;
 
     public static function fromConfigKey(string $key): self
     {
@@ -27,18 +23,6 @@ enum Ink
         }
 
         throw new ValueError("No ink is called `{$key}`.");
-    }
-
-    public function index(): int
-    {
-        return match ($this) {
-            self::White => 0,
-            self::Black => 1,
-            self::Red => 2,
-            self::Yellow => 3,
-            self::Blue => 4,
-            self::Green => 5,
-        };
     }
 
     public function code(): int

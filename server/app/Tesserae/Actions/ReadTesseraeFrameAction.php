@@ -4,7 +4,6 @@ namespace App\Tesserae\Actions;
 
 use App\Frame\Inks\Ink;
 use App\Frame\Rendering\RenderedFrame;
-use App\Frame\Rendering\RenderOutput;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -18,7 +17,7 @@ class ReadTesseraeFrameAction
 {
     public function execute(RenderedFrame $frame): string
     {
-        $bytes = Storage::disk('frames')->get("{$frame->directory}/".RenderOutput::Frame->value);
+        $bytes = Storage::disk('frames')->get("{$frame->directory}/frame.bin");
 
         if (strlen($bytes) !== 960_000) {
             throw new RuntimeException("The frame in `{$frame->directory}` has ".strlen($bytes).' bytes instead of 960,000.');

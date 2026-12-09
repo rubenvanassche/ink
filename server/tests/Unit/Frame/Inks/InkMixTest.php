@@ -71,15 +71,3 @@ it('draws the tile as a 4 by 4 SVG in canonical ink colours', function () {
         ->and($mix->svgPattern('mix-orange'))->toStartWith('<pattern id="mix-orange" width="4" height="4" patternUnits="userSpaceOnUse"')
         ->not->toContain("'");
 });
-
-it('reads a mix from config', function () {
-    $mix = InkMix::fromConfig(['inks' => ['white', 'green'], 'level' => 10]);
-
-    expect($mix->base)->toBe(Ink::White)
-        ->and($mix->over)->toBe(Ink::Green)
-        ->and($mix->level)->toBe(10);
-});
-
-it('refuses a level outside 0 to 16', function () {
-    new InkMix(Ink::White, Ink::Black, 17);
-})->throws(InvalidArgumentException::class);

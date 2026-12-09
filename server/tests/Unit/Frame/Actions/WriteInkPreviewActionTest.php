@@ -4,7 +4,7 @@ use App\Frame\Actions\WriteInkPreviewAction;
 use App\Frame\Inks\InkMap;
 use App\Frame\Inks\InkPalette;
 
-it('paints each ink in its measured colour', function () {
+it('paints each ink in its measured colour, adapted so the white ink is screen white', function () {
     config(['inks.palette' => [
         'white' => '#E8E8E8',
         'black' => '#191E21',
@@ -31,17 +31,9 @@ it('paints each ink in its measured colour', function () {
 
     expect(imagesx($image))->toBe(7)
         ->and(imagesy($image))->toBe(1)
-        ->and($colours)->toBe(['#E8E8E8', '#191E21', '#B21318', '#EFDE44', '#2157BA', '#125F20', 'transparent']);
-});
-
-it('paints each ink in the colours of a given palette', function () {
-    $path = sys_get_temp_dir().'/'.uniqid('preview-test-').'.png';
-
-    app(WriteInkPreviewAction::class)->execute(new InkMap(2, 1, "\x00\x01"), $path, InkPalette::canonical());
-
-    $image = imagecreatefrompng($path);
-    unlink($path);
-
-    expect(imagecolorsforindex($image, imagecolorat($image, 0, 0)))->toMatchArray(['red' => 255, 'green' => 255, 'blue' => 255])
-        ->and(imagecolorsforindex($image, imagecolorat($image, 1, 0)))->toMatchArray(['red' => 0, 'green' => 0, 'blue' => 0]);
+        ->and($colours)->toBe([
+            ...array_map(fn (array $rgb) => sprintf('#%02X%02X%02X', ...$rgb), InkPalette::measured()->adaptedToWhite()->srgb),
+            'transparent',
+        ])
+        ->and($colours[0])->toBe('#FFFFFF');
 });

@@ -6,7 +6,7 @@ use App\Frame\Data\WidgetCandidateData;
 use App\Frame\Widgets\WidgetKind;
 
 /*
- * The four widgets of the band (docs/ARCHITECTURE.md section 10):
+ * The four widgets of the band (docs/ARCHITECTURE.md section 7):
  *
  * - Weer always takes the first column, Batterij the last one when it applies;
  * - the other columns go to the highest scores, where a widget that the previous frame showed

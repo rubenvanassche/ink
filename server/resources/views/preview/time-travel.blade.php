@@ -3,8 +3,6 @@
     $stepLabel = fn ($target) => ($target->at->isSameDay($moment) ? '' : $target->at->format('D j M').' ').$timeFormat($target->at);
     $link = fn ($target) => route('preview.timeTravel.show', $target->query());
     $at = fn ($day) => route('preview.timeTravel.show', \App\Preview\TimeTravel\TimelineMoment::queryFor($day));
-    $lost = collect($verdicts)->filter(fn ($verdict) => $verdict->candidate !== null && ! $verdict->candidate->shown);
-    $absent = collect($verdicts)->filter(fn ($verdict) => $verdict->candidate === null);
     $timezone = config('frame.schedule.timezone');
 @endphp
 <x-preview.layout title="Time travel">
@@ -88,39 +86,32 @@
         .far { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; font-size: 14px; }
         .far input, .far button { font: inherit; padding: 4px 8px; }
 
-        #time-travel > label { top: calc(var(--bar, 64px) + 8px); }
-        #time-travel .stage { background: #F4F2ED; }
-        #time-travel .stage::before { content: 'Chrome renders this frame the first time it is shown. That takes a few seconds.'; position: absolute; top: 120px; left: 0; right: 0; text-align: center; color: #6B665E; }
-
         iframe.sheet { display: block; width: 100%; height: 240px; border: 0; }
-        .sources { margin: 10px 0 0; font-size: 13px; color: #6B665E; max-width: 1200px; }
+        .sources { margin: 10px 0 12px; font-size: 13px; color: #6B665E; max-width: 1200px; }
 
-        .full-head, .scaled-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
-        .full-head h2, .scaled-head h2 { margin: 0; }
-        .time-travel .scaled, .full-head [data-layout-switch] { display: none; }
+        .frame-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
+        .frame-head h2 { margin: 0; }
         .frame-column .step { font: inherit; font-weight: 600; cursor: pointer; }
-        .scaled-tabs { display: inline-flex; gap: 4px; }
-        .scaled-tabs input { position: absolute; opacity: 0; pointer-events: none; }
-        .scaled-tabs label { padding: 4px 10px; border: 1px solid #B5AFA3; border-radius: 6px; background: #F4F2ED; cursor: pointer; font-size: 13px; font-weight: 600; }
-        .scaled-tabs input:checked + label { background: #1F1D1A; color: #FFFFFF; border-color: #1F1D1A; }
-        .scaled-tabs input:focus-visible + label { outline: 2px solid #1D4ED8; outline-offset: 2px; }
-        .scaled-stage { position: relative; width: fit-content; background: #F4F2ED; outline: 1px solid #B5AFA3; }
-        .scaled-stage::before { content: 'Chrome renders this frame the first time it is shown.'; position: absolute; top: 80px; left: 24px; right: 24px; text-align: center; color: #6B665E; font-size: 14px; }
-        .scaled-stage picture { display: none; }
-        .scaled-stage img { position: relative; display: block; width: auto; height: var(--frame-height, 760px); image-rendering: auto; }
-        .scaled:has(#scaled-0:checked) [data-scaled-index="0"],
-        .scaled:has(#scaled-1:checked) [data-scaled-index="1"],
-        .scaled:has(#scaled-2:checked) [data-scaled-index="2"] { display: block; }
+        .stage { position: relative; width: fit-content; background: #F4F2ED; outline: 1px solid #B5AFA3; }
+        .stage::before { content: 'Chrome renders this frame the first time it is shown. That takes a few seconds.'; position: absolute; top: 80px; left: 24px; right: 24px; text-align: center; color: #6B665E; font-size: 14px; }
+        .stage img { position: relative; display: block; width: 1200px; height: 1600px; max-width: none; image-rendering: pixelated; }
+        [data-layout=side] .side-switch, [data-layout=full] .full-switch { display: none; }
 
+        /*
+         * Side by side the frame is scaled to fit under the moment bar. A browser that scales a
+         * dithered picture smoothly (image-rendering: auto) shows the calmest result; pixelated
+         * scaling drops dots and shimmers.
+         */
         @media (min-width: 1200px) {
             [data-layout=side] .columns { display: grid; grid-template-columns: auto minmax(668px, 1fr); gap: 0 36px; align-items: start; margin-top: 44px; max-width: none; }
             [data-layout=side] .frame-column { position: sticky; top: calc(var(--bar, 64px) + 14px); margin-top: 0; }
             [data-layout=side] .frame-column .frame-lead { width: 0; min-width: 100%; margin: 10px 0 0; font-size: 13px; }
             [data-layout=side] .frame-column .note { width: 0; min-width: 100%; font-size: 13px; }
             [data-layout=side] .explain-column > section:first-child { margin-top: 0; }
-            [data-layout=side] .scaled { display: block; }
-            [data-layout=side] .full { display: none; }
-            [data-layout=full] .full-head [data-layout-switch] { display: inline-flex; }
+            [data-layout=side] .stage img { width: auto; height: clamp(400px, calc(100vh - var(--bar, 64px) - 200px), 800px); image-rendering: auto; }
+        }
+        @media (max-width: 1199px) {
+            .side-switch, .full-switch { display: none; }
         }
 
         @media (max-width: 900px) {
@@ -207,32 +198,13 @@
 
         <div class="columns">
         <section id="frame" class="frame-column">
-            <div class="scaled" aria-label="The frame, scaled to fit the window">
-                <div class="scaled-head">
-                    <h2>Frame</h2>
-                    <span class="scaled-tabs" role="radiogroup" aria-label="Picture">
-                        @foreach($frameUrls as $label => $url)
-                            <input type="radio" name="scaled-picture" id="scaled-{{ $loop->index }}" value="{{ $loop->index }}" @checked($label === 'Ink (adapted)')>
-                            <label for="scaled-{{ $loop->index }}">{{ $label }}</label>
-                        @endforeach
-                    </span>
-                    <button type="button" class="step" data-layout-switch="full">Real size 1:1</button>
-                </div>
-                <div class="scaled-stage">
-                    @foreach($frameUrls as $label => $url)
-                        <picture data-scaled-index="{{ $loop->index }}">
-                            <source media="(max-resolution: 1.5dppx), (-webkit-max-device-pixel-ratio: 1.5)" srcset="{{ $halfUrls[$label] }}">
-                            <img src="{{ $url }}" width="1200" height="1600" alt="{{ $label }}">
-                        </picture>
-                    @endforeach
-                </div>
+            <div class="frame-head">
+                <h2>Frame</h2>
+                <button type="button" class="step full-switch" data-layout-switch="full">Real size 1:1</button>
+                <button type="button" class="step side-switch" data-layout-switch="side">Side by side</button>
             </div>
-
-            <div class="full">
-                <div class="full-head">
-                    <h2>Frame</h2>
-                    <button type="button" class="step" data-layout-switch="side">Side by side</button>
-                </div>
+            <div class="stage">
+                <img src="{{ $frameUrl }}" width="1200" height="1600" alt="The frame in the colours of the panel">
             </div>
 
             <p class="lead frame-lead">
@@ -248,16 +220,6 @@
             @foreach($notes as $note)
                 <p class="note">{{ $note }}</p>
             @endforeach
-
-            <div class="full">
-                <x-preview.viewer
-                    id="time-travel"
-                    :width="1200"
-                    :height="1600"
-                    selected="Ink (adapted)"
-                    :images="$frameUrls"
-                />
-            </div>
         </section>
 
         <div class="explain-column">
@@ -271,7 +233,6 @@
             @if($frame->candidates === [])
                 <p class="note">This device frame was stored before the server kept scores, so the page cannot say why these widgets were chosen.</p>
             @endif
-            <iframe class="sheet" title="The band of this moment" srcdoc="{{ $bandSheet }}"></iframe>
             @if($frame->weatherReport || $frame->groceryList || $frame->garbageSchedule)
                 <p class="sources">
                     @if($frame->weatherReport)
@@ -285,27 +246,7 @@
                     @endif
                 </p>
             @endif
-        </section>
-
-        <section id="not-shown">
-            <h2>Not shown</h2>
-            <p class="lead">Every other widget the frame knows, and why it is not in the band at this moment. The near misses come first.</p>
-
-            @if($verdicts === [])
-                <p class="note">This device frame has no scores, so the page cannot say which widgets were left out.</p>
-            @else
-                <h3>Lost on score ({{ $lost->count() }})</h3>
-                <p class="lead">These widgets had something to show, drawn here as the frame would have drawn them, but their total stayed under the red line.</p>
-                @if($lost->isEmpty())
-                    <p class="muted">None: every widget that wanted a column got one.</p>
-                @else
-                    <iframe class="sheet" title="Widgets that lost on score" srcdoc="{{ $lostSheet }}"></iframe>
-                @endif
-
-                <h3>Nothing to show ({{ $absent->count() }})</h3>
-                <p class="lead">These widgets did not ask for a column: their value stayed under its threshold in config.yaml, it was not their time of day, or their source had no data.</p>
-                <iframe class="sheet" title="Widgets with nothing to show" srcdoc="{{ $absentSheet }}"></iframe>
-            @endif
+            <iframe class="sheet" title="The band of this moment and the widgets that are not in it" srcdoc="{{ $sheet }}"></iframe>
         </section>
         </div>
         </div>
@@ -389,51 +330,23 @@
             window.addEventListener('resize', measureBar);
 
             /*
-             * Side by side the frame is scaled to fit the window under the moment bar, next to
-             * its explanation. "Real size 1:1" switches to one column with the 1:1 viewer.
+             * "Real size 1:1" shows the frame pixel for pixel in one column, "Side by side" next
+             * to its explanation. The choice is remembered.
              */
             var page = document.getElementById('time-travel-page');
-            var column = page.querySelector('.frame-column');
-            var stage = page.querySelector('.scaled-stage');
-
-            function fitFrame() {
-                var others = Array.prototype.reduce.call(column.children, function (sum, child) {
-                    return child.offsetParent === null || child.contains(stage) ? sum : sum + child.offsetHeight + 10;
-                }, page.querySelector('.scaled-head').offsetHeight + 8);
-
-                var byHeight = window.innerHeight - bar.offsetHeight - others - 32;
-                var byWidth = (page.clientWidth - 36 - 668) * 4 / 3;
-
-                /*
-                 * At most half size: 600 by 800 points shows the half size copy pixel for pixel on
-                 * a screen of one pixel per point, and the full picture pixel for pixel on two.
-                 */
-                page.style.setProperty('--frame-height', Math.max(400, Math.min(800, byHeight, byWidth)) + 'px');
-            }
-
-            function setLayout(layout, remember) {
-                page.dataset.layout = layout;
-
-                if (remember) {
-                    localStorage.setItem('familieframe.timeTravelLayout', layout);
-                }
-
-                fitFrame();
-                window.dispatchEvent(new Event('resize'));
-            }
 
             page.querySelectorAll('[data-layout-switch]').forEach(function (button) {
                 button.addEventListener('click', function () {
-                    setLayout(button.dataset.layoutSwitch, true);
+                    page.dataset.layout = button.dataset.layoutSwitch;
+                    localStorage.setItem('familieframe.timeTravelLayout', button.dataset.layoutSwitch);
                 });
             });
 
-            setLayout(localStorage.getItem('familieframe.timeTravelLayout') || 'side', false);
-            window.addEventListener('resize', fitFrame);
+            page.dataset.layout = localStorage.getItem('familieframe.timeTravelLayout') || 'side';
 
             /*
-             * The sheets draw the frame's own widgets in a document of their own, so the
-             * frame's stylesheet stays apart from this page. Each takes the height of its content.
+             * The sheet draws the frame's own widgets in a document of its own, so the frame's
+             * stylesheet stays apart from this page. It takes the height of its content.
              */
             var sheets = document.querySelectorAll('iframe.sheet');
             var waiting = sheets.length;

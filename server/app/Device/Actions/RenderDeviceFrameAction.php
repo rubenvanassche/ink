@@ -5,7 +5,6 @@ namespace App\Device\Actions;
 use App\Frame\Actions\GatherFrameDataAction;
 use App\Frame\Actions\RenderFrameAction;
 use App\Frame\Rendering\RenderedFrame;
-use App\Frame\Rendering\RenderOutput;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +20,8 @@ class RenderDeviceFrameAction
     /*
      * Renders the frame of a slot, or of a button press at that moment. The scheduler and an
      * early device can ask for the same slot at the same time, so one waits for the other and
-     * then finds the frame ready.
+     * then finds the frame ready. A failed render leaves no folder, so the panel keeps the
+     * frame it shows, and the status page shows the failure until a render succeeds.
      */
     public function execute(CarbonImmutable $moment, bool $buttonPress = false, bool $fresh = false): RenderedFrame
     {
@@ -29,34 +29,31 @@ class RenderDeviceFrameAction
             ? RenderedFrame::forButtonPress($moment)
             : RenderedFrame::forDeviceSlot($moment);
 
-        return Cache::lock("device-frame:{$target->directory}", 300)->block(120, function () use ($target, $moment, $buttonPress, $fresh) {
-            if (! $fresh && $target->has(RenderOutput::Frame->value)) {
+        return Cache::lock("render:{$target->directory}", 300)->block(120, function () use ($target, $moment, $buttonPress, $fresh) {
+            if (! $fresh && $target->has('frame.bin')) {
                 return $target;
             }
 
-            $frame = $this->gatherFrameData->execute($moment, $buttonPress, forDevice: true);
-
             try {
-                return $this->renderFrame->execute(
-                    $frame->slug,
-                    fresh: true,
-                    outputs: [RenderOutput::Frame, RenderOutput::InkAdapted],
-                    updatedAt: $frame->updatedAt,
-                    into: $target,
-                    snapshot: $frame,
-                );
+                $rendered = $this->renderFrame->execute($this->gatherFrameData->execute($moment, $buttonPress, forDevice: true), $target, fresh: true);
             } catch (Throwable $exception) {
                 $this->removeFailedRender($target);
 
+                Cache::forever('render:failure', [
+                    'frame' => $target->directory,
+                    'message' => $exception->getMessage(),
+                    'at' => now()->toIso8601String(),
+                ]);
+
                 throw $exception;
             }
+
+            Cache::forget('render:failure');
+
+            return $rendered;
         });
     }
 
-    /*
-     * A failed render leaves a folder without a frame. It goes, and so does its day folder
-     * when nothing else is in it.
-     */
     protected function removeFailedRender(RenderedFrame $target): void
     {
         $disk = Storage::disk('frames');

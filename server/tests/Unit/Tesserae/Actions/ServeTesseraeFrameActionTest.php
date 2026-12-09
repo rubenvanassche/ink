@@ -81,7 +81,7 @@ it('answers 204 for a frame that does not exist yet and renders it after the ans
 
     runDeferredRenders();
 
-    expect((new RenderedFrame('device/2026-12-04/1500'))->details()['updated_at'])->toBe('2026-12-04T15:00:00+01:00')
+    expect((new RenderedFrame('device/2026-12-04/1500'))->snapshot()->updatedAt->toIso8601String())->toBe('2026-12-04T15:00:00+01:00')
         ->and(serveTesseraeFrame($this->device, '2026-12-04 15:21:00')->getStatusCode())->toBe(200);
 });
 
@@ -117,7 +117,7 @@ it('renders a new frame with another photo for a button press and serves it to t
 
     expect(serveTesseraeFrame($this->device, '2026-12-04 15:32:15')->getStatusCode())->toBe(200)
         ->and($this->device->refresh()->frame_answer)->toBe(FrameAnswer::ButtonFrame)
-        ->and((new RenderedFrame('device/2026-12-04/153112-button'))->details()['photo'])->not->toBe((new RenderedFrame('device/2026-12-04/1500'))->details()['photo'] ?? null);
+        ->and((new RenderedFrame('device/2026-12-04/153112-button'))->snapshot()->photo)->not->toBe((new RenderedFrame('device/2026-12-04/1500'))?->snapshot()?->photo);
 });
 
 it('treats a retry with the same button event id as the same press', function () {

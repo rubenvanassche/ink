@@ -13,8 +13,8 @@ function measuredGamut(): InkGamut
 it('contains every ink and every mix of inks', function () {
     $gamut = measuredGamut();
     $inks = $gamut->inks->linear;
-    $red = $inks[Ink::Red->index()];
-    $white = $inks[Ink::White->index()];
+    $red = $inks[Ink::Red->value];
+    $white = $inks[Ink::White->value];
 
     foreach ($inks as $ink) {
         expect($gamut->contains($ink))->toBeTrue();
@@ -31,7 +31,7 @@ it('does not contain screen colours the inks cannot mix', function () {
 it('has the black and the white ink at the ends of its grey', function () {
     $gamut = measuredGamut();
 
-    expect($gamut->neutral(0.0))->toEqual($gamut->inks->oklab[Ink::Black->index()])
+    expect($gamut->neutral(0.0))->toEqual($gamut->inks->oklab[Ink::Black->value])
         ->and($gamut->neutral(1.0)[0])->toEqualWithDelta(1.0, 1e-6);
 });
 
@@ -72,7 +72,7 @@ it('gives up lightness rather than chroma for a light green', function () {
 
 it('finds the most colourful mix at the hue of an ink in that ink', function (Ink $ink) {
     $gamut = measuredGamut();
-    [$lightness, $a, $b] = $gamut->inks->oklab[$ink->index()];
+    [$lightness, $a, $b] = $gamut->inks->oklab[$ink->value];
 
     [$cuspLightness, $cuspChroma] = $gamut->cuspAt(atan2($b, $a));
 
@@ -82,8 +82,8 @@ it('finds the most colourful mix at the hue of an ink in that ink', function (In
 
 it('puts the cusp of yellow green near the green ink and not halfway to yellow', function () {
     $gamut = measuredGamut();
-    $yellow = $gamut->inks->oklab[Ink::Yellow->index()];
-    $green = $gamut->inks->oklab[Ink::Green->index()];
+    $yellow = $gamut->inks->oklab[Ink::Yellow->value];
+    $green = $gamut->inks->oklab[Ink::Green->value];
 
     [$lightness] = $gamut->cuspAt(deg2rad(130.0));
 

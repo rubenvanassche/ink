@@ -12,6 +12,7 @@ use App\Photos\Faces\Face;
 use GdImage;
 use RuntimeException;
 
+/* One ink per pixel for a photo. Every step is explained in docs/ARCHITECTURE.md, "Photo dithering". */
 class DitherPhotoAction
 {
     /**
@@ -117,22 +118,9 @@ class DitherPhotoAction
     }
 
     /*
-     * Error diffusion in linear RGB relative to the white ink, serpentine, with the Stucki
-     * kernel. Its wide spread keeps the error small, so skin and skies stay calm and the
-     * error does not build up into a line of dots at the edge of a dark area. Every target is
-     * a colour the inks can mix (see target()), so the average of the dots matches it. Each
-     * pixel picks the nearest ink among the inks the target may use (see OpposedInkRule).
-     *
-     * The target plus the carried error is kept within the range of the inks. That loses some
-     * error, so a flat dark green comes out as plain green ink instead of green with a share
-     * of black and yellow dots, but letting the error run further puts the rare black dots
-     * in rows (worms) across smooth green backgrounds, which looks much worse.
-     *
-     * `error_kept` below 1 passes on only that share of the error (as Atkinson dithering
-     * does), so a lone dot of another ink in a dark or light area that only carried error
-     * would have asked for does not appear. `full_error_between` keeps
-     * the full error for wanted colours between two Oklab lightness values (skin, mid tones),
-     * where losing error shifts the colour.
+     * Serpentine Stucki error diffusion in linear RGB relative to the white ink. Each pixel
+     * takes the nearest ink of the inks its target may use (OpposedInkRule), and the target
+     * plus the carried error stays within the range of the inks.
      *
      * @param  array<string, mixed>  $settings
      */
@@ -200,11 +188,7 @@ class DitherPhotoAction
                     ($wanted[2] - $linear[$ink][2]) * $kept,
                 ];
 
-                /*
-                 * The Stucki kernel written out, which is faster than a loop over its weights.
-                 * The error rows have two spare columns on both sides, so the error that falls
-                 * off the photo lands there and is never read.
-                 */
+                /* The kernel written out is faster than a loop; two spare columns per side catch the error off the edge. */
                 $next = $e + 3 * $step;
                 $afterNext = $e + 6 * $step;
                 $previous = $e - 3 * $step;
@@ -237,10 +221,7 @@ class DitherPhotoAction
         return $pixels;
     }
 
-    /*
-     * The share of the error passed on: all of it for a wanted lightness between the two
-     * values of `full_error_between`, `error_kept` from 0.1 below or above them.
-     */
+    /* All of the error between the `full_error_between` lightness values, `error_kept` from 0.1 outside them. */
     private function errorShare(float $lightness, float $errorKept, float $from, float $to): float
     {
         $distance = max($from - $lightness, $lightness - $to, 0.0);
@@ -249,11 +230,8 @@ class DitherPhotoAction
     }
 
     /**
-     * The target of every photo colour is computed on a 33 x 33 x 33 grid of sRGB values and
-     * interpolated in between. A mix of colours inside the gamut stays inside it, so the
-     * interpolated targets can still be mixed from the inks. Every grid point also gets the
-     * inks its target may use; a pixel takes those of the nearest grid point.
-     *
+     * The target of every colour on a 33 x 33 x 33 grid of sRGB values, interpolated in
+     * between, and the inks each grid point may use.
      *
      * @param  array<string, mixed>  $settings
      * @return array{
@@ -301,21 +279,8 @@ class DitherPhotoAction
     }
 
     /**
-     * The panel colour a photo colour should become. Lightness goes through a gentle S curve
-     * (more contrast in the middle, soft roll off at both ends instead of clipping) and a lift
-     * of the mid tones, and is mapped onto the panel's own grey between the black and the white ink. The
-     * colour (Oklab a and b) gets the saturation boost and is added on top, then the gamut
-     * takes away chroma (and some lightness) at constant hue until the inks can mix it.
-     *
-     * The lift brings skin up to where white, red and yellow ink can mix it without dark
-     * dots. It adds `midtone_lift` at lightness 2/3 and less towards both ends, so shadows
-     * keep their depth. A colour that already uses most of the chroma the inks reach at its
-     * hue (a saturated red, a meadow green) is not lifted: a lighter version of it would only
-     * be paler.
-     *
-     * The white balance (WhiteBalance) comes first. `shadow_chroma` fades the colour out below a lightness:
-     * none of it at its first value, all of it from its second value up, so dark clothes and
-     * shadows become black instead of coloured speckle.
+     * The colour the inks should mix for a photo colour: white balance, shadow chroma,
+     * saturation, the S curve and the mid tone lift, then fitted into the gamut.
      *
      * @param  array{0: float, 1: float, 2: float}  $srgb  0 to 255
      * @param  array<string, mixed>  $settings

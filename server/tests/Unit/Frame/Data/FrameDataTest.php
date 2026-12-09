@@ -1,10 +1,29 @@
 <?php
 
-use App\Frame\Scenarios\ScenarioRepository;
+use App\Frame\Data\DayData;
+use App\Frame\Data\WidgetData;
+use App\Frame\DateCards\Decoration;
+use App\Photos\FramePhoto;
 use Carbon\CarbonImmutable;
 
+it('reads every scenario, with a date card drawing made for its day and month', function (string $slug) {
+    $frame = scenario($slug);
+
+    expect($frame->days)->toHaveCount(42)->each->toBeInstanceOf(DayData::class)
+        ->and($frame->widgets)->toHaveCount(4)->each->toBeInstanceOf(WidgetData::class)
+        ->and(collect($frame->days)->where('today', true))->toHaveCount(1)
+        ->and(FramePhoto::pathOf($frame->photo))->toBeFile();
+
+    if ($frame->dateCard->decoration !== null) {
+        $drawing = Decoration::from($frame->dateCard->decoration)->drawing();
+
+        expect((int) $frame->dateCard->day)->toBeIn($drawing->days())
+            ->and($frame->dateCard->month)->toBeIn($drawing->months());
+    }
+})->with(fn () => scenarioSlugs());
+
 it('formats the footer with weekday, date and hour', function (string $moment, string $expected) {
-    $frame = app(ScenarioRepository::class)->find('2027-02-07_1000_gewone-dag');
+    $frame = scenario('2027-02-07_1000_gewone-dag');
 
     $frame->updatedAt = CarbonImmutable::parse($moment);
 

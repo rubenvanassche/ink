@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Http;
 
 /*
  * The events of a calendar entity that overlap a range, repeating events expanded, through
- * `GET /api/calendars/<entity>` (docs/ARCHITECTURE.md section 7). Some integrations send events
+ * `GET /api/calendars/<entity>` (docs/ARCHITECTURE.md section 6). Some integrations send events
  * that end when they start, so an end never comes before the start.
  */
 class HomeAssistantCalendars

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\File;
 
 class SamplePhotos
 {
-    /** @return array<int, string> paths relative to the scenario photos folder */
+    /** @return array<int, string> paths relative to the sample photos folder */
     public function all(): array
     {
         $root = resource_path('scenarios/photos');

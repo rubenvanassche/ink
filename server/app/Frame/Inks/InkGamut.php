@@ -47,8 +47,8 @@ final class InkGamut
      */
     public function neutral(float $whiteShare): array
     {
-        $black = $this->inks->linear[Ink::Black->index()];
-        $white = $this->inks->linear[Ink::White->index()];
+        $black = $this->inks->linear[Ink::Black->value];
+        $white = $this->inks->linear[Ink::White->value];
 
         return Colour::linearToOklab(
             $black[0] + $whiteShare * ($white[0] - $black[0]),
@@ -93,10 +93,8 @@ final class InkGamut
     }
 
     /**
-     * The most colourful mix of the inks at a hue, found once per degree and interpolated in
-     * between. The cusp is not where the hue lies between two inks: mixes of the yellow and the
-     * green ink are much darker and greyer than both, so the cusp of yellow green lies near the
-     * lightness of the green ink.
+     * The most colourful mix of the inks at a hue (the cusp), found once per degree and
+     * interpolated in between.
      *
      * @return array{0: float, 1: float} Oklab lightness and chroma
      */
@@ -121,8 +119,8 @@ final class InkGamut
     /** @return array{0: float, 1: float} */
     private function findCusp(float $hue): array
     {
-        $low = $this->inks->oklab[Ink::Black->index()][0];
-        $high = $this->inks->oklab[Ink::White->index()][0];
+        $low = $this->inks->oklab[Ink::Black->value][0];
+        $high = $this->inks->oklab[Ink::White->value][0];
         $ratio = (sqrt(5) - 1) / 2;
 
         for ($step = 0; $step < 24; $step++) {

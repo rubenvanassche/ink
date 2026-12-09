@@ -8,7 +8,7 @@ return [
      * docs.paperlesspaper.de/panels/dke-13-3-inch: camera based, averaged over three
      * positions, checked against a Spyder Checkr 24 card. The older "spectra6" palette of
      * epdoptimize has a red that is far too dark (#62201E), which turned red into purple.
-     * They are corrected with a photographed colour chart of our own panel in milestone 9.
+     * Correct them with photographs of `php artisan show-ink-bars` on our own panel.
      */
     'palette' => [
         'white' => '#C0C0C5',
@@ -17,17 +17,6 @@ return [
         'yellow' => '#CFBF21',
         'blue' => '#0757AD',
         'green' => '#4E6B58',
-    ],
-
-    'snap' => [
-        'chroma_weight' => 4.0,
-
-        /*
-         * A smoothed edge pixel between two inks goes to the ink of the thinner shape (the
-         * stroke of small text) once that ink covers this share of the pixel. 0.5 means
-         * plain nearest ink. Lower values make small text bolder.
-         */
-        'stroke_share' => 0.35,
     ],
 
     /*
@@ -55,25 +44,7 @@ return [
     ],
 
     /*
-     * Photo dithering, see docs/ARCHITECTURE.md section 6.
-     *
-     * "contrast" is the slope of the lightness S curve in the mid tones (1 is none); it rolls
-     * off softly at both ends, so highlights never clip. "saturation" scales Oklab chroma
-     * before colours outside the inks' gamut lose chroma at constant hue.
-     *
-     * "midtone_lift" is the Oklab lightness added at lightness 2/3, less towards black and
-     * white. It brings skin up to where white, red and yellow ink mix it without dark dots.
-     * Colours that already use a large share of the chroma the inks reach at their hue (their
-     * "cusp") are not lifted, because a lighter red or green is only a paler one: the full lift
-     * below "lift_full_below_cusp_share", none above "lift_none_above_cusp_share".
-     *
-     * A coloured ink whose hue lies more than "opposite_hue_angle" degrees from the hue of the
-     * target is left out of its mix when the other inks can mix it (no green dots in skin, no
-     * red dots in a meadow). Targets with less chroma than "opposed_ink_minimum_chroma" have no
-     * reliable hue and may use every ink.
-     *
-     * "chroma_weight" above 1 makes the ink choice per pixel care more about colour than
-     * lightness.
+     * Photo dithering. Each value is explained in docs/ARCHITECTURE.md, "Photo dithering".
      */
     'dither' => [
         'contrast' => 1.15,
@@ -84,21 +55,6 @@ return [
         'opposite_hue_angle' => 90,
         'opposed_ink_minimum_chroma' => 0.02,
         'chroma_weight' => 2.0,
-
-        /*
-         * Calm dark areas and take a cast out of grey walls (docs/ARCHITECTURE.md section 6,
-         * "Photo dithering"), measured on 12 album photos and 11 sample photos.
-         *
-         * "white_balance" moves the average of the light, nearly grey parts outside the faces
-         * this share of the way towards grey, by at most "white_balance_max_shift" of Oklab
-         * chroma; colours of skin hue keep their colour ("white_balance_keeps_skin").
-         * "shadow_chroma" fades colour out between two Oklab lightness values of the photo.
-         * "opposed_hue_from_grey" measures a colour's hue for the opposed ink rule from the
-         * panel grey instead of from Oklab neutral. "error_kept" is the share of the error
-         * passed on to the neighbours, except for wanted colours whose Oklab lightness lies
-         * between the "full_error_between" values, which pass on all of it (the black ink has
-         * lightness 0.35, the white ink 1).
-         */
         'white_balance' => 0.4,
         'white_balance_max_shift' => 0.02,
         'white_balance_keeps_skin' => true,

@@ -171,7 +171,7 @@ Every answer carries a `Date` header.
 1. The frame request answered `204` because a frame renders: 60 seconds, then the device fetches it.
 2. The frame request answered `503`: one hour.
 3. The device was given a button press frame: until the next slot, skipping a slot less than 15 minutes away.
-4. Otherwise the slot schedule of section 5 of `ARCHITECTURE.md`.
+4. Otherwise the slot schedule of section 4 of `ARCHITECTURE.md`.
 
 **The early wake rule:** a request up to 5 minutes before a slot gets the frame of that slot. When that frame is not there yet, the answer is `204` and the render starts after the answer.
 

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # The production image of the familieframe server. Build it from the root of the
-# repository, because the image also carries the design pictures for the preview:
+# repository, because it copies both docker/ and server/:
 #
 #   docker build -f docker/Dockerfile --build-arg FAMILIEFRAME_VERSION="$(git rev-parse --short HEAD)" .
 #
@@ -75,10 +75,6 @@ RUN rm -rf /app/public
 COPY --from=vendor /app/server/vendor ./vendor
 COPY --from=node-modules /app/server/node_modules ./node_modules
 COPY server/ ./
-
-# The preview shows the design next to a frame (DesignImages reads ../design/png).
-# prepare-data-disk copies the example config.yaml from server/resources, copied above.
-COPY design/png /app/design/png
 
 # The storage folders inside the image hold nothing that must survive: logs go to stderr,
 # and sessions, compiled views and the config cache are rebuilt on every start. They are

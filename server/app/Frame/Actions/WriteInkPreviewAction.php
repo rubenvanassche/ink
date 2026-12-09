@@ -6,15 +6,16 @@ use App\Frame\Inks\InkMap;
 use App\Frame\Inks\InkPalette;
 use RuntimeException;
 
+/* The frame as the panel shows it: every ink in its measured colour, adapted so the white ink is screen white. */
 class WriteInkPreviewAction
 {
-    public function execute(InkMap $inkMap, string $pngPath, ?InkPalette $palette = null): void
+    public function execute(InkMap $inkMap, string $pngPath): void
     {
         $image = imagecreate($inkMap->width, $inkMap->height);
 
         $colours = [];
 
-        foreach (($palette ?? InkPalette::measured())->srgb as $index => [$r, $g, $b]) {
+        foreach (InkPalette::measured()->adaptedToWhite()->srgb as $index => [$r, $g, $b]) {
             $colours[$index] = imagecolorallocate($image, $r, $g, $b);
         }
 

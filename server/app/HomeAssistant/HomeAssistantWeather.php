@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Log;
 /*
  * The weather from Home Assistant: the KMI weather entity, its radar, warnings and pollen
  * sensors, the hourly UV index of a Met.no weather entity and the air quality and gust sensors
- * of OpenWeatherMap, all in metric units (docs/ARCHITECTURE.md section 7). The weather entity
+ * of OpenWeatherMap, all in metric units (docs/ARCHITECTURE.md section 6). The weather entity
  * must answer; another part that fails stays unknown and is logged.
  */
 class HomeAssistantWeather

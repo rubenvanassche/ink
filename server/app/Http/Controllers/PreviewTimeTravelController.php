@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Frame\Data\Enums\Layer;
 use App\Frame\Data\Enums\Theme;
 use App\Frame\Data\RenderSettingsData;
-use App\Frame\Rendering\RenderOutput;
 use App\Http\Requests\TimeTravelRequest;
 use App\Models\Calendar;
 use App\Preview\TimeTravel\AdaptInkColoursAction;
@@ -13,7 +12,6 @@ use App\Preview\TimeTravel\ExplainDateCardAction;
 use App\Preview\TimeTravel\ExplainWidgetsAction;
 use App\Preview\TimeTravel\GatherTimeTravelFrameAction;
 use App\Preview\TimeTravel\TimelineMoment;
-use App\Preview\TimeTravel\TimeTravelFrame;
 use App\Preview\TimeTravel\TimeTravelTimeline;
 use App\Preview\TimeTravel\WidgetVerdict;
 use Carbon\CarbonImmutable;
@@ -45,25 +43,13 @@ class PreviewTimeTravelController extends Controller
 
         $from = $moment->startOfWeek(CarbonImmutable::MONDAY)->startOfDay();
 
-        $dateCardReason = $explainDateCard->execute($travel);
-
-        $sheet = [
-            'settings' => new RenderSettingsData(Theme::Ink, Layer::Full),
-            'cut' => $explainWidgets->cut($travel->frame),
-        ];
-
         $folder = $travel->renderFolder();
-        $rendered = $folder->hasOutputs(TimeTravelFrame::outputs())
-            && $folder->matchesSnapshot($travel->frame);
-
-        $url = fn (string $file) => $rendered && $folder->has($file) && filemtime($folder->path($file)) >= filemtime($folder->path(TimeTravelFrame::fullFile($file)))
-            ? $folder->url($file)
-            : route('preview.timeTravelFrames.show', [...TimelineMoment::queryFor($moment), 'file' => $file]);
 
         return view('preview.time-travel', [
             'moment' => $moment,
-            'frameUrls' => collect(TimeTravelFrame::pictures())->map(fn (RenderOutput $output) => $url($output->value))->all(),
-            'halfUrls' => collect(TimeTravelFrame::pictures())->map(fn (RenderOutput $output) => $url(TimeTravelFrame::halfFile($output)))->all(),
+            'frameUrl' => $folder->has('ink-adapted.png') && $folder->matchesSnapshot($travel->frame)
+                ? $folder->url('ink-adapted.png')
+                : route('preview.timeTravelFrames.show', TimelineMoment::queryFor($moment)),
             'now' => $now,
             'travel' => $travel,
             'frame' => $travel->frame,
@@ -74,23 +60,16 @@ class PreviewTimeTravelController extends Controller
             'previousChange' => $timeline->previousChange($moment),
             'nextChange' => $timeline->nextChange($moment),
             'week' => $timeline->week($moment),
-            'verdicts' => $verdicts,
-            'dateCardReason' => $dateCardReason,
             'notes' => $travel->isReplayed() ? [] : $this->coverageNotes(Calendar::ofConfig(), $from, $from->addWeeks(6), $now),
-            'bandSheet' => $adaptInkColours->execute(view('time-travel.widgets', [
-                ...$sheet,
+            'sheet' => $adaptInkColours->execute(view('time-travel.widgets', [
+                'settings' => new RenderSettingsData(Theme::Ink, Layer::Full),
+                'cut' => $explainWidgets->cut($travel->frame),
                 'dateCard' => $travel->frame->dateCard,
-                'dateCardReason' => $dateCardReason,
+                'dateCardReason' => $explainDateCard->execute($travel),
                 'widgets' => $travel->frame->widgets,
-                'verdicts' => collect($verdicts)->filter(fn (WidgetVerdict $verdict) => $verdict->outcome->isShown())->values()->all(),
-            ])->render()),
-            'lostSheet' => $adaptInkColours->execute(view('time-travel.widgets', [
-                ...$sheet,
-                'verdicts' => collect($verdicts)->filter(fn (WidgetVerdict $verdict) => $verdict->candidate !== null && ! $verdict->candidate->shown)->values()->all(),
-            ])->render()),
-            'absentSheet' => $adaptInkColours->execute(view('time-travel.widgets', [
-                ...$sheet,
-                'verdicts' => collect($verdicts)->filter(fn (WidgetVerdict $verdict) => $verdict->candidate === null)->values()->all(),
+                'verdicts' => $verdicts,
+                'lost' => collect($verdicts)->filter(fn (WidgetVerdict $verdict) => $verdict->candidate !== null && ! $verdict->candidate->shown)->values()->all(),
+                'absent' => collect($verdicts)->filter(fn (WidgetVerdict $verdict) => $verdict->candidate === null)->values()->all(),
             ])->render()),
         ]);
     }

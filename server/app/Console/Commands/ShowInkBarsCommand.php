@@ -7,7 +7,6 @@ use App\Frame\Actions\PackFrameAction;
 use App\Frame\Inks\Ink;
 use App\Frame\Inks\InkMap;
 use App\Frame\Rendering\RenderedFrame;
-use App\Frame\Rendering\RenderOutput;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
@@ -25,10 +24,10 @@ class ShowInkBarsCommand extends Command
 
         $this->info("Writing the ink bars as the frame of slot {$slot->setTimezone($schedule->timezone)->format('Y-m-d H:i')}...");
 
-        $row = collect(Ink::cases())->map(fn (Ink $ink) => str_repeat(chr($ink->index()), 200))->implode('');
+        $row = collect(Ink::cases())->map(fn (Ink $ink) => str_repeat(chr($ink->value), 200))->implode('');
 
         Storage::disk('frames')->deleteDirectory($frame->directory);
-        Storage::disk('frames')->put("{$frame->directory}/".RenderOutput::Frame->value, $packFrame->execute(new InkMap(1200, 1600, str_repeat($row, 1600))));
+        Storage::disk('frames')->put("{$frame->directory}/frame.bin", $packFrame->execute(new InkMap(1200, 1600, str_repeat($row, 1600))));
 
         $this->comment("Done. The device shows the bars from its wake at that slot. Delete frames/{$frame->directory} to go back to the rendered frame.");
 

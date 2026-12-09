@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Device\Actions\RenderDeviceFrameAction;
 use App\Device\SlotSchedule;
 use App\Frame\Rendering\RenderedFrame;
-use App\Frame\Rendering\RenderOutput;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Throwable;
@@ -31,7 +30,7 @@ class RenderDeviceFrameCommand extends Command
 
         $existing = RenderedFrame::forDeviceSlot($slot);
 
-        if (! $this->option('fresh') && $existing->has(RenderOutput::Frame->value)) {
+        if (! $this->option('fresh') && $existing->has('frame.bin')) {
             $this->comment("The frame for slot {$slot->format('Y-m-d H:i')} is already in {$existing->directory}.");
 
             return self::SUCCESS;

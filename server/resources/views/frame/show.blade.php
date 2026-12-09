@@ -3,7 +3,7 @@
     <div class="frame">
         <div class="photo">
             @if($settings->layer === Layer::Full)
-                <img src="{{ $photoUrl }}" alt="{{ $frame->photoAlt }}" style="{{ $photoStyle ?? '' }}">
+                <img src="{{ $frame->photoUrl() }}" alt="{{ $frame->photoAlt }}" style="{{ $photoStyle }}">
             @endif
         </div>
         <div class="sheet">

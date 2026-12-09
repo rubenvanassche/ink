@@ -3,13 +3,8 @@
 namespace App\Frame\Inks;
 
 /*
- * Error diffusion takes the nearest ink for every pixel, and the nearest ink is not always a
- * good partner in a mix. The green ink is the palette's only mid grey, so skin was mixed from
- * red and green dots that cancel each other's colour into a muddy brown, which reads as grain.
- * This rule leaves out every coloured ink whose hue lies more than `oppositeHueAngle` away from
- * the hue of the colour to mix, as long as the remaining inks can still mix that colour. The
- * black and the white ink always stay. Colours with less chroma than `minimumChroma` have no
- * reliable hue and may use every ink.
+ * Leaves out of a mix every coloured ink whose hue lies more than `oppositeHueAngle` from the
+ * colour, when the other inks can still mix it, so skin gets no green dots (docs/ARCHITECTURE.md).
  */
 final class OpposedInkRule
 {
@@ -54,7 +49,7 @@ final class OpposedInkRule
 
     private function opposes(int $index, float $directionA, float $directionB): bool
     {
-        if ($index === Ink::White->index() || $index === Ink::Black->index()) {
+        if ($index === Ink::White->value || $index === Ink::Black->value) {
             return false;
         }
 

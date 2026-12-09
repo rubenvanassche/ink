@@ -28,9 +28,8 @@ it('maps every condition of a Home Assistant weather entity to an icon', functio
     ['unknown', null],
 ]);
 
-it('draws the moon instead of the sun at night, and showers as rain', function () {
+it('draws the moon instead of the sun at night', function () {
     expect(WeatherCondition::Sunny->atNight())->toBe(WeatherCondition::ClearNight)
         ->and(WeatherCondition::PartlyCloudy->atNight())->toBe(WeatherCondition::PartlyCloudyNight)
-        ->and(WeatherCondition::Showers->atNight())->toBe(WeatherCondition::Rain)
         ->and(WeatherCondition::Cloudy->atNight())->toBe(WeatherCondition::Cloudy);
 });

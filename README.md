@@ -44,17 +44,7 @@ You need PHP 8.5, Composer, Node and Docker. The Laravel app runs on your machin
 
 3. Open the preview at http://127.0.0.1:8000/preview. It has four pages: the status of every source, time travel (the frame of any moment, rendered when you open it), the photos and the device log. Keep the browser zoom at 100%, because scaling makes dithered pictures look darker than they are.
 
-4. Render a scenario from the command line (this also needs Chrome and the running app):
-
-   ```
-   php artisan tinker --execute="app(App\Frame\Actions\RenderFrameAction::class)->execute('2027-02-07_1000_gewone-dag', fresh: true);"
-   ```
-
-   Results are stored in `server/storage/app/data/frames/`. A scenario render has `screen.png`, `interface.png`, `frame.bin` (the 960,000 byte frame for the device), `ink.png` (measured ink colours), `ink-adapted.png` (the same, scaled so the white ink is screen white) and `render.json`.
-
-   Dithered photos are cached in `server/storage/app/data/frames/photo-cache/`. The cache key covers the photo contents, the size, the palette and dither settings in `config/inks.php` and the dither code, so a change to any of them renders the photo again. `fresh: true` keeps this cache. Delete the folder to force a new dither.
-
-5. Run the tests (they need neither Chrome nor the running app):
+4. Run the tests (they need neither Chrome nor the running app):
 
    ```
    cd server
@@ -65,7 +55,7 @@ Stop Chrome with `docker compose down`.
 
 ## Run the device API locally
 
-The device speaks the API of the Tesserae firmware. `docs/TESSERAE.md` describes it, and `docs/ARCHITECTURE.md` section 5 the schedule. Chrome and the app must run as described above, because frames are rendered through Chrome.
+The device speaks the API of the Tesserae firmware. `docs/TESSERAE.md` describes it, and `docs/ARCHITECTURE.md` section 4 the schedule. Chrome and the app must run as described above, because frames are rendered through Chrome.
 
 1. Prepare the data folder once (section "Configuration" below):
 
@@ -90,7 +80,7 @@ The device speaks the API of the Tesserae firmware. `docs/TESSERAE.md` describes
 
    Without the scheduler the API still works: a missing frame gets a `204`, renders after the answer, and the device collects it a minute later.
 
-   Device frames are stored in `server/storage/app/data/frames/device/<day>/<time>/` (`frame.bin`, `ink-adapted.png`, `render.json`).
+   Device frames are stored in `server/storage/app/data/frames/device/<day>/<time>/` (`frame.bin`, `ink-adapted.png`, `snapshot.json`, `render.json`). Dithered photos are cached in `frames/photo-cache/`; delete that folder to force a new dither.
 
 3. Walk through one wake of the device with the curl lines of `docs/TESSERAE.md` section 12 (`SERVER=http://127.0.0.1:8000`).
 
@@ -106,4 +96,56 @@ All state lives in one data folder: `config.yaml`, `database.sqlite`, `photos/` 
 
 `config.yaml` holds the family settings: the timezone, the schedule, the calendars, the birthdays, the Home Assistant entities, the photo albums and the date cards. The example explains every key. The app reads the file at the start of every request and every command, so a change applies without a restart. A wrong value is an error: the app then keeps the last valid version (`config.last-valid.yaml`) and shows the error in red on every preview page. An unknown key is ignored and listed on the preview pages. The preview index also shows the version, the data folder, the active schedule and the last device request.
 
-Every night at 03:30 (Brussels time) `php artisan prune-data-disk` deletes device frames and unused dithered photos older than 4 weeks (`keep_weeks` in `config/frame.php`), and `php artisan model:prune` the device log rows of that age. The preview renders of the scenarios stay.
+Every night at 03:30 (Brussels time) `php artisan prune-data-disk` deletes device frames and unused dithered photos older than 4 weeks (`keep_weeks` in `config/frame.php`), and `php artisan model:prune` the device log rows of that age. The renders of the time travel page stay.
+
+## Where to start reading
+
+**A device asks for its frame.** Read these in order (all under `server/app` unless named otherwise):
+
+1. `server/routes/api.php`: the four endpoints the Tesserae firmware calls.
+2. `Http/Middleware/AuthenticateTesseraeDevice`: finds the device by the hash of its token.
+3. `Http/Controllers/Tesserae/FramesController`: hands the request to the action.
+4. `Tesserae/Actions/ServeTesseraeFrameAction`: picks the frame of the slot or the button press, answers with its download address, or a `204` and a render after the answer.
+5. `Device/SlotSchedule`: which slot a moment belongs to and how long the device sleeps.
+6. `Device/Actions/RenderDeviceFrameAction`: one render per frame under a lock, and the failure for the status page.
+7. `Frame/Actions/GatherFrameDataAction`: collects calendar, date card, widgets, weather and photo into one `FrameData`.
+8. `Frame/Actions/RenderFrameAction`: stores the snapshot, lets Chrome draw it, and turns the result into `frame.bin`.
+9. `Http/Controllers/SnapshotFramesController` with `resources/views/frame/show.blade.php` and `resources/css/frame.css`: the page Chrome draws.
+10. `Frame/Actions/SnapInterfaceToInksAction` and `Frame/Actions/DitherPhotoAction`: the interface to pure inks, the photo to dithered inks.
+11. `Http/Controllers/Tesserae/RendersController` with `Tesserae/Actions/ReadTesseraeFrameAction`: the download, in the ink codes of the firmware.
+12. `Http/Controllers/Tesserae/StatusesController` with `Tesserae/Actions/DecideTesseraeSleepAction`: the status post and the sleep time.
+
+**The scheduled jobs** (`server/routes/console.php`):
+
+1. `RenderDeviceFrameCommand`, every minute: renders the next slot 5 minutes ahead through step 6 above.
+2. `RefreshCalendarsCommand` with `Calendar/Actions/RefreshCalendarAction`, every 15 minutes: stores the events of Home Assistant.
+3. `PruneDataDiskCommand`, nightly at 03:30: deletes old device frames and unused dithered photos.
+4. `SyncContactsCommand` with `Contacts/Actions/SyncContactsAction`, nightly at 04:00: the birthdays of the iCloud contacts.
+5. `SyncPhotosCommand` with `Photos/Actions/SyncPhotosAction` and `DetectFacesAction`, nightly at 04:30: the album photos and their faces.
+
+**The folders of `server/app`**
+
+| Folder | Lines | Purpose |
+|---|---|---|
+| `Frame/DateCards` | 1,971 | The date card rules (`Decoration`) and one drawing class per card |
+| `Frame/Widgets` | 1,407 | One provider per widget, the band order, the reasons a widget is missing |
+| `Frame/Actions` | 1,136 | Gathering a frame, choosing the band and the date card, rendering, dithering, packing |
+| `Frame/Inks` | 820 | Colour maths, the ink gamut, the palette, the white balance, the named mixes |
+| `Frame/Data` | 520 | `FrameData` and the other data objects a frame and its snapshot hold |
+| `Frame/Rendering` | 216 | Chrome through Browsershot, the render folder |
+| `Frame/Icons` | 68 | Weather conditions and their icons |
+| `Photos` | 1,029 | iCloud album sync, faces, the crop rule, the choice of the photo |
+| `Calendar` | 920 | Calendar refresh, event rules, birthdays, the layout of six weeks |
+| `Preview` | 658 | The time travel page: timeline, replay, the explanation of the band |
+| `Http` | 648 | Controllers of the preview pages and the device API, the device middleware |
+| `HomeAssistant` | 497 | Calendars, weather, groceries and garbage from Home Assistant, the stored answers |
+| `Console` | 405 | The artisan commands |
+| `Models` | 395 | Eloquent models of the SQLite tables |
+| `Astronomy` | 317 | Sunrise, sunset and moon phases |
+| `Weather` | 301 | The weather model the widgets read |
+| `Tesserae` | 293 | Serving frames and sleep times to the Tesserae firmware |
+| `DataDisk` | 285 | Loading and checking `config.yaml` |
+| `Device` | 257 | The slot schedule, the battery rule, the stored device frames |
+| `Contacts` | 237 | The birthdays of the iCloud contacts over CardDAV |
+| `Garbage`, `Groceries`, `Providers` | 121 | Small models and the service provider |
+
