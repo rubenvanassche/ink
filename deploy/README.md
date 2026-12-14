@@ -176,7 +176,7 @@ Find the to-do list of Bring! (`todo.`) and the garbage calendar (`calendar.`) i
 * `groceries.entity`: the to-do entity of the Bring! list. `groceries.minimum` and `groceries.maximum` set from how many to how many open items Boodschappen appears (1 and 15 by default).
 * `garbage.entity`: the garbage calendar, for example the one of the afvalbeheer integration with RecycleApp. `garbage.ignore` lists waste types that never show (such as the bins that go out every week), `garbage.names` gives a type of Home Assistant another name on the frame.
 
-Edit `data/config.yaml` to your needs. `server/resources/config.example.yaml` in the repository explains every key. The app reads it again on every request and every command, so no restart is needed. That holds for the scheduler too: `schedule:work` starts every scheduled command as a new process, and a changed interval was picked up within a minute in the local test. When the file has an error, every preview page shows a red banner with the error, and the server keeps the last valid version (`config.last-valid.yaml` next to it).
+Edit `data/config.yaml` to your needs. The Config page (`/preview/config`) shows the file, the value the server uses for every key, and a short explanation of every key with an example; `server/resources/config.example.yaml` in the repository explains them too. The app reads the file again on every request and every command, so no restart is needed. That holds for the scheduler too: `schedule:work` starts every scheduled command as a new process, and a changed interval was picked up within a minute in the local test. When the file has an error, every preview page shows a red banner with the error, and the server keeps the last valid version (`config.last-valid.yaml` next to it).
 
 ## 6e. Connect the photo albums
 
@@ -291,4 +291,4 @@ The containers run in UTC, and that is correct. The app works out every slot in 
 
 **The preview shows a `config.yaml` error.** The server keeps the last valid version until you fix the file. The error message names the key.
 
-**The preview lists ignored keys.** `config.yaml` holds keys the server no longer reads, for example `battery:` and `storage:` of older versions. They do no harm; delete them from the file.
+**The preview warns about ignored keys.** `config.yaml` holds keys the server no longer reads, for example `battery:` and `storage:` of older versions. The Config page lists them. They do no harm; delete them from the file.

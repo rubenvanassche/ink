@@ -21,6 +21,12 @@
         button, select { font: inherit; padding: 4px 10px; }
         figure { margin: 0; }
         figcaption { font-size: 13px; color: #6B665E; margin-top: 4px; }
+        pre.yaml { margin: 0; padding: 10px 14px; background: #F4F2ED; border: 1px solid #D6D1C6; border-radius: 6px; font: 13px/1.45 ui-monospace, Menlo, monospace; overflow-x: auto; max-width: 1200px; }
+        code.yaml { font: 13px/1.45 ui-monospace, Menlo, monospace; }
+        .yaml .hl-keyword { color: #1E3A8A; }
+        .yaml .hl-property { color: #8A8478; }
+        .yaml .hl-value { color: #9A3412; }
+        .yaml .hl-comment { color: #8A8478; font-style: italic; }
     </style>
     {{ $head ?? '' }}
 </head>
@@ -30,6 +36,7 @@
         <a href="{{ route('preview.timeTravel.show') }}">Time travel</a>
         <a href="{{ route('preview.photos.index') }}">Photos</a>
         <a href="{{ route('preview.deviceRequests.index') }}">Device log</a>
+        <a href="{{ route('preview.configFile.show') }}">Config</a>
     </nav>
 
     <x-preview.config-file-banner />

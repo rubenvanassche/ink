@@ -55,7 +55,7 @@ class ApplyConfigFileAction
 
         $this->apply($values);
 
-        return new ConfigFile($path, warnings: $warnings);
+        return new ConfigFile($path, warnings: $warnings, values: $values);
     }
 
     /**
@@ -138,17 +138,17 @@ class ApplyConfigFileAction
         $lastValid = is_file($copy) ? $this->read(File::get($copy)) : null;
 
         if ($lastValid === null || $lastValid[1] !== []) {
-            $this->apply($this->defaults);
+            $this->apply([]);
 
             return new ConfigFile($path, $errors, $warnings);
         }
 
         $this->apply($lastValid[0]);
 
-        return new ConfigFile($path, $errors, $warnings, CarbonImmutable::createFromTimestamp(filemtime($copy)));
+        return new ConfigFile($path, $errors, $warnings, CarbonImmutable::createFromTimestamp(filemtime($copy)), $lastValid[0]);
     }
 
-    /** @return array{array<string, mixed>, array<int, string>, array<int, string>} values, errors and warnings */
+    /** @return array{array<string, mixed>, array<int, string>, array<int, string>} the values the file sets, errors and warnings */
     protected function read(string $contents): array
     {
         try {
@@ -163,14 +163,15 @@ class ApplyConfigFileAction
 
         $data = $this->datesAsText($data);
 
-        $values = collect($this->defaults)
-            ->map(fn (mixed $default, string $key) => Arr::has($data, $key) ? Arr::get($data, $key) : $default)
+        $values = collect($this->keys())
+            ->filter(fn (string $key) => Arr::has($data, $key))
+            ->mapWithKeys(fn (string $key) => [$key => Arr::get($data, $key)])
             ->all();
 
         $rules = $this->rules();
         $names = collect($rules)->keys()->mapWithKeys(fn (string $key) => [$key => str_replace('*', ':position', $key)])->all();
 
-        $errors = Validator::make(Arr::undot($values), $rules, attributes: $names)->errors()->all();
+        $errors = Validator::make(Arr::undot([...$this->defaults, ...$values]), $rules, attributes: $names)->errors()->all();
 
         return [$values, $errors, $this->unknownKeyWarnings($data)];
     }
@@ -191,13 +192,19 @@ class ApplyConfigFileAction
             ->all();
     }
 
+    /** @return array<string, mixed> the built in default of every key */
+    public function defaults(): array
+    {
+        return $this->defaults;
+    }
+
     /** @return array<int, string> */
     protected function keys(): array
     {
         return collect($this->rules())->keys()->reject(fn (string $key) => str_contains($key, '*'))->values()->all();
     }
 
-    protected function configKey(string $key): string
+    public function configKey(string $key): string
     {
         return $key === 'timezone' ? 'frame.schedule.timezone' : "frame.{$key}";
     }
@@ -205,7 +212,7 @@ class ApplyConfigFileAction
     /** @param array<string, mixed> $values */
     protected function apply(array $values): void
     {
-        config(collect($values)->mapWithKeys(fn (mixed $value, string $key) => [$this->configKey($key) => $value])->all());
+        config(collect([...$this->defaults, ...$values])->mapWithKeys(fn (mixed $value, string $key) => [$this->configKey($key) => $value])->all());
     }
 
     /**

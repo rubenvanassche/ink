@@ -9,19 +9,15 @@
         @endif
         <ul>
             @foreach($configFile->errors as $error)
-                <li>{{ $error }}</li>
+                <li>{{ \App\Photos\AlbumLink::mask($error) }}</li>
             @endforeach
         </ul>
         <span class="muted">File: <code>{{ $configFile->path }}</code></span>
     </div>
 @endif
-@if($configFile->warnings !== [])
-    <div class="note" role="status">
-        <b>config.yaml has keys the server ignores.</b> You can delete them.
-        <ul>
-            @foreach($configFile->warnings as $warning)
-                <li>{{ $warning }}</li>
-            @endforeach
-        </ul>
-    </div>
+@if($configFile->warnings !== [] && ! request()->routeIs('preview.configFile.show'))
+    <p class="note" role="status">
+        <b>config.yaml has {{ count($configFile->warnings) === 1 ? 'a key' : count($configFile->warnings).' keys' }} the server ignores.</b>
+        See the <a href="{{ route('preview.configFile.show') }}">Config page</a>.
+    </p>
 @endif

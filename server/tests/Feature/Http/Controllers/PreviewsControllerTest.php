@@ -93,13 +93,13 @@ it('says when the built in defaults apply because there never was a valid versio
         ->assertSee('Not valid, the built in defaults apply. The errors are at the top of the page.');
 });
 
-it('lists the keys it ignores on every preview page', function () {
+it('warns about the keys it ignores on every preview page', function (string $page) {
     writeConfigFile("battery:\n  cutoff_mv: 3300\n");
 
-    $this->get(route('preview.index'))
-        ->assertSee('config.yaml has keys the server ignores.')
-        ->assertSeeInOrder(['Ignored keys', 'battery.cutoff_mv']);
-});
+    $this->get(route($page))
+        ->assertSee('config.yaml has a key the server ignores.')
+        ->assertSee(route('preview.configFile.show'), false);
+})->with(['preview.index', 'preview.deviceRequests.index']);
 
 it('says how to create a missing config.yaml', function () {
     File::deleteDirectory(config('frame.data_path'));

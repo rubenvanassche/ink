@@ -103,6 +103,7 @@ it('keeps a copy of the last valid file and uses it while the file is broken', f
 
     expect($configFile->isValid())->toBeFalse()
         ->and($configFile->lastValidAt)->not->toBeNull()
+        ->and($configFile->values)->toBe(['timezone' => 'Europe/Amsterdam', 'schedule.first_hour' => 6, 'schedule.last_hour' => 22, 'schedule.interval_minutes' => 30])
         ->and(config('frame.schedule.first_hour'))->toBe(6)
         ->and(File::get(lastValidCopy()))->toBe($valid);
 
@@ -121,6 +122,7 @@ it('uses the built in defaults when there is no usable valid copy', function () 
     $configFile = writeConfigFile('timezone: Nowhere');
 
     expect($configFile->lastValidAt)->toBeNull()
+        ->and($configFile->values)->toBe([])
         ->and(config('frame.schedule.first_hour'))->toBe(7)
         ->and(config('frame.schedule.timezone'))->toBe('Europe/Brussels');
 });

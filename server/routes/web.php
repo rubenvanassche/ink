@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AlbumPhotosController;
 use App\Http\Controllers\HiddenPhotosController;
+use App\Http\Controllers\PreviewConfigFilesController;
 use App\Http\Controllers\PreviewDeviceRequestsController;
 use App\Http\Controllers\PreviewPhotosController;
 use App\Http\Controllers\PreviewsController;
@@ -34,6 +35,7 @@ Route::prefix('preview')->name('preview.')->group(function () {
     Route::post('/hidden-photos/{photo}', [HiddenPhotosController::class, 'store'])->name('hiddenPhotos.store');
     Route::delete('/hidden-photos/{photo}', [HiddenPhotosController::class, 'destroy'])->name('hiddenPhotos.destroy');
     Route::get('/device-log', [PreviewDeviceRequestsController::class, 'index'])->name('deviceRequests.index');
+    Route::get('/config', [PreviewConfigFilesController::class, 'show'])->name('configFile.show');
     Route::get('/time-travel', [PreviewTimeTravelController::class, 'show'])->name('timeTravel.show');
     Route::get('/time-travel/frame', [PreviewTimeTravelFramesController::class, 'show'])->name('timeTravelFrames.show');
     Route::get('/files/{path}', [RenderedFilesController::class, 'show'])->where('path', '.*')->name('files.show');

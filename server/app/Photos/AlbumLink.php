@@ -19,6 +19,15 @@ class AlbumLink
         return substr(hash('sha256', self::code($link)), 0, 16);
     }
 
+    /*
+     * Replaces the code of every iCloud link in the text with `…`, also links in comments and
+     * links of an older form (https://www.icloud.com/sharedalbum/#B0aB…).
+     */
+    public static function mask(string $text): string
+    {
+        return preg_replace('~(https?://[a-z0-9.-]*icloud\.com/(?:shared/album/|sharedalbum/)?)[^\s\'",\]}]+~i', '$1…', $text);
+    }
+
     /** @return array<int, string> the album links of config.yaml, which its rules checked */
     public static function configured(): array
     {

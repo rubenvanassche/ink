@@ -22,17 +22,11 @@
         <tr>
             <th>config.yaml</th>
             @if($configFile->isValid())
-                <td>Valid</td>
+                <td>Valid, see the <a href="{{ route('preview.configFile.show') }}">Config page</a></td>
             @else
                 <td class="bad">Not valid, {{ $configFile->lastValidAt === null ? 'the built in defaults apply' : 'the last valid version applies' }}. The errors are at the top of the page.</td>
             @endif
         </tr>
-        @if($configFile->warnings !== [])
-            <tr>
-                <th>Ignored keys</th>
-                <td>{{ implode(' ', $configFile->warnings) }}</td>
-            </tr>
-        @endif
         <tr>
             <th>Schedule</th>
             <td>Every {{ $schedule->intervalMinutes }} minutes from {{ sprintf('%02d:00', $schedule->firstHour) }} to {{ sprintf('%02d:00', $schedule->lastHour) }}, {{ $timezone }} ({{ $schedule->slotsOn(now($timezone))->count() }} slots today). Device frames are kept {{ config('frame.keep_weeks') }} weeks.</td>
@@ -231,8 +225,7 @@
 
     <h2>How to read the ink pictures</h2>
     <ul>
-        <li><b>Ink (measured)</b> paints each ink in its measured colour. It is honest, but looks dark on a monitor.</li>
-        <li><b>Ink (adapted)</b> scales those colours so the white ink becomes screen white. This is closer to what your eye sees on the panel, because the eye adapts to the paper white.</li>
+        <li>The pictures of the time travel page and the device log paint each ink in its measured colour, scaled so the white ink becomes screen white. This is close to what your eye sees on the panel, because the eye adapts to the paper white.</li>
         <li>Dithered pictures are only correct at 1:1 pixel scale (or an exact multiple). Keep the browser zoom at 100%.</li>
     </ul>
 </x-preview.layout>
