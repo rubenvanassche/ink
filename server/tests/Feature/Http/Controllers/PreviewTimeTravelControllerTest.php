@@ -244,6 +244,22 @@ it('replays the device frame the panel showed at a past moment, with its weather
     expect($this->renders[0]['snapshot']->widgets[0]->value)->toBe('4°');
 });
 
+it('shows the picture the device frame stored without rendering it again', function () {
+    $device = RenderedFrame::forDeviceSlot(brussels('2026-12-08 14:00'));
+    $device->writeSnapshot(app(GatherFrameDataAction::class)->execute(brussels('2026-12-08 14:00')));
+    Storage::disk('frames')->put("{$device->directory}/ink-adapted.png", 'png');
+
+    $this->get(route('preview.timeTravel.show', ['date' => '2026-12-08', 'time' => '15:00']))
+        ->assertOk()
+        ->assertSee('/preview/files/device/2026-12-08/1400/ink-adapted.png', false)
+        ->assertDontSee('/preview/time-travel/frame?', false);
+
+    $this->get(route('preview.timeTravelFrames.show', ['date' => '2026-12-08', 'time' => '15:00']))
+        ->assertRedirectContains('/preview/files/device/2026-12-08/1400/ink-adapted.png');
+
+    expect($this->renders)->toBeEmpty();
+});
+
 it('builds a frame without weather where no device frame covers the moment', function () {
     RenderedFrame::forDeviceSlot(brussels('2026-12-08 14:00'))->writeSnapshot(app(GatherFrameDataAction::class)->execute(brussels('2026-12-08 14:00')));
 

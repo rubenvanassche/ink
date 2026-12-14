@@ -47,9 +47,9 @@ class PreviewTimeTravelController extends Controller
 
         return view('preview.time-travel', [
             'moment' => $moment,
-            'frameUrl' => $folder->has('ink-adapted.png') && $folder->matchesSnapshot($travel->frame)
+            'frameUrl' => $travel->storedPictureUrl() ?? ($folder->has('ink-adapted.png') && $folder->matchesSnapshot($travel->frame)
                 ? $folder->url('ink-adapted.png')
-                : route('preview.timeTravelFrames.show', TimelineMoment::queryFor($moment)),
+                : route('preview.timeTravelFrames.show', TimelineMoment::queryFor($moment))),
             'now' => $now,
             'travel' => $travel,
             'frame' => $travel->frame,

@@ -24,7 +24,20 @@ class TimeTravelFrame
     }
 
     /*
-     * Where the page renders it, one folder per moment, reused while the data stays the same.
+     * The picture the device frame itself stored: what the panel showed, with nothing to render.
+     */
+    public function storedPictureUrl(): ?string
+    {
+        if (! $this->replayed?->has('ink-adapted.png')) {
+            return null;
+        }
+
+        return $this->replayed->url('ink-adapted.png');
+    }
+
+    /*
+     * Where the page renders a moment without a stored picture, one folder per moment, reused
+     * while the data stays the same.
      */
     public function renderFolder(): RenderedFrame
     {

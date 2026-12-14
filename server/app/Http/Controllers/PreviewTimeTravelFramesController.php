@@ -10,8 +10,9 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
 
 /*
- * The picture of a time travel moment. It renders when the picture is missing or its data
- * changed, one request at a time per moment, and sends the browser to the file.
+ * The picture of a time travel moment. A replayed device frame has its own picture. Any other
+ * moment renders when the picture is missing or its data changed, one request at a time per
+ * moment. Either way the browser is sent to the file.
  */
 class PreviewTimeTravelFramesController extends Controller
 {
@@ -22,6 +23,11 @@ class PreviewTimeTravelFramesController extends Controller
         RenderFrameAction $renderFrame,
     ): RedirectResponse {
         $travel = $gatherFrame->execute($request->moment($timeline));
+
+        if ($travel->storedPictureUrl() !== null) {
+            return redirect()->to($travel->storedPictureUrl());
+        }
+
         $folder = $travel->renderFolder();
 
         set_time_limit(0);
