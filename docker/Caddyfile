@@ -1,0 +1,34 @@
+# FrankenPHP in classic mode: every request boots Laravel, as with PHP-FPM.
+#
+# No `encode` directive: the device downloads the frame as one fixed length body with a
+# Content-Length header, never compressed and never chunked (docs/TESSERAE.md).
+{
+	skip_install_trust
+	auto_https off
+	admin off
+
+	frankenphp {
+		# One render keeps 2 to 3 requests busy at once: the request that waits for Chrome,
+		# and Chrome loading the page and the photo from this server. 12 threads leave room
+		# for a few renders at once and for browsing the preview meanwhile.
+		num_threads {$FRANKENPHP_NUM_THREADS:12}
+	}
+
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			# A render on request takes seconds, a first visit of the photo page can take
+			# minutes on the NAS. PHP stops a request after max_execution_time
+			# (docker/php.ini) well before this.
+			write 10m
+			idle 2m
+		}
+	}
+}
+
+:8080 {
+	root * /app/server/public
+
+	php_server
+}

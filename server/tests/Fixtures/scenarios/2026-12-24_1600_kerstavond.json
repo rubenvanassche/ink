@@ -1,0 +1,684 @@
+{
+  "slug": "2026-12-24_1600_kerstavond",
+  "photo": "foto-21.jpg",
+  "photoAlt": "Vuurtoren op een rotskust",
+  "updatedAt": "2026-12-24T16:00:00+01:00",
+  "dateCard": {
+    "weekday": "Donderdag",
+    "day": "24",
+    "month": "december",
+    "decoration": "kerstavond"
+  },
+  "widgets": [
+    {
+      "icon": "weather-snow",
+      "title": "Weer",
+      "layout": "value",
+      "value": "3°",
+      "sub": "min. 0° · kans op sneeuw",
+      "lines": null,
+      "sun": null,
+      "rain": null
+    },
+    {
+      "icon": "cutlery",
+      "title": "Vanavond",
+      "layout": "text",
+      "value": "Gourmet",
+      "sub": null,
+      "lines": null,
+      "sun": null,
+      "rain": null
+    },
+    {
+      "icon": "moon",
+      "title": "Maan",
+      "layout": "text",
+      "value": "Volle maan",
+      "sub": "heldere nacht",
+      "lines": null,
+      "sun": null,
+      "rain": null
+    },
+    {
+      "icon": "daylight",
+      "title": "Daglicht",
+      "layout": "text",
+      "value": "7 u 54",
+      "sub": "1 min langer dan gisteren",
+      "lines": null,
+      "sun": null,
+      "rain": null
+    }
+  ],
+  "days": [
+    {
+      "label": "21",
+      "past": true,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "start",
+          "label": "Crèche dicht"
+        }
+      ],
+      "events": [
+        {
+          "title": "Caspar & Indra",
+          "color": "black",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "22",
+      "past": true,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": null
+        }
+      ],
+      "events": [
+        {
+          "title": "Dagje Peter",
+          "color": "green",
+          "holiday": false
+        },
+        {
+          "title": "Kerstfeest vrienden",
+          "color": "black",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "23",
+      "past": true,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": true,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": null
+        }
+      ],
+      "events": [
+        {
+          "title": "Flo Tweelingenstr.",
+          "color": "purple",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "24",
+      "past": false,
+      "today": true,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": null
+        }
+      ],
+      "events": [
+        {
+          "title": "Ella verlof",
+          "color": "red",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "25",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": null
+        }
+      ],
+      "events": [
+        {
+          "title": "Kerstmis",
+          "color": null,
+          "holiday": true
+        },
+        {
+          "title": "Verlof",
+          "color": "blue",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "26",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": null
+        }
+      ],
+      "events": [
+        {
+          "title": "2e kerstdag",
+          "color": null,
+          "holiday": true
+        }
+      ]
+    },
+    {
+      "label": "27",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": "Alexander",
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": null
+        }
+      ],
+      "events": []
+    },
+    {
+      "label": "28",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": "Crèche dicht"
+        }
+      ],
+      "events": [
+        {
+          "title": "Ouderschapsverlof",
+          "color": "red",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "29",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": null
+        },
+        {
+          "color": "red",
+          "position": "start",
+          "label": "Ella verlof"
+        }
+      ],
+      "events": []
+    },
+    {
+      "label": "30",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": null
+        },
+        {
+          "color": "red",
+          "position": "middle",
+          "label": null
+        }
+      ],
+      "events": []
+    },
+    {
+      "label": "31",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "middle",
+          "label": null
+        },
+        {
+          "color": "red",
+          "position": "end",
+          "label": null
+        }
+      ],
+      "events": []
+    },
+    {
+      "label": "1 jan",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [
+        {
+          "color": "green",
+          "position": "end",
+          "label": null
+        }
+      ],
+      "events": [
+        {
+          "title": "Nieuwjaar",
+          "color": null,
+          "holiday": true
+        },
+        {
+          "title": "Verlof",
+          "color": "blue",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "2",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Expo Mieke",
+          "color": "black",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "3",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "4",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "5",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Kijkdag",
+          "color": "black",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "6",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": true,
+      "bars": [],
+      "events": [
+        {
+          "title": "Driekoningen",
+          "color": null,
+          "holiday": true
+        }
+      ]
+    },
+    {
+      "label": "7",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": "Yanni",
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "8",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "9",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "10",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": "Geert, Caspar",
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "11",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Ouderschapsverlof",
+          "color": "red",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "12",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "13",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "14",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "15",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "16",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Nieuwjaarsreceptie",
+          "color": "black",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "17",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "18",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "19",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "20",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": true,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "21",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "22",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "23",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "24",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "25",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Ouderschapsverlof",
+          "color": "red",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "26",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "27",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "28",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "29",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "30",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "31",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    }
+  ],
+  "legend": [
+    {
+      "name": "Lanteernhof",
+      "color": "black"
+    },
+    {
+      "name": "Ruben",
+      "color": "blue"
+    },
+    {
+      "name": "Ella",
+      "color": "red"
+    },
+    {
+      "name": "Flo",
+      "color": "green"
+    },
+    {
+      "name": "Tweelingenstraat",
+      "color": "purple"
+    }
+  ]
+}

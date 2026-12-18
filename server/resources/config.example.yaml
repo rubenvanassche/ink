@@ -1,0 +1,200 @@
+# Familieframe configuration.
+#
+# The server reads this file at the start of every request and every scheduled command,
+# so a change applies within a minute, without a restart. When the file has an error, the
+# server keeps the last valid version (config.last-valid.yaml next to this file) and shows
+# the error on every preview page. Every key is optional: a key you leave out keeps its
+# built in default. A key the server does not know is ignored and listed on the preview
+# pages, so check them after an edit.
+#
+# Passwords and tokens never go in this file. They are environment variables in the
+# compose file.
+
+# The timezone of the schedule, the footer and the device log.
+timezone: Europe/Brussels
+
+# The device wakes at every slot from first_hour to last_hour, local time.
+# 07:00 to 23:00 every 60 minutes gives 17 slots a day.
+schedule:
+  first_hour: 7
+  last_hour: 23
+  interval_minutes: 60
+
+# The place of the house, for sunrise, sunset and daylight. The location of Home Assistant
+# is a good choice (Settings, System, General). The example is the centre of Brussels.
+location:
+  latitude: 50.8467
+  longitude: 4.3525
+
+# The weather comes from Home Assistant (Settings, Devices and services, Entities lists the
+# entities). `entity` is the weather entity with the current weather and the forecast, best
+# the one of the KMI integration (irm_kmi). `rain_entity` is a weather entity of irm_kmi, for
+# the rain radar of the next two hours. `warning_entity` is the warning binary
+# sensor of irm_kmi. `uv_entity` is a weather entity with a UV index in its hourly forecast
+# (KMI has none, Met.no has). `pollen` lists a pollen sensor of irm_kmi per plant: els, es,
+# berk, gras, hazelaar, bijvoet or eik. `air_quality_entity` is the air quality index sensor
+# of the OpenWeatherMap integration in mode air_pollution, for the Lucht widget. `gust_entity`
+# is the wind gust sensor of OpenWeatherMap in mode current; the Wind widget then names the
+# gusts. Leave a key out and its widget (or line) does not appear. When Home Assistant does not
+# answer, the frame keeps the last weather for 3 hours; then Weer shows dashes and the other
+# weather widgets disappear.
+weather:
+  entity: weather.thuis
+  rain_entity: weather.thuis
+  warning_entity: binary_sensor.thuis_waarschuwing
+  uv_entity: weather.forecast_thuis
+  pollen:
+    - plant: gras
+      entity: sensor.thuis_graspollen
+    - plant: berk
+      entity: sensor.thuis_berkenpollen
+  air_quality_entity: sensor.thuis_luchtkwaliteitsindex
+  gust_entity: sensor.thuis_windvlaagsnelheid
+
+# When Zonkracht and Lucht appear: from a UV index of from_index, and from an air quality index
+# of from_index (61 is "slecht" on the European scale; OpenWeatherMap's 4 and 5 reach it).
+widgets:
+  uv_index:
+    from_index: 6
+  air_quality:
+    from_index: 61
+
+# The shopping list for the Boodschappen widget: a to-do entity of Home Assistant, such as the
+# list of the Bring! integration.
+# Boodschappen appears from `minimum` up to `maximum` open items; completed items do not count.
+# A short list scores higher than a long one: a long list means the shopping trip is planned,
+# a short one holds what the shop did not have. Up to three items show by name, more as a
+# count ("12 op de lijst"). When Home Assistant does not answer, the frame keeps the last list
+# for 90 minutes; then Boodschappen disappears.
+groceries:
+  entity: todo.boodschappen
+  minimum: 1
+  maximum: 15
+
+# The garbage collections for the Afval widget: a calendar entity of Home Assistant with an
+# all day event per waste type and collection day, such as the calendar of the afvalbeheer or
+# RecycleApp integration. Afval shows the waste types of the next collection `days_before`
+# days before it (1 is the day before), with a higher score from `evening_from_hour`, when the
+# bins go out. It does not show on the collection day itself. `ignore` lists waste types that
+# never show (as Home Assistant names them). `names` gives the frame's name for a waste type of
+# Home Assistant; restafval, PMD, papier, GFT and glas already have one, and a type without a
+# name shows as Home Assistant names it. Hide the garbage events from the calendars with an
+# event rule, because garbage is a widget. When Home Assistant does not answer, the frame keeps
+# the last collections for two days; then Afval disappears.
+garbage:
+  entity: calendar.afval
+  days_before: 1
+  evening_from_hour: 18
+  ignore:
+    - Restafval
+  names:
+    Papier: Papier en karton
+    Kerstbomen: Kerstboom
+
+# The photos at the top of the frame come from iCloud shared albums. In the Photos app, turn
+# on "Public Website" for the album and copy its link (Share album, Copy link). Anyone with the
+# link can see every photo of the album, so this file is the only place for it. Every night
+# at 04:30 the server copies the photos to photos/ on the data disk; a photo removed from an
+# album is removed there too. Without albums the frame shows the sample photos.
+photos:
+  albums:
+    # - https://photos.icloud.com/shared/album/0AbCdEfGhIjKlMnOpQrStUvWx
+
+# The calendars on the frame, from Home Assistant. `entity` is the calendar entity id in
+# Home Assistant (Settings, Devices and services, Entities lists them), or a list of entity
+# ids that share one legend entry. `label` is the name in the footer legend and `colour` the
+# ink: black, blue, red, green or yellow (yellow is drawn with a black edge). Two calendars
+# may share an ink. The order here is the order of the legend; when the same event is in two
+# calendars, the one higher up gives it its colour.
+calendars:
+  - entity: calendar.thuis
+    label: Thuis
+    colour: black
+  - entity: calendar.papa
+    label: Papa
+    colour: blue
+  - entity: calendar.mama
+    label: Mama
+    colour: red
+  - entity:
+      - calendar.kind
+      - calendar.sportclub
+    label: Kind
+    colour: green
+  - entity: calendar.oma_en_opa
+    label: Oma en opa
+    colour: yellow
+
+# Rules on event titles. `match` is a regular expression; it ignores case unless the pattern
+# starts with (?-i). Each rule does one thing: `hide: true` hides the event, `name` shows a
+# short name, `icon: broom` shows the broom in the day cell instead of the event. The first
+# rule that matches wins. `calendar` limits a rule to one calendar: an entity id, or a label
+# from the list above for all of its entities.
+#
+# After the rules, the same title (ignoring case) on the same day shows once, and all day
+# events with the same title on days that follow each other become one bar.
+event_rules:
+  - match: '^(PMD|Papier)'
+    hide: true
+  - match: '^Ouderschapsverlof'
+    name: Ouderschapsverlof
+  - match: 'poets'
+    icon: broom
+  - match: '^Training'
+    calendar: calendar.sportclub
+    name: Training
+
+# Birthdays, shown with the small cake on the day. `date` is the birth date (1950-01-20),
+# or only the month and day (01-20). `family: true` marks someone who lives in the house:
+# that day also gets the "Verjaardag in huis" date card. Someone born on 29 February has
+# the birthday on 28 February in other years.
+birthdays:
+  - name: Oma
+    date: 1950-01-20
+  - name: Nonkel Jan
+    date: 02-18
+  - name: Lotte
+    date: 2016-06-12
+    family: true
+
+# Birthdays from the iCloud contacts, next to the list above. The server reads the contacts of
+# every account in the environment (ICLOUD_1_USERNAME and ICLOUD_1_APP_PASSWORD, then
+# ICLOUD_2_..., see deploy/README.md) every night at 04:00, or now with
+# `php artisan sync-contacts`. Only the members of two lists (groups in Contacts) count:
+# the members of `list` show with the cake, the members of `family_list` live in the house and
+# also get the "Verjaardag in huis" date card (someone in `family_list` does not need to be
+# in `list` too). Each account uses its own lists with these names.
+# A contact shows with its first name. `labels` gives another name: `contact` is the full
+# name as Contacts shows it (two contacts with that full name both get the label).
+# When two contacts with different full names share a first name and a birthday, both show
+# with their full name. The same name on the same day shows once, also when it comes from two
+# accounts or from the list above; the birth year and the family flag are kept.
+contacts:
+  list: Ink
+  family_list: Ink Gezin
+  labels:
+    - contact: Jan Peeters
+      label: Nonkel Jan
+
+# The wedding day of the house, for the "Trouwdag" date card (2012-09-11, or 09-11).
+# Leave it out for no card.
+wedding_day: 2012-09-11
+
+# The date card. The cards and their order of precedence are in docs/ARCHITECTURE.md
+# section 11. A device frame keeps the card of its first render of the day, so a change here
+# shows from the next day on.
+#
+# `off` lists cards that never show, by their name in docs/ARCHITECTURE.md section 8.
+# `weather` sets when a weather card applies: snow forecast or a maximum below
+# frost_below_degrees (November to March), rain from light_rain_mm, rain_mm and
+# heavy_rain_mm in the day, a maximum above hot_above_degrees (May to September), wind from
+# autumn_wind_beaufort (September to November).
+date_cards:
+  off: []
+  weather:
+    frost_below_degrees: 0
+    light_rain_mm: 5
+    rain_mm: 10
+    heavy_rain_mm: 20
+    hot_above_degrees: 25
+    autumn_wind_beaufort: 6

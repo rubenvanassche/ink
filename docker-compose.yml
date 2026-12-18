@@ -1,0 +1,11 @@
+name: familieframe
+
+services:
+  chrome:
+    image: chromedp/headless-shell:159.0.8154.34
+    ports:
+      - "127.0.0.1:9222:9222"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    shm_size: 1gb
+    restart: unless-stopped

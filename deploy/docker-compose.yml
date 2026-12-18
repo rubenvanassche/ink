@@ -1,0 +1,75 @@
+# familieframe on the NAS. Copy this file and .env.example (as .env) into one folder and
+# follow deploy/README.md. Settings go in .env, not in this file.
+
+name: familieframe
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+# ink-web and ink-scheduler run the same image with the same settings. The service names
+# carry the prefix ink- so they do not clash when these services are pasted into a larger
+# compose file.
+x-app: &app
+  image: ghcr.io/rubenvanassche/ink:${FAMILIEFRAME_TAG:-latest}
+  user: "${PUID:-1026}:${PGID:-100}"
+  restart: unless-stopped
+  volumes:
+    - ${FAMILIEFRAME_DATA:-./data}:/data
+  environment:
+    APP_KEY: ${APP_KEY:?Set APP_KEY in .env, see README.md}
+    # Browsershot connects to the Chrome service, and Chrome loads the frame pages from
+    # the ink-web service. Both names only exist on the network of this compose project.
+    CHROME_HOST: chrome
+    CHROME_PORT: "9222"
+    CHROME_APP_URL: http://ink-web:8080
+    # The ink-web and ink-scheduler containers share the frame locks and the scheduler's
+    # overlap lock through the cache, so the cache must live on the data folder: the database
+    # store uses the SQLite file there.
+    CACHE_STORE: database
+    # The calendars come from Home Assistant (deploy/README.md, step 6b).
+    HOME_ASSISTANT_URL: ${HOME_ASSISTANT_URL:-}
+    HOME_ASSISTANT_TOKEN: ${HOME_ASSISTANT_TOKEN:-}
+    # The birthdays of the iCloud contacts, one Apple ID and app-specific password per
+    # account (deploy/README.md, step 4). An account without values is left out.
+    ICLOUD_1_USERNAME: ${ICLOUD_1_USERNAME:-}
+    ICLOUD_1_APP_PASSWORD: ${ICLOUD_1_APP_PASSWORD:-}
+    ICLOUD_2_USERNAME: ${ICLOUD_2_USERNAME:-}
+    ICLOUD_2_APP_PASSWORD: ${ICLOUD_2_APP_PASSWORD:-}
+    SESSION_DRIVER: file
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+  logging: *logging
+
+services:
+  ink-web:
+    <<: *app
+    command: web
+    ports:
+      - "${FAMILIEFRAME_PORT:-8380}:8080"
+    depends_on:
+      - chrome
+    mem_limit: 1g
+
+  ink-scheduler:
+    <<: *app
+    command: scheduler
+    depends_on:
+      ink-web:
+        condition: service_healthy
+      chrome:
+        condition: service_started
+    # The health check of the image asks the web server, which does not run here.
+    healthcheck:
+      disable: true
+    mem_limit: 512m
+
+  # Not published: only ink-web and ink-scheduler reach it, over the network of this project.
+  # The same image and shared memory size as the docker-compose.yml for local development.
+  chrome:
+    image: chromedp/headless-shell:159.0.8154.34@sha256:5bb2432d550896f4cb4266c367c48d82e6e2ed61f71ced68687bb175d62ce312
+    shm_size: 1gb
+    restart: unless-stopped
+    mem_limit: 1g
+    logging: *logging

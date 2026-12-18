@@ -1,0 +1,54 @@
+@props(['title'])
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>{{ $title }} · Familieframe preview</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 24px 32px 64px; font: 15px/1.45 system-ui, -apple-system, sans-serif; color: #1F1D1A; background: #E9E6DF; }
+        a { color: #1D4ED8; }
+        h1 { font-size: 26px; margin: 0 0 4px; }
+        h2 { font-size: 19px; margin: 36px 0 8px; }
+        h3 { font-size: 15px; margin: 0 0 6px; }
+        nav.top { display: flex; gap: 18px; margin-bottom: 18px; font-weight: 600; }
+        .muted { color: #6B665E; }
+        .note { background: #FFF8D6; border: 1px solid #E5D27A; padding: 8px 12px; border-radius: 6px; max-width: 1200px; }
+        .zoom-warning { background: #FDE2E1; border-color: #E0908C; }
+        .config-error { background: #FDE2E1; border: 2px solid #C0392B; color: #7A1A12; margin-bottom: 18px; }
+        .config-error ul { margin: 6px 0; padding-left: 20px; font-weight: 600; }
+        form.inline { display: inline-flex; gap: 8px; align-items: center; margin: 0; }
+        button, select { font: inherit; padding: 4px 10px; }
+        figure { margin: 0; }
+        figcaption { font-size: 13px; color: #6B665E; margin-top: 4px; }
+        pre.yaml { margin: 0; padding: 10px 14px; background: #F4F2ED; border: 1px solid #D6D1C6; border-radius: 6px; font: 13px/1.45 ui-monospace, Menlo, monospace; overflow-x: auto; max-width: 1200px; }
+        code.yaml { font: 13px/1.45 ui-monospace, Menlo, monospace; }
+        .yaml .hl-keyword { color: #1E3A8A; }
+        .yaml .hl-property { color: #8A8478; }
+        .yaml .hl-value { color: #9A3412; }
+        .yaml .hl-comment { color: #8A8478; font-style: italic; }
+    </style>
+    {{ $head ?? '' }}
+</head>
+<body>
+    <nav class="top">
+        <a href="{{ route('preview.index') }}">Status</a>
+        <a href="{{ route('preview.timeTravel.show') }}">Time travel</a>
+        <a href="{{ route('preview.photos.index') }}">Photos</a>
+        <a href="{{ route('preview.deviceRequests.index') }}">Device log</a>
+        <a href="{{ route('preview.configFile.show') }}">Config</a>
+    </nav>
+
+    <x-preview.config-file-banner />
+
+    <p class="note zoom-warning" hidden>Your browser zoom is not 100%. Dithered pictures are only correct at 100% zoom, because scaling mixes the dots and makes them look darker.</p>
+
+    {{ $slot }}
+
+    <script>
+        if (! Number.isInteger(window.devicePixelRatio)) {
+            document.querySelector('.zoom-warning').hidden = false;
+        }
+    </script>
+</body>
+</html>

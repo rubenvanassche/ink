@@ -1,0 +1,567 @@
+{
+  "slug": "2027-05-01_0900_1-mei",
+  "photo": "foto-07.jpg",
+  "photoAlt": "Hibiscus voor een raam met luiken",
+  "updatedAt": "2027-05-01T09:00:00+02:00",
+  "dateCard": {
+    "weekday": "Zaterdag",
+    "day": "1",
+    "month": "mei",
+    "decoration": "1-mei"
+  },
+  "widgets": [
+    {
+      "icon": "weather-partly-cloudy",
+      "title": "Weer",
+      "layout": "value",
+      "value": "16°",
+      "sub": "min. 8° · max. 18°",
+      "lines": null,
+      "sun": null,
+      "rain": null
+    },
+    {
+      "icon": "cutlery",
+      "title": "Vanavond",
+      "layout": "text",
+      "value": "Asperges op Vlaamse wijze",
+      "sub": null,
+      "lines": null,
+      "sun": null,
+      "rain": null
+    },
+    {
+      "icon": "sunrise",
+      "title": "Zon",
+      "layout": "sun",
+      "value": null,
+      "sub": null,
+      "lines": null,
+      "sun": {
+        "rise": "06:12",
+        "set": "21:05",
+        "now": "09:00"
+      },
+      "rain": null
+    },
+    {
+      "icon": "moon",
+      "title": "Maan",
+      "layout": "text",
+      "value": "Laatste kwartier",
+      "sub": "afnemende maan",
+      "lines": null,
+      "sun": null,
+      "rain": null
+    }
+  ],
+  "days": [
+    {
+      "label": "26",
+      "past": true,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "27",
+      "past": true,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "28",
+      "past": true,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": true,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "29",
+      "past": true,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "30",
+      "past": true,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "1 mei",
+      "past": false,
+      "today": true,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Dag vd Arbeid",
+          "color": null,
+          "holiday": true
+        }
+      ]
+    },
+    {
+      "label": "2",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "3",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Ouderschapsverlof",
+          "color": "red",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "4",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "5",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "6",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Hemelvaart",
+          "color": null,
+          "holiday": true
+        }
+      ]
+    },
+    {
+      "label": "7",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Brugdag",
+          "color": "blue",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "8",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Communiefeest",
+          "color": "purple",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "9",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "10",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": "Lotte",
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "11",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "12",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": true,
+      "bars": [],
+      "events": [
+        {
+          "title": "Kijkdag school",
+          "color": "green",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "13",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "14",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "15",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "16",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "17",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Pinkstermaandag",
+          "color": null,
+          "holiday": true
+        },
+        {
+          "title": "Ouderschapsverlof",
+          "color": "red",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "18",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "19",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "20",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "21",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "22",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Weekendje weg",
+          "color": "black",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "23",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "24",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "25",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "26",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": true,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "27",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": "Jef",
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "28",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "29",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "30",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "31",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Ouderschapsverlof",
+          "color": "red",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "1 jun",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": [
+        {
+          "title": "Thuiswerk",
+          "color": "blue",
+          "holiday": false
+        }
+      ]
+    },
+    {
+      "label": "2",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "3",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "4",
+      "past": false,
+      "today": false,
+      "weekend": false,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "5",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    },
+    {
+      "label": "6",
+      "past": false,
+      "today": false,
+      "weekend": true,
+      "birthday": null,
+      "broom": false,
+      "bars": [],
+      "events": []
+    }
+  ],
+  "legend": [
+    {
+      "name": "Lanteernhof",
+      "color": "black"
+    },
+    {
+      "name": "Ruben",
+      "color": "blue"
+    },
+    {
+      "name": "Ella",
+      "color": "red"
+    },
+    {
+      "name": "Flo",
+      "color": "green"
+    },
+    {
+      "name": "Tweelingenstraat",
+      "color": "purple"
+    }
+  ]
+}

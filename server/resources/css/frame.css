@@ -1,0 +1,307 @@
+@font-face { font-family: 'Fraunces'; src: url('/fonts/Fraunces.ttf'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'Nunito Sans'; src: url('/fonts/NunitoSans.ttf'); font-weight: 200 1000; font-display: block; }
+
+/*
+ * Design tokens. The screen theme uses the colours as designed. The ink theme maps every
+ * token to one of the six canonical inks, or to a pixel pattern built from them.
+ */
+:root {
+    --paper: #F4F2ED;
+    --ink: #1F1D1A;
+    --white: #FFFFFF;
+    --grid: #CFC9BD;
+    --weekend: #ECE8DF;
+    --past: #A6A096;
+    --birthday: #6B665E;
+    --broom-past: #8E877A;
+
+    --cal-black: #1C1C1C;
+    --cal-blue: #2D4F9E;
+    --cal-red: #B8372D;
+    --cal-green: #2F6B40;
+    --cal-purple: #9A45D6;
+
+    --card: var(--ink);
+    --card-text: var(--white);
+
+    --sun: #E7B928;
+    --rain-low-opacity: 0.45;
+
+    --pattern-checker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='2' height='2' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
+    --pattern-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='4' height='4' fill='%23fff'/%3E%3Crect width='1' height='1' fill='%23000'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23000'/%3E%3C/svg%3E");
+}
+
+[data-theme=ink] {
+    --paper: #FFFFFF;
+    --ink: #000000;
+    --white: #FFFFFF;
+    --grid: #000000;
+    --weekend: #FFFFFF;
+    --past: #000000;
+    --birthday: #000000;
+    --broom-past: #000000;
+
+    --cal-black: #000000;
+    --cal-blue: #0000FF;
+    --cal-red: #FF0000;
+    --cal-green: #00FF00;
+    --cal-purple: #FFFF00;
+
+    --rain-low-opacity: 1;
+}
+
+/* Page */
+
+html, body { margin: 0; background: transparent; }
+body { overflow: hidden; }
+
+.frame {
+    width: 1200px;
+    height: 1600px;
+    box-sizing: border-box;
+    overflow: hidden;
+    color: var(--ink);
+    font-family: 'Nunito Sans', sans-serif;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+}
+
+.photo { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.sheet {
+    flex: none;
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-bottom: 10px;
+}
+
+/* Band: overlaps the photo by 90px, transparent between the widgets */
+
+.band {
+    display: grid;
+    grid-template-columns: 200px repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding: 0 44px;
+    margin-top: -90px;
+    position: relative;
+}
+
+/* Widgets */
+
+.w {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    box-sizing: border-box;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    padding: 14px 18px 16px;
+}
+.wh { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ic { width: 34px; height: 34px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wt { font-size: 16px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; white-space: nowrap; }
+.wv, .wv2, .dn { font-family: 'Fraunces', serif; font-weight: 600; }
+.wv { font-size: 54px; line-height: 1; }
+.wv2 { font-size: 29px; line-height: 1.08; }
+/*
+ * Names on lines (Boodschappen): one line each, never wrapped. `fitNames` in the frame page
+ * shrinks them; a name too long at the smallest size ends with an ellipsis.
+ */
+.wv2.lines { display: block; font-size: 24px; line-height: 1.2; }
+.wv2.lines > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wu { font-size: 18px; line-height: 1.2; }
+.wu.scale { display: flex; justify-content: space-between; font-size: 14px; }
+.is-cut { overflow: hidden; text-overflow: ellipsis; }
+
+.wsun { display: block; flex: none; align-self: center; overflow: visible; fill: currentColor; }
+.wsun .sun { fill: var(--sun); }
+
+.bars { display: flex; align-items: flex-end; gap: 4px; height: 32px; margin-top: 6px; }
+.bars i { flex: 1; height: 5px; background: currentColor; border-radius: 3px; opacity: var(--rain-low-opacity); }
+.bars i.hi { opacity: 1; }
+
+/*
+ * Twelve bars of 10 minutes cannot fill the 172 pixels of the widget in whole pixels with the
+ * gap of 4, so they are 10 pixels wide and centred (164 pixels), and the scale below takes the
+ * same width, so its labels line up with the first and the last bar.
+ */
+.bars.twelve, .bars.twelve + .scale { width: 164px; align-self: center; }
+.bars.twelve i { flex: none; width: 10px; }
+
+/*
+ * Date card. Every card is 192 pixels high, ordinary or special, so the card never changes the
+ * height of the band. An ordinary day centres its text. A decorated card (.dc) draws whole
+ * pixels from App\Frame\DateCards and puts its text on the left. Positions are in pixels of
+ * the padding box, the same pixels the drawing uses.
+ */
+
+.wd {
+    min-height: 192px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    background: var(--card);
+    color: var(--card-text);
+}
+.wd span { position: relative; }
+.dd { font-size: 17px; font-weight: 800; letter-spacing: 4px; text-transform: uppercase; }
+.dn { font-size: 112px; line-height: 0.86; }
+.dm { font-size: 28px; line-height: 1.1; }
+
+.dc { background: var(--dc-screen); }
+[data-theme=ink] .dc { background: var(--dc-ink); }
+.dc-art { position: absolute; left: 0; top: 0; }
+.dc-art .dc-ink, [data-theme=ink] .dc-art .dc-screen { display: none; }
+[data-theme=ink] .dc-art .dc-ink { display: inline; }
+.dc-text { position: absolute; inset: 0; }
+.dc .dc-white { color: var(--white); }
+.dc .dc-black { color: var(--ink); }
+
+.dc .dc-text span { position: absolute; white-space: nowrap; }
+.dc .dd { left: 12px; top: 12px; }
+.dc .dn { left: 7px; top: 30px; }
+.dc .dm { left: 13px; top: 128px; font-size: 24px; }
+
+/* Calendar */
+
+.calendar { height: 742px; flex: none; padding: 0 44px; display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: 17px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
+.wk span { padding-left: 8px; }
+.cal { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); }
+
+.c { display: flex; flex-direction: column; min-width: 0; overflow: hidden; padding: 4px 8px 0; gap: 2px; box-sizing: border-box; border-top: 2px solid var(--grid); }
+.we { background: var(--weekend); }
+.hd { display: flex; align-items: center; gap: 6px; }
+.n { font-family: 'Fraunces', serif; font-weight: 600; font-size: 28px; line-height: 1.1; }
+.p .n { color: var(--past); }
+.now .n { background: var(--ink); color: var(--white); border-radius: 6px; padding: 0 8px; margin-left: -8px; }
+
+.bw { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 3px; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; color: var(--birthday); }
+.ck { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.bn { overflow: hidden; text-overflow: ellipsis; }
+.bd { margin-left: auto; font-size: 14px; white-space: nowrap; }
+.bd .cl { display: block; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.p .bd { color: var(--broom-past); }
+
+
+.e, .br { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 1.25; }
+.e { border-left: 5px solid var(--cal-black); padding-left: 6px; border-radius: 0 8px 8px 0; }
+.e.blue { border-color: var(--cal-blue); }
+.e.red { border-color: var(--cal-red); }
+.e.green { border-color: var(--cal-green); }
+.e.purple { border-color: var(--cal-purple); }
+.e.h { border: 0; padding: 0; font-weight: 700; }
+.e.more { border: 0; padding: 0; }
+
+.br { margin: 0 -8px; padding: 0 8px; min-height: 22px; background: var(--cal-green); color: var(--white); }
+.br.black { background: var(--cal-black); }
+.br.blue { background: var(--cal-blue); }
+.br.red { background: var(--cal-red); }
+.br.green { background: var(--cal-green); }
+.br.purple { background: var(--cal-purple); }
+.br.bs { margin-left: 0; border-radius: 11px 0 0 11px; }
+.br.be { margin-right: 0; border-radius: 0 11px 11px 0; }
+.br.bs.be { border-radius: 11px; }
+.br.gap { visibility: hidden; }
+
+/*
+ * A bar label may run over every day of its bar in the week row (`--days`, set on the label)
+ * and is cut at the end of the bar. The day cells clip their content, so the label is fixed
+ * positioned: it stays where it would be in the bar (the frame is one screen and never
+ * scrolls), but no cell clips it and it sits above the next cells. A day column is a seventh of the calendar grid (`cqw`). The label keeps
+ * the padding of the bar: 16 pixels from a rounded end, 8 pixels from a cell edge.
+ */
+.cal { container-type: inline-size; }
+.br .bl { --left-inset: 8px; --right-inset: 8px; --label-width: calc(var(--days, 1) * 100cqw / 7 - var(--left-inset) - var(--right-inset)); position: fixed; z-index: 1; width: var(--label-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br.bs .bl { --left-inset: 16px; }
+.br.be .bl { --right-inset: 16px; }
+
+/* Footer */
+
+.ft2 { display: flex; justify-content: space-between; align-items: center; font-size: 13px; padding: 0 44px; }
+[data-theme=ink] .ft2 { font-size: 14px; }
+.lg { display: flex; align-items: center; gap: 18px; }
+.lg span { display: flex; align-items: center; gap: 6px; }
+.sw { width: 11px; height: 11px; flex: none; border-radius: 50%; background: var(--cal-black); }
+.sw.blue { background: var(--cal-blue); }
+.sw.red { background: var(--cal-red); }
+.sw.green { background: var(--cal-green); }
+.sw.purple { background: var(--cal-purple); }
+
+/* Ink theme. Patterns are 1:1 pixel tiles, so they stay crisp at device scale factor 1. */
+
+/* Chrome draws a pattern tile in some cells with a subpixel offset and smooths it, which turns dots into dashes. */
+[data-theme=ink] body { image-rendering: pixelated; }
+[data-theme=ink] .photo img { image-rendering: auto; }
+
+[data-theme=ink] .c { border-top: 0; padding-top: 6px; position: relative; }
+[data-theme=ink] .c::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--ink); }
+/* The weekend is a dot pattern; its text sits on a white backing. */
+[data-theme=ink] .we {
+    background: var(--pattern-dots) fixed;
+
+    .n, .bw, .bd, .e { background-color: var(--white); box-shadow: 0 0 0 3px var(--white); }
+    .bw { flex: 0 1 auto; }
+    .e { width: fit-content; max-width: 100%; box-sizing: border-box; }
+    &.now .n { background-color: var(--ink); }
+    &.p .n { background-image: var(--pattern-checker), linear-gradient(var(--white), var(--white)); -webkit-background-clip: text, border-box; background-clip: text, border-box; }
+}
+
+/* Past day numbers are a fine black and white pattern. */
+[data-theme=ink] .p .n { background: var(--pattern-checker); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/*
+ * There is no purple ink. Tweelingenstraat is yellow with a black edge and black text, for the
+ * event stripe, the legend bullet and multi-day bars.
+ */
+[data-theme=ink] .e.purple { border-left: 0; padding-left: 11px; position: relative; }
+[data-theme=ink] .e.purple::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; }
+[data-theme=ink] .e.purple::before,
+[data-theme=ink] .sw.purple { background: var(--cal-purple); box-shadow: inset 0 0 0 1px #000000; }
+[data-theme=ink] .br.purple { background: var(--cal-purple) fixed; color: #000000; box-shadow: inset 0 1px #000000, inset 0 -1px #000000; }
+[data-theme=ink] .br.purple.bs { box-shadow: inset 0 1px #000000, inset 0 -1px #000000, inset 1px 0 #000000; }
+[data-theme=ink] .br.purple.be { box-shadow: inset 0 1px #000000, inset 0 -1px #000000, inset -1px 0 #000000; }
+[data-theme=ink] .br.purple.bs.be { box-shadow: inset 0 0 0 1px #000000; }
+[data-theme=ink] .br.purple .bl { display: inline-block; width: fit-content; max-width: var(--label-width); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; vertical-align: top; line-height: 18px; margin: 2px 0 0 -4px; padding: 0 4px; border-radius: 4px; }
+
+/*
+ * Colour accents: the warning triangle in the colour of the KMI code and the lenses of the
+ * sunglasses in the colour of the UV level (the widget sets --accent; orange is the light orange
+ * mix, so it differs clearly from red, violet a mix of red and blue), and the rain bars in blue
+ * with the low bars in the light blue mix. Text stays black.
+ */
+[data-theme=ink] {
+    --accent-green: #00FF00;
+    --accent-yellow: #FFFF00;
+    --accent-orange: var(--mix-light-orange-fill);
+    --accent-red: #FF0000;
+    --accent-violet: var(--mix-violet-fill);
+    --rain: #0000FF;
+    --rain-light: var(--mix-light-blue);
+
+    .w[data-accent] .ic { fill: var(--accent); }
+    .bars i.hi { background: var(--rain); }
+    .bars i:not(.hi) { background: var(--rain-light); }
+}
+
+/*
+ * Ink theme text tuning. Chrome draws text at whole pixel positions but does not fit stems to the
+ * pixel grid, so the snap turns a stem into 1, 2 or 3 pixels depending on its width. A stem of
+ * about 1.7 pixels becomes 2 pixels almost everywhere with the stroke rule of the snap
+ * (`inks.snap.stroke_share`). Event titles (17px, weight 600) are already there; the birthday
+ * name (16px) and the footer (14px) need a heavier weight. Fraunces at optical size 9 has sturdier
+ * hairlines than the automatic optical size of the day numbers and widget values.
+ */
+[data-theme=ink] {
+    :is(.n, .wv2) { font-variation-settings: "opsz" 9; }
+    .bw { font-weight: 650; }
+    .ft2 { font-weight: 700; }
+}
